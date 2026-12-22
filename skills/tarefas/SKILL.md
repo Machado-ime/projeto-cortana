@@ -13,8 +13,9 @@ Compromisso com hora marcada é da agenda (guias `google-calendar*`), não desta
 
 `listar_tarefas`, `adicionar_tarefa`, `concluir_tarefa` e `reabrir_tarefa`. As três últimas abrem um pedido na tela, e nada é gravado sem o clique em **Aprovar**. Se o usuário negar ou der erro, conte o que houve e pare.
 
-- **Não existe** apagar, editar descrição, mudar prazo, listar concluídas, buscar, prioridade, hora ou repetição. Se pedirem, diga que a lista não faz isso. Não concluir uma tarefa para "apagá-la" nem criar outra para "editá-la" sem o usuário concordar.
+- **Não existe** apagar, editar descrição, mudar prazo, buscar, prioridade ou repetição. Se pedirem, diga que a lista não faz isso. Não concluir uma tarefa para "apagá-la" nem criar outra para "editá-la" sem o usuário concordar.
 - Uma mudança por vez.
+- Hora de avisar: `lembrete` em `adicionar_tarefa`, ou `lembrar_tarefa`, `adiar_lembrete` e `tirar_lembrete`. Concluídas: `listar_concluidas`.
 
 ## Prazos
 

@@ -13,6 +13,7 @@ import { contexto, criarMotor, traduzirComando } from "../servidor.ts";
 
 const pasta = mkdtempSync(`${tmpdir()}/motor-`);
 process.env.CORTANA_TAREFAS = `${pasta}/tarefas.json`;
+process.env.CORTANA_VENCIMENTOS = `${pasta}/vencimentos.json`;
 const lista = () => JSON.parse(readFileSync(process.env.CORTANA_TAREFAS!, "utf-8"));
 beforeEach(() => writeFileSync(process.env.CORTANA_TAREFAS!, "[]"));
 

@@ -2,7 +2,7 @@
 
 Guarda datas que não podem passar: seguro, documentos, contas. Sem IA, só Python. Os dados ficam em `vencimentos/dados/` (informação pessoal: não publicar). Guarde só o nome e a data, nunca número de documento, apólice ou cartão.
 
-**Situação:** o script está pronto. Falta ligá-lo à Cortana: por enquanto, ela não conhece os vencimentos e nenhum aviso aparece na tela.
+Pela Cortana: "o seguro do carro vence em 14/03/2027". O aviso aparece como mensagem na conversa.
 
 ## Usar no terminal
 
@@ -26,11 +26,11 @@ python3 vencimentos/vencimentos.py remover 1
 - Data única: 30 e 2 dias antes. Mensal e anual: 2 dias antes.
 - Com o computador desligado no dia do aviso, ele sai na volta, dizendo quantos dias faltam ou há quantos venceu.
 
-## Para ligar ao motor
+## Como o motor usa
 
 - `avisos` devolve uma lista JSON com `id` (único), `numero`, `chave`, `nome`, `data`, `faltam` e `texto`. Só lê.
 - Para cada aviso, na ordem: guardar pelo `id` e só depois rodar `avisado NUMERO CHAVE`. Se cair no meio, o mesmo `id` volta, e basta ignorar o repetido.
-- `CORTANA_VENCIMENTOS` aponta para outro arquivo nos testes. A função `ambiente()` do motor precisa repassar essa variável.
+- `CORTANA_VENCIMENTOS` aponta para outro arquivo nos testes.
 - Este script usa funções de `tarefas/tarefas.py`.
 
 ## Testar

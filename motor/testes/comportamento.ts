@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 const RAIZ = fileURLToPath(new URL("../..", import.meta.url));
 const pasta = mkdtempSync(`${tmpdir()}/comportamento-`);
 const scripts = `${pasta}/scripts/`;
-for (const f of ["tarefas/tarefas.py", "resumo/resumo.py"]) cpSync(RAIZ + f, scripts + f);
+for (const f of ["tarefas/tarefas.py", "resumo/resumo.py", "vencimentos/vencimentos.py"]) cpSync(RAIZ + f, scripts + f);
 // A agenda de mentira mostra o texto do cenário, ou falha quando ele não existe.
 mkdirSync(`${scripts}agenda`);
 writeFileSync(`${scripts}agenda/agenda.py`, `import json, os, sys
@@ -21,7 +21,7 @@ texto = json.load(open(os.environ["CORTANA_AGENDA"])).get(sys.argv[1])
 sys.exit("Não deu para ler a agenda: o Google não respondeu") if texto is None else print(texto)
 `);
 Object.assign(process.env, {
-  CORTANA_SCRIPTS: scripts, CORTANA_TAREFAS: `${pasta}/tarefas.json`, CORTANA_AGENDA: `${pasta}/agenda.json`,
+  CORTANA_SCRIPTS: scripts, CORTANA_TAREFAS: `${pasta}/tarefas.json`, CORTANA_VENCIMENTOS: `${pasta}/vencimentos.json`, CORTANA_AGENDA: `${pasta}/agenda.json`,
   CORTANA_NOTICIAS: `${pasta}/noticias`, CORTANA_CIDADE: `${pasta}/cidade.json`,
 });
 const { criarMotor } = await import("../servidor.ts"); // só depois de trocar os caminhos
@@ -81,7 +81,7 @@ async function rodar(caso: Caso, n: number) {
   const dados = `${pasta}/caso-${n}-${Date.now()}/`;
   mkdirSync(dados);
   // Trava: se algum caminho apontar para os dados reais, não roda.
-  for (const v of ["CORTANA_SCRIPTS", "CORTANA_TAREFAS", "CORTANA_AGENDA", "CORTANA_NOTICIAS"]) if (!process.env[v]!.startsWith(pasta)) throw new Error(`${v} aponta para dados reais.`);
+  for (const v of ["CORTANA_SCRIPTS", "CORTANA_TAREFAS", "CORTANA_VENCIMENTOS", "CORTANA_AGENDA", "CORTANA_NOTICIAS"]) if (!process.env[v]!.startsWith(pasta)) throw new Error(`${v} aponta para dados reais.`);
   if (dados.startsWith(homedir())) throw new Error("A pasta de teste não pode ficar na sua pasta pessoal.");
   writeFileSync(`${dados}perfil.md`, "- Chame o usuário de Teste.\n- Responda de forma curta.\n");
   writeFileSync(process.env.CORTANA_TAREFAS!, JSON.stringify(TAREFAS));

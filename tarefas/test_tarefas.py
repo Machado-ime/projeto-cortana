@@ -242,6 +242,13 @@ class Comandos(unittest.TestCase):
         self.assertIn("Sem lembrete", self.rodar("tirar-lembrete", "4").stdout)
         self.assertEqual(json.loads(self.arquivo.read_text()), [antiga])
 
+    def test_adicionar_com_lembrete_grava_tudo_ou_nada(self):
+        ruim = self.rodar("adicionar", "x", "--lembrete", "01/01/2020 10:00")
+        self.assertIn("já passou", ruim.stderr)
+        self.assertFalse(self.arquivo.exists())
+        saida = self.rodar("adicionar", "Ligar", "--lembrete", "25/12/2099 9h").stdout
+        self.assertEqual(saida, "Adicionada: [1] Ligar\nLembrete: sex 25/12/2099 09:00\n")
+
     def test_mudancas_ao_mesmo_tempo_nao_se_perdem(self):
         ambiente = {**os.environ, "CORTANA_TAREFAS": str(self.arquivo)}
         juntos = [

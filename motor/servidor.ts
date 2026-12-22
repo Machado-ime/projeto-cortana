@@ -11,7 +11,9 @@ import { fileURLToPath } from "node:url";
 import { query, type Options } from "@anthropic-ai/claude-agent-sdk";
 import { atender, Whisper } from "../frontend/servidor/transcricao.ts";
 import { Aprovacoes } from "./aprovacoes.ts";
+import { Avisos } from "./avisos.ts";
 import { ambiente, criarGuardaDoMealPlanner, criarServidorDeFerramentas, GUIAS, MEAL, nossa, RAIZ, SO_LEITURA_DA_MANHA } from "./ferramentas.ts";
+import { ATIVIDADES, ferramentasDeLembretes } from "./lembretes.ts";
 import { Memoria } from "./memoria.ts";
 import { pesquisar } from "./pesquisa.ts";
 import { Despertador } from "./resumo.ts";
@@ -58,7 +60,7 @@ export function criarMotor({
   let atual: AbortController | undefined;
   let relogioParcial: ReturnType<typeof setTimeout> | undefined;
 
-  const estado = () => ({ mensagens: conversa.mensagens.slice(-300), execucao: atual ? { id: execucao, texto: parcial, atividade } : null, pedidos: aprovacoes.lista(), modelo: MODELO });
+  const estado = () => ({ mensagens: conversa.mensagens.slice(-300), execucao: atual ? { id: execucao, texto: parcial, atividade } : null, pedidos: aprovacoes.lista(), avisos: avisos.naoLidos(), modelo: MODELO });
   const mandar = (tipo: string, d: unknown) => { for (const t of telas) t.write(`event: ${tipo}\ndata: ${JSON.stringify(d)}\n\n`); };
   const avisar = () => mandar("estado", estado());
   // O texto chega em pedacinhos; a tela recebe no máximo uns 12 avisos por segundo.
@@ -73,7 +75,12 @@ export function criarMotor({
   const guardaMeal = criarGuardaDoMealPlanner(aprovacoes);
   const despertador = new Despertador(`${dados}resumo.json`);
 
-  function guardar(...novas: Omit<Mensagem, "id" | "hora">[]) {
+  // Enquanto o HUD não tem o sino e os botões, o aviso aparece na conversa.
+  const avisos = new Avisos(`${dados}avisos.json`, (a) => {
+    if (!conversa.mensagens.some((m) => m.id === a.id)) guardar({ id: a.id, de: "aviso", texto: a.texto });
+  });
+
+  function guardar(...novas: (Omit<Mensagem, "id" | "hora"> & { id?: string })[]) {
     for (const n of novas) conversa.mensagens.push({ id: randomUUID(), hora: Date.now(), ...n });
     writeFileSync(`${arquivo}.tmp`, JSON.stringify(conversa), { mode: 0o600 });
     renameSync(`${arquivo}.tmp`, arquivo);
@@ -101,7 +108,7 @@ export function criarMotor({
       tools: [], // nenhuma ferramenta nativa
       allowedTools: automatico ? SO_LEITURA_DA_MANHA : ["mcp__cortana__*", `${MEAL}*`],
       mcpServers: {
-        cortana: criarServidorDeFerramentas(aprovacoes, memoria, investigar),
+        cortana: criarServidorDeFerramentas(aprovacoes, memoria, investigar, ferramentasDeLembretes(aprovacoes)),
         ...(temMeal && { "meal-planner": { command: `${mealPlanner}/.venv/bin/python`, args: ["-m", "ponte_mcp.servidor"], env: { PYTHONPATH: mealPlanner }, alwaysLoad: true, timeout: 60_000 } }),
       },
       hooks: guardaMeal,
@@ -114,7 +121,7 @@ export function criarMotor({
     execucao = randomUUID();
     parcial = atividade = "";
     aprovacoes.semUsuario = automatico;
-    const ultima = conversa.mensagens.at(automatico ? -1 : -2)?.hora ?? 0;
+    const ultima = conversa.mensagens.filter((m) => m.de !== "aviso").at(automatico ? -1 : -2)?.hora ?? 0;
     if (Date.now() - ultima > DESCANSO || (conversa.pedidos ?? 0) >= MAXIMO_DE_PEDIDOS) conversa.sessao = undefined;
     const anterior = conversa.sessao ? "" : contexto(automatico ? conversa.mensagens : conversa.mensagens.slice(0, -1));
     if (!conversa.sessao) conversa.pedidos = 0;
@@ -135,6 +142,7 @@ export function criarMotor({
           if (e.type === "content_block_delta" && e.delta.type === "text_delta") { parcial += e.delta.text; atividade = ""; avisarParcial(); }
           if (e.type === "content_block_start" && e.content_block.type === "tool_use") {
             atividade = e.content_block.name.replace(/^mcp__(cortana|meal-planner)__/, "");
+            atividade = ATIVIDADES[atividade] ?? atividade;
             if (parcial) parcial = `${parcial.trimEnd()}\n\n`;
             avisarParcial();
           }
@@ -240,6 +248,15 @@ export function criarMotor({
         if (typeof d.aprovar !== "boolean") return fim(400, "Pedido inválido.");
         return aprovacoes.encerrar(String(d.id), d.aprovar ? "aprovado" : "negado") ? fim(200) : fim(410, "Esse pedido não vale mais.");
       }
+      case "/motor/aviso": { // o clique já é a aprovação
+        const { id, acao, minutos = 10 } = d;
+        if ((acao !== "lido" && acao !== "concluir" && acao !== "adiar") || !Number.isInteger(minutos) || (minutos as number) < 1 || (minutos as number) > 1440) return fim(400, "Pedido inválido.");
+        try {
+          if (!await avisos.responder(String(id), acao, minutos as number)) return fim(410, "Esse aviso já foi respondido.");
+        } catch (erro) { return fim(409, (erro as Error).message); }
+        avisar();
+        return fim(200);
+      }
       case "/motor/parar":
         if (atual) {
           aprovacoes.semUsuario = true; // nada novo é pedido enquanto ela fecha
@@ -265,10 +282,10 @@ export function criarMotor({
   let relogio: ReturnType<typeof setInterval> | undefined;
 
   return {
-    estado, aprovacoes, memoria, conferirResumo, receber,
+    estado, aprovacoes, avisos, memoria, conferirResumo, receber,
     /** Abre as portas. Porta ocupada não derruba o motor: ele tenta de novo a cada 5 s. */
     ligar() {
-      relogio = setInterval(() => void conferirResumo(), 30_000);
+      relogio = setInterval(() => { void conferirResumo(); void avisos.conferir(); }, 30_000);
       return Promise.all(servidores.map((s, i) => new Promise<void>((ok) => {
         const abrir = () => s.listen(portas[i], "127.0.0.1");
         let avisei = false;

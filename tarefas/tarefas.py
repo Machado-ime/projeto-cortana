@@ -8,6 +8,7 @@ Uso:
   tarefas.py reabrir 1
   tarefas.py concluidas --dias 7
   tarefas.py lembrar 1 "sexta 14:30"
+  tarefas.py adicionar "Ligar para a oficina" --lembrete "amanhã 9h"
   tarefas.py adiar 1 10            (10 minutos)
   tarefas.py tirar-lembrete 1
   tarefas.py lembretes
@@ -342,6 +343,7 @@ def ler_comando():
     novo = comandos.add_parser("adicionar", help="cria uma tarefa")
     novo.add_argument("descricao")
     novo.add_argument("--prazo", help="hoje, amanhã, sexta, 25/12 ou 25/12/2026")
+    novo.add_argument("--lembrete", help='"amanhã 9h" ou "25/12/2026 14:30"')
 
     comandos.add_parser("listar", help="mostra as tarefas abertas")
     for nome, ajuda in [
@@ -386,7 +388,14 @@ def mudar(pedido, tarefas, agora):
     """Comandos que mudam a lista. Devolve a mensagem para mostrar."""
     if pedido.comando == "adicionar":
         prazo = entender_prazo(pedido.prazo, agora.date()) if pedido.prazo else None
-        return f"Adicionada: {descrever(adicionar(tarefas, pedido.descricao, prazo))}"
+        # Entende o lembrete antes de criar: se ele estiver errado, nada é gravado.
+        momento = entender_momento(pedido.lembrete, agora) if pedido.lembrete else None
+        tarefa = adicionar(tarefas, pedido.descricao, prazo)
+        texto = f"Adicionada: {descrever(tarefa)}"
+        if momento:
+            lembrar(tarefas, tarefa["numero"], momento)
+            texto += f"\nLembrete: {mostrar_momento(momento)}"
+        return texto
     if pedido.comando == "concluir":
         return f"Concluída: {descrever(marcar(tarefas, pedido.numero, True, agora))}"
     if pedido.comando == "reabrir":

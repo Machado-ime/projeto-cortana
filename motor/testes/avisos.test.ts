@@ -1,0 +1,149 @@
+// Lembretes, vencimentos e avisos, sem IA, com dados inventados em pasta temporária.
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
+import { tmpdir } from "node:os";
+import { beforeEach, test } from "node:test";
+import { Aprovacoes } from "../aprovacoes.ts";
+import { Avisos } from "../avisos.ts";
+import { criarAcoes, momentoPorExtenso, rodar } from "../ferramentas.ts";
+import { criarAcoesDeLembretes } from "../lembretes.ts";
+import { criarMotor } from "../servidor.ts";
+
+const pasta = mkdtempSync(`${tmpdir()}/avisos-`);
+process.env.CORTANA_TAREFAS = `${pasta}/tarefas.json`;
+process.env.CORTANA_VENCIMENTOS = `${pasta}/vencimentos.json`;
+const ler = (v: string) => JSON.parse(readFileSync(process.env[v]!, "utf-8"));
+const tarefa = (numero: number, lembrete?: string) => ({ numero, descricao: `Tarefa ${numero}`, prazo: null, concluida: false, ...(lembrete && { lembrete }) });
+const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+const ha = (min: number) => local(new Date(Date.now() - min * 60_000));
+const DIA = new Date(new Date().setHours(12, 0, 0, 0)); // fora do silêncio da madrugada
+beforeEach(() => {
+  writeFileSync(process.env.CORTANA_TAREFAS!, JSON.stringify([tarefa(1), tarefa(2)]));
+  writeFileSync(process.env.CORTANA_VENCIMENTOS!, JSON.stringify({ proximo: 1, itens: [] }));
+});
+
+function quem(resposta: "aprovado" | "negado") {
+  const vistos: string[] = [];
+  const a: Aprovacoes = new Aprovacoes(() => {
+    for (const p of a.lista()) queueMicrotask(() => { if (a.encerrar(p.id, resposta)) vistos.push(`${p.titulo}\n${p.detalhe}`); });
+  });
+  return { a, vistos };
+}
+
+test("nada muda sem o Aprovar", async () => {
+  const antes = [ler("CORTANA_TAREFAS"), ler("CORTANA_VENCIMENTOS")];
+  const a = criarAcoesDeLembretes(quem("negado").a);
+  for (const r of [a.lembrar(1, "25/12/2099 14:30"), a.adiar(1, 10), a.tirar(1), a.adicionarVencimento("Seguro", "14/03/2099", "nao")]) assert.match(await r, /NADA FOI ALTERADO/);
+  assert.deepEqual([ler("CORTANA_TAREFAS"), ler("CORTANA_VENCIMENTOS")], antes);
+});
+
+test("lembretes: a tela mostra a data exata, e o que é gravado é igual", async () => {
+  const { a, vistos } = quem("aprovado");
+  const l = criarAcoesDeLembretes(a);
+  await l.lembrar(1, "25/12/2099 14:30");
+  assert.equal(vistos[0], "Marcar lembrete\n[1] Tarefa 1\nAvisar: sex 25/12/2099 14:30");
+  assert.equal(ler("CORTANA_TAREFAS")[0].lembrete, "2099-12-25T14:30");
+  assert.match(await l.adiar(1, 60), /15:30/);
+  assert.match(await l.lembretes(), /15:30 +\[1\]/);
+  await l.tirar(1);
+  assert.equal(await l.lembretes(), "Nenhum lembrete.");
+  await criarAcoes(a).adicionar("Ligar", undefined, "26/12/2099 09:00");
+  assert.equal(vistos.at(-1), "Adicionar tarefa\nLigar\nPrazo: sem prazo\nAvisar: sáb 26/12/2099 09:00");
+  assert.equal(ler("CORTANA_TAREFAS")[2].lembrete, "2099-12-26T09:00");
+  for (const ruim of ["25/12/2099", "31/02/2099 10:00", "25/12/2099 24:00", "01/01/2020 10:00", "amanhã 9h"]) assert.throws(() => momentoPorExtenso(ruim), ruim);
+  await assert.rejects(l.lembrar(9, "25/12/2099 14:30"), /Não existe/);
+});
+
+test("vencimentos: adicionar, listar e remover", async () => {
+  const { a, vistos } = quem("aprovado");
+  const l = criarAcoesDeLembretes(a);
+  await l.adicionarVencimento("--repete=anual\nSeguro", "14/03/2099", "nao");
+  assert.equal(vistos[0], "Adicionar vencimento\n--repete=anual Seguro\nData: sáb 14/03/2099\nRepete: não\nAvisos: 30 e 2 dias antes");
+  assert.deepEqual([ler("CORTANA_VENCIMENTOS").itens[0].nome, ler("CORTANA_VENCIMENTOS").itens[0].repete], ["--repete=anual Seguro", "nao"]);
+  await l.removerVencimento(1);
+  assert.match(vistos[1], /^Remover vencimento\n\[1\] --repete=anual Seguro/);
+  assert.equal(ler("CORTANA_VENCIMENTOS").itens.length, 0);
+  await assert.rejects(l.removerVencimento(1), /Não existe/);
+});
+
+test("cada lembrete sai uma vez, sobrevive a reinício e volta quando adiado", async () => {
+  writeFileSync(process.env.CORTANA_TAREFAS!, JSON.stringify([tarefa(1, ha(1)), tarefa(2, ha(180)), tarefa(3, "2099-01-01T10:00")]));
+  const arquivo = `${pasta}/a1.json`;
+  const vistos: string[] = [];
+  const novo = () => new Avisos(arquivo, (x) => vistos.push(x.texto));
+  const a = novo();
+  await Promise.all([a.conferir(), a.conferir()]); // o relógio não se atropela
+  await a.conferir(); await novo().conferir();
+  assert.equal(vistos.length, 2);
+  assert.match(vistos[0], /^Lembrete \(atrasado, era para .+\): \[2\] Tarefa 2$/);
+  assert.equal(vistos[1], "Lembrete: [1] Tarefa 1");
+  assert.equal(statSync(arquivo).mode & 0o777, 0o600);
+  const b = novo();
+  const [um, dois] = [1, 2].map((n) => b.naoLidos().find((x) => x.numero === n)!.id);
+  assert.deepEqual(await Promise.all([b.responder(um, "adiar", 10), b.responder(um, "adiar", 10)]), [true, false]);
+  assert.ok(ler("CORTANA_TAREFAS")[0].lembrete > ha(-8));
+  await b.responder(dois, "concluir");
+  assert.equal(ler("CORTANA_TAREFAS")[1].concluida, true);
+  assert.equal(novo().naoLidos().length, 0);
+});
+
+test("queda entre guardar e marcar: o aviso não se perde nem se duplica", async () => {
+  writeFileSync(process.env.CORTANA_TAREFAS!, JSON.stringify([tarefa(1, ha(1))]));
+  const arquivo = `${pasta}/a2.json`;
+  const ids: string[] = [];
+  const quebra: typeof rodar = (s, args) => (args![0] === "avisado" ? Promise.reject(new Error("caiu")) : rodar(s, args));
+  await new Avisos(arquivo, (x) => ids.push(x.id), quebra).conferir();
+  const depois = new Avisos(arquivo, (x) => ids.push(x.id));
+  await depois.conferir(); await depois.conferir();
+  assert.equal(depois.naoLidos().length, 1);
+  assert.deepEqual([ids.length, new Set(ids).size], [2, 1]); // o mesmo id: a conversa ignora o segundo
+});
+
+test("vencimentos: um aviso, nunca de madrugada", async () => {
+  const amanha = local(new Date(Date.now() + 86_400_000)).slice(0, 10);
+  writeFileSync(process.env.CORTANA_VENCIMENTOS!, JSON.stringify({ proximo: 2, itens: [{ numero: 1, nome: "Seguro", data: amanha, repete: "nao", criado: "2020-01-01", avisado: null }] }));
+  const vistos: string[] = [];
+  const a = new Avisos(`${pasta}/a3.json`, (x) => vistos.push(x.texto));
+  await a.conferir(new Date(new Date(DIA).setHours(5, 59)));
+  assert.equal(vistos.length, 0);
+  await a.conferir(DIA); await a.conferir(new Date(DIA.getTime() + 3_600_000));
+  assert.equal(vistos.length, 1);
+  assert.match(vistos[0], /^Vencimento: Seguro: falta 1 dia/);
+  await assert.rejects(a.responder(a.naoLidos()[0].id, "concluir"), /Só lembretes/);
+  assert.equal(await a.responder(a.naoLidos()[0].id, "lido"), true);
+});
+
+test("falha repetida aparece uma vez e não impede a outra fonte", async () => {
+  writeFileSync(process.env.CORTANA_TAREFAS!, "{quebrado");
+  const vistos: string[] = [];
+  const lidos: string[] = [];
+  const a = new Avisos(`${pasta}/a4.json`, (x) => vistos.push(x.texto), (s, args) => { lidos.push(s); return rodar(s, args); });
+  await a.conferir(DIA);
+  assert.ok(lidos.includes("vencimentos/vencimentos.py"));
+  assert.equal(vistos.length, 0);
+  for (let i = 0; i < 4; i++) await a.conferir(DIA);
+  assert.equal(vistos.length, 1);
+  assert.match(vistos[0], /lembretes: .*danificado/);
+});
+
+test("no motor: o aviso entra na conversa uma vez, e o clique responde", async () => {
+  writeFileSync(process.env.CORTANA_TAREFAS!, JSON.stringify([tarefa(1, ha(1))]));
+  const m = criarMotor({ portas: [5197], dados: `${pasta}/dados/`, motor: (() => { throw new Error("não deveria chamar o Claude"); }) as never, whisper: { transcrever: async () => "" } });
+  await m.ligar();
+  try {
+    await m.avisos.conferir(); await m.avisos.conferir();
+    assert.deepEqual(m.estado().mensagens.map((x) => [x.de, x.texto]), [["aviso", "Lembrete: [1] Tarefa 1"]]);
+    const { id } = m.estado().avisos[0];
+    const clicar = (dados: unknown, origin = "http://localhost:5197") => new Promise<number>((ok, falha) => {
+      request({ host: "127.0.0.1", port: 5197, path: "/motor/aviso", method: "POST", headers: { host: "localhost:5197", origin, "content-type": "application/json" } },
+        (r) => { r.resume(); ok(r.statusCode!); }).on("error", falha).end(JSON.stringify(dados));
+    });
+    assert.equal(await clicar({ id, acao: "concluir" }, "http://malvado.com"), 403);
+    for (const ruim of [{ id, acao: "apagar" }, { id, acao: "adiar", minutos: 0 }, { id, acao: "adiar", minutos: "9" }]) assert.equal(await clicar(ruim), 400);
+    assert.equal(ler("CORTANA_TAREFAS")[0].concluida, false);
+    assert.deepEqual([await clicar({ id, acao: "concluir" }), await clicar({ id, acao: "concluir" })], [200, 410]);
+    assert.equal(ler("CORTANA_TAREFAS")[0].concluida, true);
+    assert.equal(m.estado().avisos.length, 0);
+  } finally { m.desligar(); }
+});

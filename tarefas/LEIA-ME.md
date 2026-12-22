@@ -29,9 +29,9 @@ python3 tarefas/tarefas.py concluidas --dias 7
 - `adiar` recebe minutos e conta a partir de agora ou, se o lembrete ainda não chegou, a partir dele.
 - Concluir guarda o dia; reabrir apaga. As tarefas concluídas antes disso não têm data e ficam fora da conta.
 
-**Situação:** os comandos funcionam no terminal, mas ainda não há aviso na tela, e a Cortana ainda não conhece esses comandos.
+Pela Cortana: "me lembra de ligar para a oficina amanhã às 9h". O aviso aparece como mensagem na conversa.
 
-### Para ligar ao motor
+### Como o motor usa
 
 - `vencidos` devolve uma lista JSON com `id` (único), `numero`, `descricao` e `lembrete`. Só lê.
 - Para cada um: guardar o aviso pelo `id` e só depois rodar `avisado NUMERO LEMBRETE`. Se cair no meio, o mesmo `id` volta, e basta ignorar o repetido.

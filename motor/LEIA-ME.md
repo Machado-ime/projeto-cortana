@@ -17,10 +17,10 @@ journalctl --user -u cortana -n 50   # mensagens, se algo falhar
 
 | Ferramenta | Muda algo? |
 |---|---|
-| Agenda (hoje, amanhã, 7 ou 31 dias), lista de tarefas, dados da manhã | não |
+| Agenda (hoje, amanhã, 7 ou 31 dias), lista de tarefas, lembretes, concluídas, vencimentos, dados da manhã | não |
 | Notícias | só marca o que você já viu |
 | Pesquisa na web | não |
-| Adicionar, concluir e reabrir tarefa; guardar e esquecer memória | sim, depois de **Aprovar** |
+| Adicionar, concluir e reabrir tarefa; marcar, adiar e tirar lembrete; adicionar e remover vencimento; guardar e esquecer memória | sim, depois de **Aprovar** |
 | Meal Planner | mudanças importantes, depois de **Aprovar** |
 
 Ela não tem terminal, navegador nem acesso livre aos arquivos.
@@ -39,6 +39,15 @@ O limite: um programa malicioso já rodando no seu usuário teria o mesmo acesso
 
 De segunda a sexta, a partir das 6h15, aparece sozinho na conversa. Se o computador estava desligado, sai quando ligar, até o meio-dia. Uma vez por dia; se falhar, tenta até 3 vezes, com 10 minutos de intervalo. O horário está em `resumo.ts`.
 
+## Avisos de lembretes e vencimentos
+
+O motor confere os lembretes a cada 30 segundos e os vencimentos a cada 10 minutos, sem usar IA. Por enquanto, o aviso aparece como mensagem na conversa; o sino e os botões Concluir e Adiar ainda não existem na tela.
+
+- Só há aviso com o computador e a Cortana ligados. O que se perdeu sai na volta, marcado como atrasado.
+- Vencimentos não avisam entre 0h e 6h. Um lembrete sai na hora que você escolheu.
+- Se a conferência falhar 3 vezes seguidas, a conversa mostra a falha, uma vez por dia.
+- Para o HUD: os não lidos vêm em `avisos`, no estado. O clique vai para `/motor/aviso`, com `id`, `acao` (`lido`, `concluir` ou `adiar`) e `minutos`. O clique já é a aprovação.
+
 ## Onde ficam seus dados
 
 Em `~/.local/share/cortana/`, fora do projeto e do GitHub:
@@ -48,6 +57,7 @@ Em `~/.local/share/cortana/`, fora do projeto e do GitHub:
 | `conversa.json` | A conversa da tela. "Nova conversa" guarda a antiga com a data no nome |
 | `perfil.md` | O que ela sabe de você, uma linha por fato. Pode editar à mão |
 | `resumo.json` | Se o resumo de hoje já saiu |
+| `avisos.json` | Os últimos 200 avisos e quais foram lidos |
 
 O Claude Code também guarda uma cópia das conversas em `~/.claude/projects/`. O que você escreve e o que ela lê (agenda, tarefas) vai para a Anthropic, para gerar a resposta.
 
@@ -57,6 +67,7 @@ O Claude Code também guarda uma cópia das conversas em `~/.claude/projects/`. 
 |---|---|
 | `servidor.ts` | Tela, mensagens, conversa com o Claude |
 | `ferramentas.ts` | O que ela pode fazer; confirmação do Meal Planner |
+| `lembretes.ts`, `avisos.ts` | Lembretes e vencimentos pela conversa; os avisos na hora certa |
 | `aprovacoes.ts` | Os pedidos com Aprovar e Negar |
 | `memoria.ts`, `pesquisa.ts`, `resumo.ts` | Perfil, pesquisa isolada, horário do resumo |
 | `instrucoes.md` | As regras que o Claude recebe |
