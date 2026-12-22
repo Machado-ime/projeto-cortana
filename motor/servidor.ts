@@ -12,6 +12,7 @@ import { query, type Options } from "@anthropic-ai/claude-agent-sdk";
 import { atender, Whisper } from "../frontend/servidor/transcricao.ts";
 import { Aprovacoes } from "./aprovacoes.ts";
 import { Avisos } from "./avisos.ts";
+import { atenderFala, Fala } from "./fala.ts";
 import { ambiente, criarGuardaDoMealPlanner, criarServidorDeFerramentas, GUIAS, MEAL, nossa, RAIZ, SO_LEITURA_DA_MANHA } from "./ferramentas.ts";
 import { ATIVIDADES, ferramentasDeLembretes } from "./lembretes.ts";
 import { Memoria } from "./memoria.ts";
@@ -49,6 +50,7 @@ export function contexto(mensagens: Mensagem[]): string {
 export function criarMotor({
   portas = [5173, 5190], dados = join(process.env.CORTANA_DADOS || join(homedir(), ".local/share/cortana"), "/"),
   motor = query, mealPlanner = `${RAIZ}meal-planner`, whisper = new Whisper() as Pick<Whisper, "transcrever"> & Partial<Whisper>, site = `${RAIZ}frontend/dist/`,
+  fala = new Fala() as Pick<Fala, "sintetizar"> & Partial<Fala>,
 } = {}) {
   const arquivo = `${dados}conversa.json`;
   const area = `${dados}area/`; // pasta vazia onde o Claude abre
@@ -191,6 +193,7 @@ export function criarMotor({
   // ---------- as páginas e os pedidos ----------
   const TIPOS: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".json": "application/json", ".png": "image/png", ".woff2": "font/woff2", ".wasm": "application/wasm" };
   const voz = atender(whisper as Whisper);
+  const falar = atenderFala(fala, (id) => conversa.mensagens.find((m) => m.id === id && m.de === "cortana")?.texto);
 
   function pagina(caminho: string, res: ServerResponse) {
     const nome = normalize(decodeURIComponent(caminho === "/" ? "/index.html" : caminho));
@@ -219,6 +222,7 @@ export function criarMotor({
     const { host = "", origin } = req.headers;
     if (![`localhost:${porta}`, `127.0.0.1:${porta}`].includes(host) || (origin && origin !== `http://${host}`)) return fim(403, "Pedido recusado.");
     const caminho = (req.url ?? "/").split("?")[0];
+    if (caminho === "/voz/fala") return falar(req, res);
     if (caminho.startsWith("/voz/")) return void voz(req as never, res, () => fim(404));
     if (req.method === "GET" && caminho === "/motor/eventos") {
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
@@ -304,6 +308,7 @@ export function criarMotor({
       clearInterval(relogio);
       atual?.abort();
       whisper.desligar?.();
+      fala.desligar?.();
       for (const s of servidores) { s.closeAllConnections(); s.close(); }
     },
   };

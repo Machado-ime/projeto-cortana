@@ -1,15 +1,16 @@
 import { useEffect, useState } from "react";
+import type { Fala } from "../voz/usarFala";
 import type { Voz } from "../voz/usarVoz";
 
 /** Um clique grava, o segundo encerra e transcreve. */
-export function Microfone({ voz, podeIniciar }: { voz: Voz; podeIniciar: boolean }) {
+export function Microfone({ voz, podeIniciar, aoIniciar }: { voz: Voz; podeIniciar: boolean; aoIniciar: () => void }) {
   const { tipo } = voz.estado;
   const gravando = tipo === "gravando";
   const nome = gravando ? "Encerrar a gravação e enviar" : "Falar com a Cortana";
   return (
     <button type="button" className={gravando ? "microfone gravando" : "microfone"} aria-label={nome} title={nome} aria-pressed={gravando}
       disabled={!gravando && (!podeIniciar || tipo === "permissao" || tipo === "transcrevendo")}
-      onClick={() => void (gravando ? voz.terminar() : voz.iniciar())}>
+      onClick={() => { if (gravando) void voz.terminar(); else { aoIniciar(); void voz.iniciar(); } }}>
       <svg viewBox="0 0 18 18" aria-hidden="true">
         {gravando ? <rect x="5" y="5" width="8" height="8" rx="1" fill="currentColor" />
           : <><rect x="6.500" y="1.500" width="5" height="9" rx="2.500" /><path d="M3.500 8.500a5.500 5.500 0 0 0 11 0M9 14v2.500M6.500 16.500h5" /></>}
@@ -39,6 +40,23 @@ export function PainelVoz({ voz }: { voz: Voz }) {
         : <p>{estado.tipo === "permissao" ? "Permita o microfone no aviso do navegador" : "Transcrevendo neste computador"}</p>}
       {estado.tipo === "gravando" && <button type="button" className="discreto" onClick={voz.refazer}>Refazer</button>}
       <button type="button" className="discreto" onClick={voz.cancelar}>{estado.tipo === "gravando" ? "Descartar" : "Cancelar"}</button>
+    </div>
+  );
+}
+
+/** A faixa da fala: parar enquanto ela fala, ouvir de novo se foi interrompida. */
+export function PainelFala({ fala }: { fala: Fala }) {
+  const { estado } = fala;
+  if (estado.tipo === "calada") return null;
+  if (estado.tipo === "preparando" || estado.tipo === "falando") {
+    return <div className="voz"><p>{estado.tipo === "falando" ? "Cortana falando" : "Preparando a fala"}</p><button type="button" className="discreto" onClick={fala.parar}>Parar a fala</button></div>;
+  }
+  const erro = estado.tipo === "erro";
+  return (
+    <div className={erro ? "voz alerta" : "voz"} role={erro ? "alert" : undefined}>
+      <p>{erro ? estado.motivo : "Fala interrompida"}</p>
+      <button type="button" className="discreto" onClick={() => { fala.preparar(); fala.falar(estado.id); }}>{erro ? "Tentar de novo" : "Ouvir de novo"}</button>
+      <button type="button" className="discreto" onClick={fala.calar}>Fechar</button>
     </div>
   );
 }

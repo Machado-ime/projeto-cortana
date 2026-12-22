@@ -1,16 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { comandoBarrado, nomeDaAtividade } from "../motor/conversa";
 import type { Cortana } from "../usarCortana";
+import type { Fala } from "../voz/usarFala";
 import { usarVoz, type EstadoVoz } from "../voz/usarVoz";
 import { Aprovacao } from "./Aprovacao";
-import { Microfone, PainelVoz } from "./Voz";
+import { Microfone, PainelFala, PainelVoz } from "./Voz";
 import { Texto } from "./Texto";
 
 const hora = (ms?: number) => ms ? new Date(ms).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 
-type Props = { cortana: Cortana; aoEditar: (editando: boolean) => void; aoMudarVoz: (estado: EstadoVoz) => void };
+type Props = { cortana: Cortana; fala: Fala; aoEditar: (editando: boolean) => void; aoMudarVoz: (estado: EstadoVoz) => void };
 
-export function Conversa({ cortana, aoEditar, aoMudarVoz }: Props) {
+export function Conversa({ cortana, fala, aoEditar, aoMudarVoz }: Props) {
   const { conversa, conexao, ativa, falha } = cortana;
   const [texto, setTexto] = useState("");
   const [aviso, setAviso] = useState<string>();
@@ -46,6 +47,24 @@ export function Conversa({ cortana, aoEditar, aoMudarVoz }: Props) {
     c.rows = Math.min(6, Math.max(1, Math.floor(c.scrollHeight / 24)));
   }, [texto]);
 
+  // Só fala a resposta do que foi enviado desta tela, quando ela termina. Assim,
+  // duas abas não falam juntas e o resumo da manhã não assusta ninguém.
+  const pergunta = useRef<string>(undefined);
+  const mandar = (mensagem: string, chave: string = crypto.randomUUID()) => {
+    pergunta.current = chave;
+    fala.preparar();
+    void cortana.enviar(mensagem, chave);
+  };
+  const { falar } = fala;
+  useEffect(() => {
+    if (!pergunta.current || ativa) return;
+    const depois = conversa.mensagens.slice(conversa.mensagens.findIndex((m) => m.id === pergunta.current) + 1);
+    if (depois.length === conversa.mensagens.length || !depois.length) return; // ainda não chegou
+    pergunta.current = undefined;
+    const ultima = depois.at(-1)!;
+    if (ultima.de === "cortana") falar(ultima.id);
+  }, [conversa, ativa, falar]);
+
   const enviar = () => {
     if (!podeEnviar) return;
     if (comandoBarrado(texto)) {
@@ -53,7 +72,7 @@ export function Conversa({ cortana, aoEditar, aoMudarVoz }: Props) {
       return;
     }
     noFim.current = true;
-    void cortana.enviar(texto.trim());
+    mandar(texto.trim());
     setTexto("");
   };
 
@@ -68,7 +87,7 @@ export function Conversa({ cortana, aoEditar, aoMudarVoz }: Props) {
     }
     setAviso(undefined);
     noFim.current = true;
-    void cortana.enviar(falado);
+    mandar(falado);
   });
   useEffect(() => aoMudarVoz(voz.estado), [voz.estado, aoMudarVoz]);
 
@@ -100,7 +119,7 @@ export function Conversa({ cortana, aoEditar, aoMudarVoz }: Props) {
               <div className="alerta" role="alert">
                 {p.erro}
                 <div className="acoes">
-                  <button type="button" className="discreto" disabled={!conectada} onClick={() => void cortana.enviar(p.texto, p.chave)}>Tentar de novo</button>
+                  <button type="button" className="discreto" disabled={!conectada} onClick={() => mandar(p.texto, p.chave)}>Tentar de novo</button>
                   <button type="button" className="discreto" onClick={() => cortana.descartar(p.chave)}>Descartar</button>
                 </div>
               </div>
@@ -121,6 +140,7 @@ export function Conversa({ cortana, aoEditar, aoMudarVoz }: Props) {
 
       {(falha || aviso) && <p className="alerta" role="alert">{falha ?? aviso}</p>}
       <PainelVoz voz={voz} />
+      <PainelFala fala={fala} />
       <div className="barra">
         <textarea ref={campo} rows={1} value={texto} maxLength={20_000} disabled={!conectada}
           aria-label="Mensagem para a Cortana" placeholder={conectada ? "Escreva para a Cortana" : "Sem conexão"}
@@ -128,7 +148,7 @@ export function Conversa({ cortana, aoEditar, aoMudarVoz }: Props) {
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (!e.repeat) enviar(); }
           }} />
-        <Microfone voz={voz} podeIniciar={conectada && conversa.carregada && !ativa} />
+        <Microfone voz={voz} aoIniciar={fala.preparar} podeIniciar={conectada && conversa.carregada && !ativa} />
         {ativa
           ? <button type="button" className="parar" disabled={!conectada} onClick={() => void cortana.parar()}>Parar</button>
           : <button type="button" disabled={!podeEnviar} onClick={enviar}>Enviar</button>}

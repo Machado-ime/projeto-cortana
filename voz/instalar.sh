@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Instala o whisper.cpp e os modelos de voz fora do repositório. Pode rodar de novo sem problema.
-# Não precisa de sudo. Precisa de git, cmake, g++ e curl.
+# Instala a transcrição (whisper.cpp) e a fala (Piper e Kokoro) fora do repositório.
+# Pode rodar de novo sem problema. Não precisa de sudo. Precisa de git, cmake, g++, curl e python3 com pip.
 set -euo pipefail
 VERSAO=v1.9.6
 PASTA="${CORTANA_VOZ:-$HOME/.local/share/cortana-voz}"
@@ -13,11 +13,25 @@ if [ ! -x "$PASTA/whisper.cpp/build/bin/whisper-server" ]; then
   cmake --build "$PASTA/whisper.cpp/build" -j 6
 fi
 
-baixar() { # nome, endereço
-  [ -s "$PASTA/modelos/$1" ] && return
-  curl -fL --retry 3 -o "$PASTA/modelos/$1.parcial" "$2"
-  mv "$PASTA/modelos/$1.parcial" "$PASTA/modelos/$1"
+baixar() { # arquivo, endereço, sha256 (opcional)
+  [ -s "$PASTA/$1" ] && return
+  curl -fL --retry 3 -o "$PASTA/$1.parcial" "$2"
+  [ -z "${3:-}" ] || echo "$3  $PASTA/$1.parcial" | sha256sum -c --quiet
+  mv "$PASTA/$1.parcial" "$PASTA/$1"
 }
-baixar ggml-small-q8_0.bin  "$HF/ggerganov/whisper.cpp/resolve/main/ggml-small-q8_0.bin"
-baixar ggml-silero-v6.2.0.bin "$HF/ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin"
+baixar modelos/ggml-small-q8_0.bin  "$HF/ggerganov/whisper.cpp/resolve/main/ggml-small-q8_0.bin"
+baixar modelos/ggml-silero-v6.2.0.bin "$HF/ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin"
+
+# A fala: as duas vozes, cerca de 470 MB.
+mkdir -p "$PASTA/fala"
+if [ ! -d "$PASTA/fala/python/piper_tts" ] || [ ! -d "$PASTA/fala/python/kokoro_onnx" ]; then
+  # O pip pode avisar de conflito com o scipy do sistema; não afeta nada, porque as bibliotecas ficam só nesta pasta.
+  python3 -m pip install -q --upgrade --target "$PASTA/fala/python" piper-tts==1.9.2 kokoro-onnx==0.6.1
+fi
+FABER="$HF/rhasspy/piper-voices/resolve/main/pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx"
+KOKORO=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1
+baixar fala/pt_BR-faber-medium.onnx "$FABER" 75e913eb463db0b6ac7ddf68d3e4c9ac19ace36dc3b710a81039b448352b8ffc
+baixar fala/pt_BR-faber-medium.onnx.json "$FABER.json"
+baixar fala/kokoro-v1.0.fp16.onnx "$KOKORO/kokoro-v1.0.fp16.onnx" f3a290d384fbb27966d462905c71a46cef9e5fd00516b40df32a0b4afe77ac96
+baixar fala/voices-v1.0.bin "$KOKORO/voices-v1.0.bin" bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d
 echo "Pronto em $PASTA"

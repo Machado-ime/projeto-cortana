@@ -15,7 +15,7 @@ A tela da Cortana. Quem a serve é o motor (`motor/`), que fica sempre ligado: n
 
 ## Falar com ela
 
-Antes da primeira vez, instale a transcrição (sem `sudo`):
+Antes da primeira vez, instale a transcrição e a fala (sem `sudo`):
 
 ```bash
 ~/projeto_cortana/voz/instalar.sh
@@ -26,6 +26,14 @@ Antes da primeira vez, instale a transcrição (sem `sudo`):
 3. Clique de novo para encerrar. O texto aparece como mensagem sua e é enviado sozinho.
 
 **Refazer** recomeça a gravação e **Descartar** joga fora. O limite é de 2 minutos; ao atingi-lo, a gravação encerra e é enviada. O áudio é transcrito neste computador, passa só pela memória e não é guardado. O microfone fica desligado fora da gravação.
+
+## Ouvir a resposta
+
+A Cortana fala a resposta quando termina de escrever, com voz gerada neste computador.
+
+- **Parar a fala** cala na hora; **Ouvir de novo** recomeça. Abrir o microfone ou enviar outra mensagem também cala.
+- **Voz ligada / Voz desligada**, no topo, vale para as próximas respostas e fica lembrado.
+- Código, links longos e o fim de respostas compridas ficam só na tela.
 
 ## Como as peças se encaixam
 
@@ -38,7 +46,7 @@ tela  <->  conversa  <-- HTTP -->  motor  ->  Claude
 |---|---|
 | `src/usarCortana.ts` | Liga a tela ao motor: avisos em `/motor/eventos`, pedidos por POST |
 | `src/motor/conversa.ts` | Regras da conversa, sem tela e sem rede: não duplicar, saber o que está em andamento |
-| `src/voz/` | Gravar o microfone e pedir a transcrição |
+| `src/voz/` | Gravar o microfone, pedir a transcrição e tocar a fala |
 | `servidor/transcricao.ts` | Receber o áudio e devolver o texto com o whisper.cpp. Roda dentro do motor |
 | `src/componentes/` | O que você vê: esfera, conversa, aprovações, microfone e módulos |
 | `src/estilo.css` | Cores e disposição. As cores ficam no topo |
@@ -63,6 +71,6 @@ npm run dev    # modo de edição, em http://localhost:5174
 | Aparece | O que fazer |
 |---|---|
 | "Conexão perdida. Tentando de novo" | A Cortana está reiniciando ou parada: `systemctl --user status cortana` |
-| "A transcrição não está instalada" | Rode `voz/instalar.sh` |
+| "A transcrição não está instalada" ou "A voz não está instalada" | Rode `voz/instalar.sh` |
 | "O navegador não liberou o microfone" | Clique no ícone ao lado do endereço e permita o microfone |
-| A transcrição demora muito | Outro programa pesado, como o Ollama, está usando o processador |
+| A transcrição ou a fala demora muito | Outro programa pesado, como o Ollama, está usando o processador |
