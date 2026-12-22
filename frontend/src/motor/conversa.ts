@@ -1,7 +1,9 @@
 // A CONVERSA: regras puras, sem tela e sem rede. O motor guarda tudo e manda a
 // situação inteira a cada mudança; aqui só se somam as mensagens a caminho.
 
-export type Mensagem = { id: string; de: "voce" | "cortana" | "aviso"; texto: string; hora: number };
+/** Um compromisso novo, que só existe depois que o usuário salva na Google Agenda. */
+export type Compromisso = { titulo: string; quando: string; local: string; conflitos: string[]; conferido: boolean; motivo?: string; link: string };
+export type Mensagem = { id: string; de: "voce" | "cortana" | "aviso"; texto: string; hora: number; compromisso?: Compromisso };
 export type Execucao = { id: string; texto: string; atividade: string };
 export type Pedido = { id: string; titulo: string; detalhe: string; expira: number };
 /** Lembrete que chegou, vencimento próximo ou falha ao conferir, ainda sem resposta. */
@@ -39,6 +41,11 @@ export function ultimaFalhou(mensagens: Mensagem[]): boolean {
   return mensagens.findLast((m) => !/^(tarefa|vencimento|falha)-/.test(m.id))?.de === "aviso";
 }
 
+/** O botão só abre a Google Agenda, seja qual for o endereço recebido. */
+export function abreAGoogleAgenda(link: string): boolean {
+  return link.startsWith("https://calendar.google.com/calendar/render?");
+}
+
 // As Skills que podem ser chamadas com "/". O motor confere de novo.
 const SKILLS = new Set([
   "google_calendar", "google_calendar_daily_brief", "google_calendar_free_up_time", "google_calendar_group_scheduler",
@@ -54,7 +61,7 @@ export function comandoBarrado(texto: string): boolean {
 // O que a Cortana está fazendo, pelo nome da ferramenta em uso.
 const ATIVIDADES: Record<string, string> = {
   ler_guia: "Lendo o guia", ler_agenda: "Lendo a agenda", dados_da_manha: "Lendo agenda, tarefas e clima", ler_noticias: "Buscando notícias",
-  pesquisar: "Pesquisando na web", listar_tarefas: "Lendo as tarefas", adicionar_tarefa: "Preparando a tarefa", concluir_tarefa: "Preparando a tarefa",
+  preparar_compromisso: "Preparando o compromisso", pesquisar: "Pesquisando na web", listar_tarefas: "Lendo as tarefas", adicionar_tarefa: "Preparando a tarefa", concluir_tarefa: "Preparando a tarefa",
   reabrir_tarefa: "Preparando a tarefa", guardar_memoria: "Preparando a memória", esquecer_memoria: "Preparando a memória",
 };
 export function nomeDaAtividade(atividade: string): string {

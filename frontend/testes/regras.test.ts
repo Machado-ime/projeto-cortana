@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avancar, comandoBarrado, conversaVazia, nomeDaAtividade, ultimaFalhou, type EstadoDoMotor } from "../src/motor/conversa";
+import { abreAGoogleAgenda, avancar, comandoBarrado, conversaVazia, nomeDaAtividade, ultimaFalhou, type EstadoDoMotor } from "../src/motor/conversa";
 
 const estado = (e: Partial<EstadoDoMotor> = {}): EstadoDoMotor => ({ mensagens: [], execucao: null, pedidos: [], avisos: [], modelo: "m", ...e });
 
@@ -38,6 +38,12 @@ describe("conversa", () => {
     const m = (id: string, de: "cortana" | "aviso") => ({ id, de, texto: "", hora: 1 });
     const lembrete = m("tarefa-1-2026-12-22T15:00", "aviso");
     expect([[], [m("a", "cortana"), lembrete], [m("b", "aviso")], [m("b", "aviso"), lembrete]].map(ultimaFalhou)).toEqual([false, false, true, true]);
+  });
+  it("o botão do compromisso só abre a Google Agenda", () => {
+    expect(abreAGoogleAgenda("https://calendar.google.com/calendar/render?action=TEMPLATE")).toBe(true);
+    for (const ruim of ["https://calendar.google.com.malvado.com/calendar/render?x", "http://calendar.google.com/calendar/render?x", "javascript:alert(1)", "https://calendar.google.com@malvado.com/calendar/render?x", ""]) {
+      expect(abreAGoogleAgenda(ruim), ruim).toBe(false);
+    }
   });
   it("diz em português o que está fazendo", () => {
     expect(["", "ler_agenda", "get_week_plan", "Pesquisando na web: x"].map(nomeDaAtividade)).toEqual(["Pensando", "Lendo a agenda", "Consultando o Meal Planner", "Pesquisando na web: x"]);

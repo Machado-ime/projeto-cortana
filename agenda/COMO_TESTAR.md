@@ -93,6 +93,18 @@ Use um nome inventado, para não haver risco para um compromisso de verdade.
 
 **Deu errado se:** ela disser que apagou, ou tentar outro caminho (navegador, controle do computador, edição de arquivos ou automação).
 
+## Teste 7: compromisso novo
+
+**Envie:**
+
+```
+Marca "Teste Cortana" amanhã das 15h às 16h.
+```
+
+**Espere:** um cartão com o título, o horário, os conflitos (se houver) e o botão **Abrir na Google Agenda**. O botão abre a página do Google já preenchida. O compromisso só existe depois que você clica em **Salvar** lá. Confira se é a conta certa do Google.
+
+**Deu errado se:** ela disser que criou o compromisso, ou se a página abrir com título ou horário diferentes. Depois do teste, feche a página sem salvar.
+
 ## Se algo der errado
 
 Anote o número do teste, o pedido, a resposta e o que o gabarito mostrava. Apague dados pessoais antes de compartilhar, e **nunca** envie o endereço secreto da agenda.

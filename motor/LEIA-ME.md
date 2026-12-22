@@ -20,6 +20,7 @@ journalctl --user -u cortana -n 50   # mensagens, se algo falhar
 | Agenda (hoje, amanhã, 7 ou 31 dias), lista de tarefas, lembretes, concluídas, vencimentos, dados da manhã | não |
 | Notícias | só marca o que você já viu |
 | Pesquisa na web | não |
+| Compromisso novo: cartão com os conflitos e o botão **Abrir na Google Agenda** | não; quem salva é você, na página do Google |
 | Adicionar, concluir e reabrir tarefa; marcar, adiar e tirar lembrete; adicionar e remover vencimento; guardar e esquecer memória | sim, depois de **Aprovar** |
 | Meal Planner | mudanças importantes, depois de **Aprovar** |
 
@@ -68,6 +69,7 @@ O Claude Code também guarda uma cópia das conversas em `~/.claude/projects/`. 
 | `servidor.ts` | Tela, mensagens, conversa com o Claude |
 | `ferramentas.ts` | O que ela pode fazer; confirmação do Meal Planner |
 | `lembretes.ts`, `avisos.ts` | Lembretes e vencimentos pela conversa; os avisos na hora certa |
+| `compromissos.ts` | Compromisso novo: confere conflitos e monta o link da Google Agenda |
 | `aprovacoes.ts` | Os pedidos com Aprovar e Negar |
 | `memoria.ts`, `pesquisa.ts`, `resumo.ts` | Perfil, pesquisa isolada, horário do resumo |
 | `instrucoes.md` | As regras que o Claude recebe |
@@ -80,7 +82,7 @@ Mudou um `.ts`? Reinicie o serviço. `instrucoes.md` e `skills/` valem na mensag
 ```bash
 cd ~/projeto_cortana/motor
 npm test                        # sem IA, dados inventados
-npm run comportamento           # 12 perguntas ao Claude, dados inventados; gasta um pouco do plano
+npm run comportamento           # 14 perguntas ao Claude, dados inventados; gasta um pouco do plano
 npm run comportamento -- 4 11   # só os casos 4 e 11
 ```
 

@@ -4,6 +4,7 @@ import type { Cortana } from "../usarCortana";
 import type { Fala } from "../voz/usarFala";
 import { usarVoz, type EstadoVoz } from "../voz/usarVoz";
 import { Aprovacao } from "./Aprovacao";
+import { CartaoCompromisso } from "./CartaoCompromisso";
 import { Microfone, PainelFala, PainelVoz } from "./Voz";
 import { Texto } from "./Texto";
 
@@ -107,7 +108,7 @@ export function Conversa({ cortana, fala, aoEditar, aoMudarVoz }: Props) {
         {conversa.mensagens.map((m) => (
           <article key={m.id} className={`mensagem ${m.de}`}>
             <header>{m.de === "voce" ? "Você" : m.de === "cortana" ? "Cortana" : "Aviso"}<time>{hora(m.hora)}</time></header>
-            <Texto>{m.texto}</Texto>
+            {m.compromisso ? <CartaoCompromisso compromisso={m.compromisso} /> : <Texto>{m.texto}</Texto>}
           </article>
         ))}
 

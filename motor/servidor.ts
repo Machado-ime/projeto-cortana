@@ -12,6 +12,7 @@ import { query, type Options } from "@anthropic-ai/claude-agent-sdk";
 import { atender, Whisper } from "../frontend/servidor/transcricao.ts";
 import { Aprovacoes } from "./aprovacoes.ts";
 import { Avisos } from "./avisos.ts";
+import { emTexto, ferramentasDeCompromissos, type Compromisso } from "./compromissos.ts";
 import { atenderFala, Fala } from "./fala.ts";
 import { ambiente, criarGuardaDoMealPlanner, criarServidorDeFerramentas, GUIAS, MEAL, nossa, RAIZ, SO_LEITURA_DA_MANHA } from "./ferramentas.ts";
 import { ATIVIDADES, ferramentasDeLembretes } from "./lembretes.ts";
@@ -25,7 +26,7 @@ const LIMITE = 20_000; // caracteres por mensagem
 const DESCANSO = 4 * 3_600_000; // depois disso, o Claude recomeça com um resumo da conversa
 const MAXIMO_DE_PEDIDOS = 30; // por sessão do Claude, para o contexto não crescer sem fim
 
-export type Mensagem = { id: string; de: "voce" | "cortana" | "aviso"; texto: string; hora: number };
+export type Mensagem = { id: string; de: "voce" | "cortana" | "aviso"; texto: string; hora: number; compromisso?: Compromisso };
 type Conversa = { sessao?: string; pedidos?: number; mensagens: Mensagem[] };
 
 export const FERRAMENTAS_AUTOMATICAS = SO_LEITURA_DA_MANHA;
@@ -110,7 +111,12 @@ export function criarMotor({
       tools: [], // nenhuma ferramenta nativa
       allowedTools: automatico ? SO_LEITURA_DA_MANHA : ["mcp__cortana__*", `${MEAL}*`],
       mcpServers: {
-        cortana: criarServidorDeFerramentas(aprovacoes, memoria, investigar, ferramentasDeLembretes(aprovacoes)),
+        cortana: criarServidorDeFerramentas(aprovacoes, memoria, investigar, (responder) => [
+          ...ferramentasDeLembretes(aprovacoes)(responder),
+          ...ferramentasDeCompromissos((compromisso) => {
+            if (!controle.signal.aborted) guardar({ de: "cortana", texto: emTexto(compromisso), compromisso });
+          })(responder),
+        ]),
         ...(temMeal && { "meal-planner": { command: `${mealPlanner}/.venv/bin/python`, args: ["-m", "ponte_mcp.servidor"], env: { PYTHONPATH: mealPlanner }, alwaysLoad: true, timeout: 60_000 } }),
       },
       hooks: guardaMeal,

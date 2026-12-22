@@ -45,7 +45,7 @@ Use `ler_agenda` com um destes períodos: `hoje`, `amanha`, `semana` (hoje e os 
 
 ## Mudanças na agenda
 
-Você só lê a agenda. Entregue a proposta pronta para o usuário aplicar na Google Agenda e **diga que nada foi alterado**, mesmo que ele autorize a mudança.
+Você só lê a agenda. Para um compromisso **novo**, depois que o usuário escolher o horário, `preparar_compromisso` mostra o cartão com o botão que abre a Google Agenda preenchida. Para mudar ou apagar, entregue a proposta em texto. Nos dois casos, **diga que nada foi alterado**, mesmo que ele autorize a mudança: quem salva é ele.
 
 ## Resposta
 
