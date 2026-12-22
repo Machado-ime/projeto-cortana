@@ -3,17 +3,19 @@
 
 Uso:
   resumo.py                          mostra os três, sem mudar nada
+  resumo.py semana                   resumo da semana, pronto para ler
   resumo.py configurar "Cidade, Estado"  guarda a cidade do clima (uma vez)
 """
 
 # Não usa IA. Só reúne os dados; quem escreve o resumo é a Cortana.
 import json
 import os
+import re
 import subprocess  # roda outro programa e lê o que ele escreveu
 import sys
 import urllib.parse
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 PROJETO = Path(__file__).resolve().parent.parent
@@ -40,10 +42,10 @@ class Falha(Exception):
 # ---------- 1. As três fontes ----------
 
 
-def rodar(script, comando):
+def rodar(script, *comando):
     """Roda um dos scripts da Cortana e devolve o que ele mostrou."""
     try:
-        r = subprocess.run([sys.executable, str(PROJETO / script), comando],
+        r = subprocess.run([sys.executable, str(PROJETO / script), *comando],
                            capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.TimeoutExpired):
         raise Falha("o script não respondeu") from None
@@ -100,7 +102,74 @@ def montar(agora, fontes):
     return "\n\n".join(partes)
 
 
-# ---------- 3. Configurar a cidade ----------
+# ---------- 3. O resumo da semana ----------
+#
+# Vai direto para a tela, sem passar pela IA. Por isso já sai pronto para ler.
+
+
+def tarefas_da_semana():
+    """De "listar", fica com as atrasadas e as dos próximos 7 dias e conta o resto."""
+    texto = rodar("tarefas/tarefas.py", "listar")
+    if texto == "Nenhuma tarefa aberta.":
+        return texto
+    mostrar, outras, grupo = [], 0, None
+    for linha in texto.splitlines():
+        if linha in ("ATRASADAS", "HOJE", "PRÓXIMOS 7 DIAS", "DEPOIS", "SEM PRAZO"):
+            grupo = linha
+            if grupo not in ("DEPOIS", "SEM PRAZO"):
+                mostrar.append(grupo)
+        elif linha.startswith("  [") and grupo in ("DEPOIS", "SEM PRAZO"):
+            outras += 1
+        elif linha.startswith("  [") and grupo:
+            mostrar.append(linha)
+        elif linha:
+            # Melhor avisar do que esconder uma tarefa sem querer.
+            raise Falha("a lista de tarefas veio em um formato inesperado")
+    if not mostrar:
+        mostrar.append("Nenhuma atrasada nem com prazo nos próximos 7 dias.")
+    if outras:
+        mostrar.append(f"Outras abertas, para depois ou sem prazo: {outras}.")
+    return "\n".join(mostrar)
+
+
+def agenda_da_semana(hoje):
+    """De "mes", fica com hoje e os próximos 7 dias ("semana" para um dia antes)."""
+    linhas = rodar("agenda/agenda.py", "mes").splitlines()
+    if not linhas or not linhas[0].startswith("Período: "):
+        raise Falha("a agenda veio em um formato inesperado")
+    dias = {f"{hoje + timedelta(days=n):%d/%m}" for n in range(8)}
+    mostrar, dentro = [], False
+    for linha in linhas[1:]:
+        titulo = re.match(r"(?:SEG|TER|QUA|QUI|SEX|SÁB|DOM) (\d\d/\d\d)(?: \(|$)", linha)
+        if titulo:
+            dentro = titulo[1] in dias
+        if linha.startswith("Aviso:") or (dentro and linha):
+            mostrar.append(linha)
+    if all(linha.startswith("Aviso:") for linha in mostrar):
+        mostrar.insert(0, "Nenhum compromisso.")
+    return "\n".join(mostrar)
+
+
+def montar_semana(agora, fontes):
+    partes = [f"RESUMO DA SEMANA: {DIAS[agora.weekday()]}, {agora:%d/%m/%Y}"]
+    for nome, ler in fontes:
+        try:
+            partes.append(f"== {nome} ==\n{ler()}")
+        except Falha as motivo:
+            partes.append(f"== {nome} ==\nFALHOU, não foi lida: {motivo}")
+    return "\n\n".join(partes)
+
+
+def semana(agora):
+    return montar_semana(agora, [
+        ("CONCLUÍDAS NOS ÚLTIMOS 7 DIAS", lambda: rodar("tarefas/tarefas.py", "concluidas", "--dias", "7")),
+        ("TAREFAS ABERTAS", tarefas_da_semana),
+        ("AGENDA: HOJE E PRÓXIMOS 7 DIAS", lambda: agenda_da_semana(agora.date())),
+        ("VENCIMENTOS EM 14 DIAS", lambda: rodar("vencimentos/vencimentos.py", "proximos", "--dias", "14")),
+    ])
+
+
+# ---------- 4. Configurar a cidade ----------
 
 
 def escolher(resultados, estado):
@@ -134,6 +203,8 @@ def main():
             return configurar(argumentos[1])
         except Falha as motivo:
             sys.exit(f"Nada foi guardado: {motivo}.")
+    if argumentos == ["semana"]:
+        return print(semana(datetime.now()))
     if argumentos:
         sys.exit(__doc__)
     agora = datetime.now()
