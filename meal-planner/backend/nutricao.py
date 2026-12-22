@@ -222,7 +222,7 @@ class Nutricao:
 
     def _linha(self, cad: Cadastro, i: dict, refeicao: str) -> dict:
         opcoes = [{**cad.item(a["codigo"]), "certeza": a["certeza"]} for a in i["achados"][:6]]
-        d = {"texto": i["texto"], "termo": i["termo"], "refeicao": refeicao, "quantidade": i["quantidade"], "medida": i["medida"], "pediu": i["pediu"],
+        d = {"texto": i["texto"], "termo": i["termo"], "refeicao": refeicao, "dita": bool(i["refeicao"]), "quantidade": i["quantidade"], "medida": i["medida"], "pediu": i["pediu"],
              "costume": False, "trocou": i["trocou"], "ignorou": i["achados"][0]["sobra"] if opcoes else [], "duvida": None, "pergunta": "", "opcoes": opcoes}
         if not opcoes:
             return {**d, "duvida": "alimento", "pergunta": f'Não achei "{i["termo"]}" na tabela nem nos seus alimentos.'}

@@ -16,7 +16,8 @@ export async function registro() {
 
 // De volta à janela depois de um tempo: o dia ou a refeição podem ter mudado, e a Cortana pode ter anotado algo.
 const rever = () => setTimeout(async () => {
-  const frase = $("tela").querySelector(".registro [name=frase]"), livre = () => !frase.value && !$("janela").open;
+  const frase = $("tela").querySelector(".registro [name=frase]"), onde = $("tela").querySelector(".registro [name=refeicao]"), antes = agora;
+  const livre = () => !frase.value && onde.value === antes && !$("janela").open;
   if (!frase || !livre() || document.visibilityState !== "visible" || Date.now() - vistoEm < 30_000) return;
   const escrevia = document.activeElement === frase;
   await mostrar(registro, livre);
@@ -41,19 +42,22 @@ export async function feito(r) {
 // --- escrever o que comeu
 function anotar(d) {
   let linhas = [], data = d.data, lido = "", vez = 0, espera;
+  let padrao = d.agora, mandou = ""; // a refeição do que a frase não diz, e as refeições da frase que a pessoa trocou pela lista
   const alimentoDe = new Map(), quantoDe = new Map(); // o que a pessoa trocou, para não perder enquanto continua escrevendo (null: tirou)
   const lista = h("ul", { className: "leitura" }), total = h("p", { role: "status" }), rapidos = h("div", { className: "rapidos" });
   const enviar = h("button", { className: "principal" }, "Registrar");
-  const onde = seletor("refeicao", CAMPOS.tipos, d.agora, { onchange: () => { costumes(); entender(); } });
+  const onde = seletor("refeicao", CAMPOS.tipos, padrao, { onchange: () => { padrao = onde.value; mandou = ditas(); costumes(); desenhar(); } });
+  onde.append(h("option", { value: "", hidden: true }, "mais de uma"));
   const frase = h("textarea", { name: "frase", rows: 1, maxLength: 600, enterKeyHint: "send", placeholder: "2 ovos e 1 pão francês", autocomplete: "off",
-    oninput: () => { clearTimeout(espera); espera = setTimeout(entender, 220); },
+    oninput: () => { rapidos.hidden = Boolean(frase.value.trim()); clearTimeout(espera); espera = setTimeout(entender, 220); },
     onkeydown: (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.target.form.requestSubmit(enviar); } } });
 
   async function entender() {
     clearTimeout(espera);
     const texto = frase.value.trim(), minha = ++vez;
+    if (!texto) mandou = "";
     try {
-      const r = texto ? await api("POST", "registro/ler", { texto, data: aberto, refeicao: onde.value, completar: true, escolhas: Object.fromEntries(alimentoDe) }) : { itens: [], data: d.data };
+      const r = texto ? await api("POST", "registro/ler", { texto, data: aberto, completar: true, escolhas: Object.fromEntries(alimentoDe) }) : { itens: [], data: d.data };
       if (minha !== vez) return;
       lido = texto; data = r.data;
       linhas = r.itens.map((i) => {
@@ -85,7 +89,7 @@ function anotar(d) {
     quanto.oninput = () => { mudou(); mostrarValores(); somaDaFrase(); };
     if (medida) medida.onchange = () => { mudou(); desenhar(); };
     mostrarValores();
-    const notas = [l.refeicao !== onde.value && `vai para ${l.refeicao}`, l.ignorou.length > 0 && `não considerei "${l.ignorou.join(" ")}"`, l.trocou && l.pediu && `usei ${l.medida} no lugar de ${l.pediu}`,
+    const notas = [!onde.value && na(refeicaoDe(l)), l.ignorou.length > 0 && `não considerei "${l.ignorou.join(" ")}"`, l.trocou && l.pediu && `usei ${l.medida} no lugar de ${l.pediu}`,
       l.duvida === "quantidade" && (l.costume ? "quantidade da última vez, confira" : "você não disse quanto, confira")].filter(Boolean);
     const nome = (l.pediu && !["g", "ml"].includes(l.pediu) ? l.pediu : null) || "unidade";
     const trocar = (e) => { const x = l.opcoes.find((o) => o.codigo === e.target.value); if (x) return escolher(l, x); desenhar(); procurar(l); };
@@ -112,6 +116,9 @@ function anotar(d) {
     return h("div", { className: "acoes" }, h("span", { className: "aviso pequeno" }, `1 ${nome} de ${l.a.nome} pesa`), peso, h("span", { className: "pequeno" }, nomeDaUnidade(l.a)), guardar, h("span", { className: "fraco pequeno" }, "ou escolha outra medida"));
   }
   const ativas = () => linhas.filter((l) => !l.fora);
+  /** A frase manda ("no lanche 2 ovos"), até a pessoa escolher outra refeição na lista. */
+  const ditas = () => [...new Set(ativas().filter((l) => l.dita).map((l) => l.refeicao))].sort().join();
+  const refeicaoDe = (l) => (l.dita && ditas() !== mandou ? l.refeicao : padrao);
   function somaDaFrase() {
     const xs = ativas(), vs = xs.map((l) => medir(l.a, l.quantidade, l.medida)).filter(Boolean);
     const soma = (n) => vs.some((v) => v[n] != null) ? vs.reduce((s, v) => s + (v[n] ?? 0), 0) : null;
@@ -120,13 +127,15 @@ function anotar(d) {
   }
   function desenhar() {
     const foco = lista.contains(document.activeElement) ? document.activeElement : null, i = foco && [...lista.children].indexOf(foco.closest("li"));
+    const quais = new Set(ativas().map(refeicaoDe));
+    onde.value = quais.size > 1 ? "" : [...quais][0] ?? padrao;
     lista.replaceChildren(...ativas().map(linha)); somaDaFrase();
     if (foco?.name) lista.children[i]?.querySelector(`[name=${foco.name}]`)?.focus();
   }
 
   async function costumes() {
-    const refeicao = onde.value, xs = await ler("registro/rapidos?" + new URLSearchParams({ refeicao })).catch(() => []);
-    if (refeicao !== onde.value) return;
+    const refeicao = padrao, xs = await ler("registro/rapidos?" + new URLSearchParams({ refeicao })).catch(() => []);
+    if (refeicao !== padrao) return;
     rapidos.replaceChildren(...(xs.length ? [h("p", { className: "fraco pequeno" }, "Um toque registra:"), h("ul", {}, xs.map((x) => h("li", {}, botao([h("span", {}, x.nome), h("span", { className: "fraco pequeno" }, x.texto)],
       async () => feito(await api("POST", "registro", { data: aberto, itens: [{ codigo: x.codigo, quantidade: x.quantidade, medida: x.medida, refeicao }] })), "toque"))))] : []));
   }
@@ -144,11 +153,11 @@ function anotar(d) {
       (l.querySelector("[name=peso]") ?? (xs[i].duvida === "alimento" ? l.querySelector(".detalhe button") : l.querySelector("[name=q]")))?.focus();
       throw new Error(xs[i].pergunta || `Quanto de ${xs[i].a.nome}?`);
     }
-    await feito(await api("POST", "registro", { data, itens: xs.map((l) => ({ codigo: l.a.codigo, quantidade: l.quantidade, medida: l.medida, refeicao: l.refeicao, ...(alimentoDe.has(l.termo) && { termo: l.termo }) })) }));
+    await feito(await api("POST", "registro", { data, itens: xs.map((l) => ({ codigo: l.a.codigo, quantidade: l.quantidade, medida: l.medida, refeicao: refeicaoDe(l), ...(alimentoDe.has(l.termo) && { termo: l.termo }) })) }));
     $("tela").querySelector("[name=frase]")?.focus();
   }) }, campo(d.data === d.hoje ? "O que você comeu?" : `O que você comeu em ${dia(d.data)}?`, frase, "frase"), lista, total,
     h("div", { className: "acoes" }, h("label", { className: "lado-a-lado" }, h("span", {}, "Refeição"), onde), enviar,
-      botao("Procurar alimento", () => escolherAlimento("Procurar alimento", "", (a) => verAlimento(a.codigo, d.data, onde.value)), "leve")), rapidos);
+      botao("Procurar alimento", () => escolherAlimento("Procurar alimento", "", (a) => verAlimento(a.codigo, d.data, onde.value || padrao)), "leve")), rapidos);
 }
 
 // --- totais, metas e semana

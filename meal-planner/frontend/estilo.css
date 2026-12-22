@@ -6,6 +6,7 @@
   color: var(--texto); background: var(--fundo);
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0; min-height: 100dvh; background: linear-gradient(180deg, #0a1c22, var(--fundo) 340px); }
 h1, h2, h3, p, ul, ol, dl, dd, fieldset { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
@@ -20,7 +21,7 @@ main:focus { outline: 0; }
 #abas a { padding: 8px 14px 12px; color: var(--fraco); text-decoration: none; white-space: nowrap; border-bottom: 2px solid transparent; }
 #abas a:hover { color: var(--texto); }
 #abas a[aria-current] { color: var(--texto); border-color: var(--realce); }
-.ia { padding-bottom: 12px; font-size: 14px; color: var(--fraco); }
+.ia { margin-left: auto; padding-bottom: 12px; font-size: 14px; color: var(--fraco); }
 main { max-width: 1240px; margin: 0 auto; padding: 26px 28px 90px; }
 
 .cabeca { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 14px; margin-bottom: 20px; }
@@ -90,6 +91,10 @@ dialog > * + * { margin-top: 18px; }
 #recado p { padding: 11px 18px; border: 1px solid var(--linha-forte); border-radius: 8px; background: var(--painel-alto); }
 #recado p.erro { border-color: var(--erro); }
 
+@media (max-width: 1340px) {
+  .topo h1, .ia { padding-bottom: 0; }
+  #abas { order: 3; flex: 1 0 100%; flex-wrap: wrap; margin: 0 -14px; }
+}
 @media (max-width: 1000px) {
   .dias { grid-template-columns: 1fr; }
   .dia { min-height: 0; }
@@ -97,10 +102,13 @@ dialog > * + * { margin-top: 18px; }
 @media (max-width: 640px) {
   .topo { padding: 12px 16px 0; gap: 4px 14px; }
   .topo h1, .ia { padding-bottom: 4px; }
-  #abas { order: 3; flex: 1 0 100%; margin: 0 -10px; }
+  #abas { margin: 0 -10px; }
   main { padding: 20px 16px 90px; }
   .qtd { min-width: 0; }
   .linhas .cresce { flex-basis: 170px; }
+}
+@media (max-width: 640px) and (pointer: coarse) { /* no celular, uma faixa que corre com o dedo */
+  #abas { flex-wrap: nowrap; padding-right: 48px; mask-image: linear-gradient(to left, transparent, #000 48px); }
 }
 @media (prefers-reduced-motion: reduce) { .barra::after { animation: none; width: 100%; } }
 @media print { .topo, button, #recado { display: none !important; } body { background: #fff; } :root { --texto: #000; --fraco: #444; --linha: #bbb; } }

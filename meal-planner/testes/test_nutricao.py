@@ -105,6 +105,8 @@ def test_frase_diz_dia_e_refeicao(nut):
     assert r["data"] == ONTEM and [i["refeicao"] for i in r["itens"]] == ["jantar", "café da manhã"]
     assert nut.ler("1 banana")["itens"][0]["refeicao"] == "almoço"  # 12h30
     assert nut.ler("1 banana", refeicao="ceia")["itens"][0]["refeicao"] == "ceia"
+    assert [(i["refeicao"], i["dita"]) for i in nut.ler("no jantar 2 ovos e no lanche 1 banana")["itens"]] == [("jantar", True), ("lanche", True)]
+    assert nut.ler("1 banana")["itens"][0]["dita"] is False
 
 
 def test_frase_estranha_nao_quebra(nut):
