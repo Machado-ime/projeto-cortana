@@ -1,5 +1,7 @@
 # Voz da Cortana, Fase B: microfone no HUD e transcrição
 
+> Depois deste relatório, o OpenClaw foi removido. O adaptador agora roda dentro do motor (`motor/`), e as aprovações aparecem no próprio HUD. O microfone foi testado de novo nesse caminho, com áudio de arquivo.
+
 22/12/2026. Resultado: no teste com microfone simulado, o HUD grava, transcreve neste computador e envia o texto na mesma conversa. Falta o teste com a voz e o microfone reais.
 
 ## Como funciona

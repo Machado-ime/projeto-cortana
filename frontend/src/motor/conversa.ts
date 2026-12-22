@@ -1,0 +1,56 @@
+// A CONVERSA: regras puras, sem tela e sem rede. O motor guarda tudo e manda a
+// situação inteira a cada mudança; aqui só se somam as mensagens a caminho.
+
+export type Mensagem = { id: string; de: "voce" | "cortana" | "aviso"; texto: string; hora: number };
+export type Execucao = { id: string; texto: string; atividade: string };
+export type Pedido = { id: string; titulo: string; detalhe: string; expira: number };
+export type EstadoDoMotor = { mensagens: Mensagem[]; execucao: Execucao | null; pedidos: Pedido[]; modelo: string };
+export type Pendente = { chave: string; texto: string; hora: number; erro?: string };
+export type Conversa = EstadoDoMotor & { carregada: boolean; pendentes: Pendente[] };
+
+export const conversaVazia: Conversa = { carregada: false, mensagens: [], execucao: null, pedidos: [], modelo: "", pendentes: [] };
+
+export type Acontecimento =
+  | { tipo: "estado"; estado: EstadoDoMotor }
+  | { tipo: "parcial"; execucao: Execucao }
+  | { tipo: "enviar"; chave: string; texto: string; hora: number }
+  | { tipo: "envio-falhou"; chave: string; erro: string }
+  | { tipo: "descartar"; chave: string };
+
+export function avancar(c: Conversa, a: Acontecimento): Conversa {
+  switch (a.tipo) {
+    case "estado": // o que já foi gravado deixa de estar a caminho
+      return { ...a.estado, carregada: true, pendentes: c.pendentes.filter((p) => !a.estado.mensagens.some((m) => m.id === p.chave)) };
+    case "parcial": // pedaço de uma resposta que já terminou não reabre nada
+      return c.execucao?.id === a.execucao.id ? { ...c, execucao: a.execucao } : c;
+    case "enviar":
+      if (c.mensagens.some((m) => m.id === a.chave)) return c;
+      return { ...c, pendentes: [...c.pendentes.filter((p) => p.chave !== a.chave), { chave: a.chave, texto: a.texto, hora: a.hora }] };
+    case "envio-falhou":
+      return { ...c, pendentes: c.pendentes.map((p) => (p.chave === a.chave ? { ...p, erro: a.erro } : p)) };
+    case "descartar": return { ...c, pendentes: c.pendentes.filter((p) => p.chave !== a.chave) };
+  }
+}
+
+// As Skills que podem ser chamadas com "/". O motor confere de novo.
+const SKILLS = new Set([
+  "google_calendar", "google_calendar_daily_brief", "google_calendar_free_up_time", "google_calendar_group_scheduler",
+  "resumo_da_manha", "tarefas", "noticias", "pesquisa_com_fontes",
+]);
+
+/** Diz se o texto é um comando com "/" que não existe. */
+export function comandoBarrado(texto: string): boolean {
+  const comando = texto.trim().match(/^\/(\S*)/);
+  return comando !== null && !SKILLS.has(comando[1].replaceAll("-", "_"));
+}
+
+// O que a Cortana está fazendo, pelo nome da ferramenta em uso.
+const ATIVIDADES: Record<string, string> = {
+  ler_guia: "Lendo o guia", ler_agenda: "Lendo a agenda", dados_da_manha: "Lendo agenda, tarefas e clima", ler_noticias: "Buscando notícias",
+  pesquisar: "Pesquisando na web", listar_tarefas: "Lendo as tarefas", adicionar_tarefa: "Preparando a tarefa", concluir_tarefa: "Preparando a tarefa",
+  reabrir_tarefa: "Preparando a tarefa", guardar_memoria: "Preparando a memória", esquecer_memoria: "Preparando a memória",
+};
+export function nomeDaAtividade(atividade: string): string {
+  if (!atividade) return "Pensando";
+  return ATIVIDADES[atividade] ?? (/^[a-z_]+$/.test(atividade) ? "Consultando o Meal Planner" : atividade);
+}

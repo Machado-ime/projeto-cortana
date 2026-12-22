@@ -1,0 +1,14 @@
+# Serviço de usuário da Cortana. Instalar: motor/LEIA-ME.md
+[Unit]
+Description=Cortana: motor e HUD (http://localhost:5173)
+
+[Service]
+WorkingDirectory=%h/projeto_cortana/motor
+ExecStart=/usr/bin/env node servidor.ts
+Restart=always
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

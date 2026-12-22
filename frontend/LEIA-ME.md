@@ -1,88 +1,68 @@
-# Cortana: a interface
+# Cortana: a interface (HUD)
 
-Uma página própria que conversa direto com o OpenClaw. Ela não altera o OpenClaw e não usa IA sozinha: o modelo só trabalha quando você envia uma mensagem, com o seu plano Claude Pro.
+A tela da Cortana. Quem a serve é o motor (`motor/`), que fica sempre ligado: não é preciso deixar terminal aberto nem parear.
 
 ## Abrir
 
-No terminal do Ubuntu:
+**http://localhost:5173**, no navegador do Windows. Se não abrir, veja [motor/LEIA-ME.md](../motor/LEIA-ME.md).
+
+## Usar
+
+- **Aprovar e Negar:** toda mudança aparece acima do campo de texto, com o conteúdo exato. Nada é gravado sem o clique em Aprovar. O pedido vale 10 minutos.
+- **Parar** interrompe a resposta; leva uns 2 segundos.
+- **Comandos com `/`:** `/google_calendar`, `/tarefas`, `/noticias`, `/pesquisa_com_fontes`, `/resumo_da_manha` e as variações da agenda. Texto comum também funciona.
+- **Nova conversa:** em Configurações. A atual fica guardada no computador.
+
+## Falar com ela
+
+Antes da primeira vez, instale a transcrição (sem `sudo`):
 
 ```bash
-cd ~/projeto_cortana/frontend && npm start
+~/projeto_cortana/voz/instalar.sh
 ```
 
-Depois abra **http://localhost:5173** no navegador do Windows. Deixe o terminal aberto enquanto usa; `Ctrl+C` encerra a página, e o OpenClaw continua rodando.
+1. Clique no microfone, ao lado de **Enviar**. Na primeira vez, o navegador pede permissão.
+2. Fale. A faixa acima do campo mostra "Microfone ligado" e o tempo.
+3. Clique de novo para encerrar. O texto aparece como mensagem sua e é enviado sozinho.
 
-Use sempre `localhost`, e não `127.0.0.1`. Para o navegador são dois sites diferentes, e cada um pediria o seu pareamento.
-
-## Conectar pela primeira vez
-
-1. No terminal, rode `openclaw gateway auth-token --show`. Ele mostra a chave do Gateway.
-2. Cole a chave na tela e clique em **Conectar**.
-
-A chave é a senha mestra do seu OpenClaw. Não a cole em conversas, e-mails ou arquivos, nem no chat com a Cortana ou com o Claude.
-
-### O que acontece por trás
-
-| Passo | O que é |
-|---|---|
-| Identidade | O navegador cria um par de chaves só dele. A parte secreta não pode ser exportada. |
-| Pareamento | A chave do Gateway prova que você é o dono. Ela fica só na memória e é descartada ao conectar. |
-| Credencial própria | O Gateway devolve uma credencial deste navegador, que só permite ler conversas e enviar mensagens. |
-| Cofre | A credencial é guardada cifrada no navegador. Nas próximas vezes, a conexão é automática. |
-
-**Limite desta proteção:** ela impede que alguém copie a credencial lendo os arquivos do navegador. Não protege contra um programa malicioso já rodando no seu usuário, nem contra uma extensão com acesso à página.
-
-### Desconectar um navegador
-
-Em **Configurações**, "Esquecer este navegador" apaga a credencial daqui. Para cancelá-la também no Gateway, liste os dispositivos e remova o que se chama Cortana:
-
-```bash
-openclaw devices list
-```
-
-```bash
-openclaw devices remove ID_DO_DISPOSITIVO
-```
+**Refazer** recomeça a gravação e **Descartar** joga fora. O limite é de 2 minutos; ao atingi-lo, a gravação encerra e é enviada. O áudio é transcrito neste computador, passa só pela memória e não é guardado. O microfone fica desligado fora da gravação.
 
 ## Como as peças se encaixam
 
 ```
-Navegador (Windows)                          Ubuntu (WSL2)
-tela  <->  conversa  <->  conexão  <-- WebSocket -->  Gateway  ->  agente  ->  Claude
+Navegador (Windows)                Ubuntu (WSL2)
+tela  <->  conversa  <-- HTTP -->  motor  ->  Claude
 ```
 
 | Arquivo | Responsabilidade |
 |---|---|
-| `src/configuracao.ts` | Endereço do Gateway e nome da conversa. Nenhum segredo. |
-| `src/gateway/conexao.ts` | Conectar, parear, perceber quedas e reconectar. |
-| `src/gateway/cofre.ts` | Guardar a identidade e a credencial. |
-| `src/gateway/conversa.ts` | Regras da conversa: juntar os pedaços da resposta, não duplicar, saber o que está em andamento. |
-| `src/usarCortana.ts` | Liga essas peças à tela. |
-| `src/componentes/` | O que você vê: esfera, conversa, módulos e pareamento. |
-| `src/estilo.css` | Cores e disposição. As cores ficam no topo. |
-
-O protocolo vem das bibliotecas oficiais `@openclaw/gateway-client` e `@openclaw/gateway-protocol`, na mesma versão do Gateway instalado (2026.12.16). **Ao atualizar o OpenClaw, atualize as duas também** e rode os testes.
-
-### Por que não há um serviço intermediário
-
-Ele serviria para esconder a chave do navegador. Como o pareamento oficial já dá ao navegador uma credencial limitada, sem guardar a chave, o serviço só acrescentaria um programa para manter e proteger.
-
-## O que ela ainda não faz
-
-- Agenda, Tarefas, Projetos e Arquivos são atalhos reservados. Não mostram dados.
-- **Aprovar comandos** continua no Control UI. Se a Cortana pedir uma aprovação, responda por lá.
-- Comandos com `/` são bloqueados, porque mudam a conversa no OpenClaw.
-- Não envia imagens nem arquivos.
+| `src/usarCortana.ts` | Liga a tela ao motor: avisos em `/motor/eventos`, pedidos por POST |
+| `src/motor/conversa.ts` | Regras da conversa, sem tela e sem rede: não duplicar, saber o que está em andamento |
+| `src/voz/` | Gravar o microfone e pedir a transcrição |
+| `servidor/transcricao.ts` | Receber o áudio e devolver o texto com o whisper.cpp. Roda dentro do motor |
+| `src/componentes/` | O que você vê: esfera, conversa, aprovações, microfone e módulos |
+| `src/estilo.css` | Cores e disposição. As cores ficam no topo |
 
 ## Mexer no código
 
-`npm run dev` abre a página em modo de edição: ela se atualiza a cada arquivo salvo. `npm test` confere as regras. Os testes de `testes/gateway.test.ts` só rodam contra um Gateway separado, de teste; nunca aponte para o seu.
+```bash
+npm start      # confere, monta a tela e reinicia a Cortana
+npm test       # regras e voz, sem IA
+npm run dev    # modo de edição, em http://localhost:5174
+```
+
+`npm run dev` conversa com a Cortana de verdade: o que você enviar por ali entra na sua conversa.
+
+## O que ela ainda não faz
+
+- Projetos e Arquivos são atalhos reservados. Agenda e Tarefas funcionam pela conversa, sem painel próprio.
+- Não envia imagens nem arquivos.
 
 ## Problemas comuns
 
 | Aparece | O que fazer |
 |---|---|
-| "Conexão perdida. Tentando de novo" | Veja se o Gateway está ligado: `openclaw gateway status`. A tela volta sozinha. |
-| "O Gateway não aceitou esta chave" | Copie a linha inteira, sem espaços. |
-| "O Gateway não reconhece mais este navegador" | O dispositivo foi removido ou a chave mudou. Pareie de novo. |
-| `Port 5173 is already in use` | A página já está aberta em outro terminal. |
+| "Conexão perdida. Tentando de novo" | A Cortana está reiniciando ou parada: `systemctl --user status cortana` |
+| "A transcrição não está instalada" | Rode `voz/instalar.sh` |
+| "O navegador não liberou o microfone" | Clique no ícone ao lado do endereço e permita o microfone |
+| A transcrição demora muito | Outro programa pesado, como o Ollama, está usando o processador |

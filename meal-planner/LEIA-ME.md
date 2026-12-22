@@ -1,6 +1,6 @@
 # Meal Planner
 
-Aplicação própria de planejamento alimentar: tela, API, dados e IA local. Funciona sem a Cortana e sem o OpenClaw. As regras vêm do projeto [openclaw-meal-planner](https://github.com/HaydenI/openclaw-meal-planner), reescritas do zero, porque ele não declara licença.
+Aplicação própria de planejamento alimentar: tela, API, dados e IA local. Funciona sem a Cortana. As regras vêm do projeto [openclaw-meal-planner](https://github.com/HaydenI/openclaw-meal-planner), reescritas do zero, porque ele não declara licença.
 
 **Endereço:** <http://localhost:5180>, ou o botão **Alimentação** no HUD. Só abre neste computador.
 
@@ -29,7 +29,7 @@ Os dois serviços (`meal-planner` e `ollama`) ligam sozinhos quando o Ubuntu do 
 
 Pergunte no HUD, por exemplo: "o que está para vencer?", "quero a receita de frango xadrez para 4", "coloque 12 ovos na despensa", "monte 3 jantares para esta semana".
 
-- Mudanças importantes são mostradas antes, e só são gravadas depois do seu sim.
+- Mudanças importantes aparecem na tela, e só são gravadas quando você clica em **Aprovar**.
 - Restrições, preferências, preços, backups e exclusões só mudam na tela do Meal Planner.
 - Tudo o que ela altera aparece em **Preferências > Últimas mudanças**, com a origem "Cortana".
 

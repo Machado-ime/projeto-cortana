@@ -44,4 +44,4 @@ cd ~/projeto_cortana && python3 -m unittest discover agenda
 
 - Uma mudança feita na agenda pode demorar a aparecer aqui.
 - Convites que você recusou podem continuar aparecendo.
-- A conversa da Cortana lê a agenda pelas Skills `google-calendar*` (ver `COMO_TESTAR.md`). O HUD não mostra o pedido de aprovação: aprove no Control UI.
+- A Cortana lê a agenda pelo motor, sem pedir aprovação, e segue os guias `google-calendar*` (ver `COMO_TESTAR.md`).

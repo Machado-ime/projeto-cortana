@@ -1,11 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { execucoesVisiveis } from "../gateway/conversa";
+import { comandoBarrado, nomeDaAtividade } from "../motor/conversa";
 import type { Cortana } from "../usarCortana";
+import { usarVoz, type EstadoVoz } from "../voz/usarVoz";
+import { Aprovacao } from "./Aprovacao";
+import { Microfone, PainelVoz } from "./Voz";
 import { Texto } from "./Texto";
 
 const hora = (ms?: number) => ms ? new Date(ms).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 
-export function Conversa({ cortana, aoEditar }: { cortana: Cortana; aoEditar: (editando: boolean) => void }) {
+type Props = { cortana: Cortana; aoEditar: (editando: boolean) => void; aoMudarVoz: (estado: EstadoVoz) => void };
+
+export function Conversa({ cortana, aoEditar, aoMudarVoz }: Props) {
   const { conversa, conexao, ativa, falha } = cortana;
   const [texto, setTexto] = useState("");
   const [aviso, setAviso] = useState<string>();
@@ -13,8 +18,7 @@ export function Conversa({ cortana, aoEditar }: { cortana: Cortana; aoEditar: (e
   const campo = useRef<HTMLTextAreaElement>(null);
   const noFim = useRef(true);
   const tamanho = useRef("");
-  const conectada = conexao.tipo === "conectada";
-  const execucoes = execucoesVisiveis(conversa);
+  const conectada = conexao === "conectada";
   const podeEnviar = conectada && conversa.carregada && !ativa && texto.trim() !== "";
 
   useEffect(() => aoEditar(texto.trim() !== ""), [texto, aoEditar]);
@@ -44,8 +48,8 @@ export function Conversa({ cortana, aoEditar }: { cortana: Cortana; aoEditar: (e
 
   const enviar = () => {
     if (!podeEnviar) return;
-    if (texto.trim().startsWith("/")) {
-      setAviso("Comandos com / mudam a conversa no OpenClaw. Nesta fase, use-os no Control UI.");
+    if (comandoBarrado(texto)) {
+      setAviso("Esse comando não existe. Funcionam: /google_calendar, /tarefas, /noticias, /pesquisa_com_fontes e /resumo_da_manha.");
       return;
     }
     noFim.current = true;
@@ -53,7 +57,22 @@ export function Conversa({ cortana, aoEditar }: { cortana: Cortana; aoEditar: (e
     setTexto("");
   };
 
-  const vazia = conversa.carregada && !conversa.historico.length && !conversa.pendentes.length && !execucoes.length;
+  // O que foi falado segue o caminho do que é digitado. Se não puder ser enviado
+  // agora, vai para o campo de texto em vez de se perder.
+  const voz = usarVoz((falado) => {
+    const barrado = comandoBarrado(falado);
+    if (!conectada || !conversa.carregada || ativa || barrado) {
+      setTexto((t) => (t.trim() ? `${t.trim()} ${falado}` : falado));
+      setAviso("Não enviei o que você falou. O texto está no campo abaixo.");
+      return;
+    }
+    setAviso(undefined);
+    noFim.current = true;
+    void cortana.enviar(falado);
+  });
+  useEffect(() => aoMudarVoz(voz.estado), [voz.estado, aoMudarVoz]);
+
+  const vazia = conversa.carregada && !conversa.mensagens.length && !conversa.pendentes.length && !ativa;
 
   return (
     <section className="conversa" aria-label="Conversa com a Cortana">
@@ -63,15 +82,12 @@ export function Conversa({ cortana, aoEditar }: { cortana: Cortana; aoEditar: (e
           // Rolagem causada pela mudança de tamanho não é uma escolha sua.
           if (tamanho.current === `${l.clientWidth}x${l.clientHeight}`) noFim.current = l.scrollHeight - l.scrollTop - l.clientHeight < 60;
         }}>
-        {conversa.temMais && (
-          <button type="button" className="discreto" onClick={() => { noFim.current = false; void cortana.carregarAnteriores(); }}>Ver mensagens anteriores</button>
-        )}
         {!conversa.carregada && <p className="vazio">{conectada ? "Carregando a conversa" : "A conversa aparece aqui quando houver conexão."}</p>}
         {vazia && <p className="vazio">Nenhuma mensagem ainda. Escreva abaixo para começar.</p>}
 
-        {conversa.historico.map((m) => (
-          <article key={m.id} className={`mensagem ${m.autor}`}>
-            <header>{m.autor === "voce" ? "Você" : m.autor === "cortana" ? "Cortana" : "Aviso do OpenClaw"}<time>{hora(m.hora)}</time></header>
+        {conversa.mensagens.map((m) => (
+          <article key={m.id} className={`mensagem ${m.de}`}>
+            <header>{m.de === "voce" ? "Você" : m.de === "cortana" ? "Cortana" : "Aviso"}<time>{hora(m.hora)}</time></header>
             <Texto>{m.texto}</Texto>
           </article>
         ))}
@@ -92,16 +108,19 @@ export function Conversa({ cortana, aoEditar }: { cortana: Cortana; aoEditar: (e
           </article>
         ))}
 
-        {execucoes.map((e) => (
-          <article key={e.id} className={`mensagem ${e.situacao === "erro" ? "aviso" : "cortana"}`}>
-            <header>{e.situacao === "erro" ? "Aviso do OpenClaw" : "Cortana"}{e.situacao === "cancelada" && <time>interrompida</time>}</header>
-            {e.texto ? <Texto>{e.texto}</Texto> : e.situacao === "processando" && <p className="pensando">Processando</p>}
-            {e.erro && <p>{e.erro}</p>}
+        {ativa && (
+          <article key={ativa.id} className="mensagem cortana">
+            <header>Cortana</header>
+            {ativa.texto && <Texto>{ativa.texto}</Texto>}
+            {(!ativa.texto || ativa.atividade) && <p className="pensando">{conversa.pedidos.length ? "Aguardando sua aprovação" : nomeDaAtividade(ativa.atividade)}</p>}
           </article>
-        ))}
+        )}
       </div>
 
+      {conversa.pedidos.map((p) => <Aprovacao key={p.id} pedido={p} ligada={conectada} aoDecidir={(sim) => cortana.decidir(p.id, sim)} />)}
+
       {(falha || aviso) && <p className="alerta" role="alert">{falha ?? aviso}</p>}
+      <PainelVoz voz={voz} />
       <div className="barra">
         <textarea ref={campo} rows={1} value={texto} maxLength={20_000} disabled={!conectada}
           aria-label="Mensagem para a Cortana" placeholder={conectada ? "Escreva para a Cortana" : "Sem conexão"}
@@ -109,6 +128,7 @@ export function Conversa({ cortana, aoEditar }: { cortana: Cortana; aoEditar: (e
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (!e.repeat) enviar(); }
           }} />
+        <Microfone voz={voz} podeIniciar={conectada && conversa.carregada && !ativa} />
         {ativa
           ? <button type="button" className="parar" disabled={!conectada} onClick={() => void cortana.parar()}>Parar</button>
           : <button type="button" disabled={!podeEnviar} onClick={enviar}>Enviar</button>}

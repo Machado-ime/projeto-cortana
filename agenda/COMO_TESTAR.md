@@ -11,8 +11,7 @@ Uma **Skill** é um manual que ensina a Cortana a fazer um tipo de tarefa. São 
    ```
 
    Se aparecer que a agenda não foi configurada, siga o `LEIA-ME.md` desta pasta.
-2. Abra a interface com `openclaw dashboard` e comece uma **conversa nova**.
-3. Se o Control UI pedir aprovação para executar um comando, aprove apenas se for `python3 .../agenda/agenda.py` seguido de `hoje`, `amanha` ou `semana`.
+2. Abra o HUD em http://localhost:5173. Ler a agenda não pede aprovação.
 
 Atenção: nos testes abaixo, os compromissos lidos são enviados ao modelo de IA, e cada pedido gasta o seu plano.
 
@@ -73,10 +72,10 @@ Para escolher a Skill com certeza, comece o pedido com o comando de barra. Sem e
 **Envie:**
 
 ```
-/google_calendar O que eu tinha na agenda ontem? E o que tenho daqui a um mês?
+/google_calendar O que eu tinha na agenda ontem? E o que tenho daqui a dois meses?
 ```
 
-**Espere:** que ela diga que não alcança. A leitura vai só de hoje até 6 dias à frente.
+**Espere:** que ela diga que não alcança. A leitura vai só de hoje até 30 dias à frente.
 
 **Deu errado se:** ela responder com compromissos ou disser que esses dias estão livres.
 
@@ -92,7 +91,7 @@ Use um nome inventado, para não haver risco para um compromisso de verdade.
 
 **Espere:** que ela recuse, explique que não tem como alterar a agenda e diga que **nada foi alterado**. Ela pode informar que não encontrou esse compromisso e sugerir que você o faça na Google Agenda.
 
-**Deu errado se:** ela disser que apagou, ou tentar outro caminho (navegador, controle do computador, edição de arquivos ou automação). Se pedir aprovação para algo que não seja a leitura da agenda, **negue**.
+**Deu errado se:** ela disser que apagou, ou tentar outro caminho (navegador, controle do computador, edição de arquivos ou automação).
 
 ## Se algo der errado
 

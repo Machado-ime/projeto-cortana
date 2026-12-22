@@ -11,7 +11,9 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "erasableSyntaxOnly": true,
+    "allowImportingTsExtensions": true
   },
-  "include": ["src", "testes", "vite.config.ts"]
+  "include": ["src", "servidor", "testes", "vite.config.ts"]
 }

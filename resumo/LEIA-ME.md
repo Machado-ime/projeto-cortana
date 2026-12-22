@@ -1,6 +1,6 @@
 # Resumo da manhã
 
-Junta a agenda de hoje, as tarefas abertas e o clima. O script só reúne os dados e não usa IA; a Cortana escreve o resumo com a Skill `resumo-da-manha`.
+Junta a agenda de hoje, as tarefas abertas e o clima. O script só reúne os dados e não usa IA; a Cortana escreve o resumo com o guia `skills/resumo-da-manha`.
 
 ## Usar
 
@@ -22,15 +22,9 @@ A cidade fica em `~/.config/cortana/cidade.json`, fora do projeto. As coordenada
 
 ## Automático
 
-De segunda a sexta, às 6h15, o resumo aparece sozinho na conversa do HUD. O computador precisa estar ligado e acordado, com o WSL e o OpenClaw rodando. Cada vez gasta um pouco do plano.
+De segunda a sexta, às 6h15, o resumo aparece sozinho na conversa do HUD. O computador precisa estar ligado e acordado, com o WSL aberto. Se não estava, o resumo sai quando a Cortana ligar, até o meio-dia. Sai uma vez por dia e gasta um pouco do plano.
 
-```bash
-openclaw automations list
-openclaw automations disable 8306c285-9f41-441f-b74c-9647afb12573
-openclaw automations enable 8306c285-9f41-441f-b74c-9647afb12573
-```
-
-A automação só roda entre 6h e 12h, para um resumo atrasado não aparecer à noite. Com pouca memória livre (por exemplo, com um modelo do Ollama carregado), a execução pode falhar.
+Quem cuida do horário é o motor (`motor/resumo.ts`). Para mudar ou desligar, edite `deve` nesse arquivo e rode `systemctl --user restart cortana`.
 
 ## Se uma fonte falhar
 

@@ -1,0 +1,15 @@
+{
+  "name": "cortana-motor",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "start": "node servidor.ts",
+    "test": "node --test testes/*.test.ts",
+    "comportamento": "node testes/comportamento.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.355",
+    "zod": "4.6.7"
+  }
+}

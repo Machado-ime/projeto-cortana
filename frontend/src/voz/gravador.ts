@@ -1,0 +1,53 @@
+// Grava o microfone e entrega um WAV mono de 16 kHz, o formato do reconhecimento.
+// O microfone é solto assim que a gravação termina ou é descartada.
+
+export const TAXA = 16_000;
+
+export function montarWav(partes: Float32Array[]): Blob {
+  const total = partes.reduce((n, p) => n + p.length, 0);
+  const b = new DataView(new ArrayBuffer(44 + total * 2));
+  const escrever = (pos: number, s: string) => { for (let i = 0; i < s.length; i++) b.setUint8(pos + i, s.charCodeAt(i)); };
+  escrever(0, "RIFF"); b.setUint32(4, 36 + total * 2, true); escrever(8, "WAVEfmt ");
+  b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
+  b.setUint32(24, TAXA, true); b.setUint32(28, TAXA * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true);
+  escrever(36, "data"); b.setUint32(40, total * 2, true);
+  let pos = 44;
+  for (const p of partes) for (const v of p) { b.setInt16(pos, Math.max(-1, Math.min(1, v)) * 0x7fff, true); pos += 2; }
+  return new Blob([b.buffer as ArrayBuffer], { type: "audio/wav" });
+}
+
+export function motivoDaFalha(erro: unknown): string {
+  switch ((erro as { name?: string } | undefined)?.name) {
+    case "NotAllowedError": return "O navegador não liberou o microfone. Clique no ícone ao lado do endereço da página e permita o uso.";
+    case "NotFoundError": return "Nenhum microfone foi encontrado neste computador.";
+    case "NotReadableError": return "O microfone está ocupado ou bloqueado pelo Windows.";
+    default: return "Não consegui abrir o microfone.";
+  }
+}
+
+export type Gravacao = { terminar: () => Blob; soltar: () => void };
+
+/** Pede o microfone e começa a gravar. aoPerder avisa se o microfone sumir no meio. */
+export async function gravar(aoPerder: () => void): Promise<Gravacao> {
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error("sem microfone");
+  const fluxo = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  let contexto: AudioContext | undefined;
+  const soltar = () => {
+    for (const t of fluxo.getTracks()) { t.onended = null; t.stop(); }
+    if (contexto && contexto.state !== "closed") void contexto.close();
+  };
+  try {
+    contexto = new AudioContext({ sampleRate: TAXA }); // o navegador converte a taxa
+    await contexto.audioWorklet.addModule("/captura.js");
+    const partes: Float32Array[] = [];
+    const captura = new AudioWorkletNode(contexto, "captura", { numberOfOutputs: 0, channelCount: 1, channelCountMode: "explicit" });
+    captura.port.onmessage = (e: MessageEvent<Float32Array>) => partes.push(e.data);
+    contexto.createMediaStreamSource(fluxo).connect(captura);
+    await contexto.resume();
+    for (const t of fluxo.getTracks()) t.onended = aoPerder;
+    return { soltar, terminar: () => { soltar(); return montarWav(partes); } };
+  } catch (erro) {
+    soltar();
+    throw erro;
+  }
+}
