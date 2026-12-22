@@ -1,0 +1,24 @@
+{
+  "itens_por_tema": 5,
+  "dias": 7,
+  "temas": [
+    {
+      "nome": "Robótica",
+      "fontes": [
+        {"nome": "IEEE Spectrum Robótica", "url": "https://spectrum.ieee.org/feeds/topic/robotics.rss"},
+        {"nome": "Tech Xplore Robótica", "url": "https://techxplore.com/rss-feed/robotics-news/"},
+        {"nome": "Robohub", "url": "https://robohub.org/feed/"}
+      ],
+      "palavras": []
+    },
+    {
+      "nome": "Engenharia",
+      "fontes": [
+        {"nome": "Inovação Tecnológica", "url": "https://www.inovacaotecnologica.com.br/boletim/rss.xml"},
+        {"nome": "MIT Engenharia", "url": "https://news.mit.edu/rss/school/engineering"},
+        {"nome": "IEEE Spectrum", "url": "https://spectrum.ieee.org/feeds/feed.rss"}
+      ],
+      "palavras": []
+    }
+  ]
+}
