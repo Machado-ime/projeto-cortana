@@ -12,3 +12,7 @@ Assistente pessoal sobre o [OpenClaw](https://docs.openclaw.ai), feito para apre
 | `.claude/agents/` | Subagentes usados no desenvolvimento |
 
 Os caminhos nas Skills (`/home/machado/projeto_cortana/...`) precisam ser trocados pelos seus.
+
+## Licença
+
+[MIT](LICENSE).
