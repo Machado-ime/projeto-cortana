@@ -1,0 +1,17 @@
+[Unit]
+Description=Meal Planner (planejamento alimentar)
+# Usa o Ollama quando ele esta ligado, mas nao depende dele nem do OpenClaw.
+After=ollama.service
+
+[Service]
+WorkingDirectory=%h/projeto_cortana/meal-planner
+ExecStart=%h/projeto_cortana/meal-planner/.venv/bin/python -m backend.api
+Environment=PYTHONUNBUFFERED=1
+UnsetEnvironment=PYTHONPATH
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
