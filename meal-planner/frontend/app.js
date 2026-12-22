@@ -1,83 +1,13 @@
-// Interface do Meal Planner. Só mostra e envia: toda conta e toda regra ficam no servidor.
-const $ = (id) => document.getElementById(id);
-const tela = $("tela"), janela = $("janela");
-
-/** Cria elementos sem HTML em texto, então nenhum nome de receita vira código. */
-function h(tag, props = {}, ...filhos) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (v == null || v === false) continue;
-    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
-    else if (k in e && !["list", "form", "type"].includes(k)) e[k] = v;
-    else e.setAttribute(k, v === true ? "" : v);
-  }
-  e.append(...filhos.flat(9).filter((f) => f != null && f !== false));
-  return e;
-}
-
-async function api(metodo, rota, corpo) {
-  let r;
-  try {
-    r = await fetch("/api/" + rota, { method: metodo, headers: corpo ? { "Content-Type": "application/json" } : {}, body: corpo && JSON.stringify(corpo) });
-  } catch {
-    throw new Error("O Meal Planner não respondeu. Veja se o serviço está ligado.");
-  }
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(r.status === 401 ? "A sessão venceu. Recarregue a página." : d.erro || "Algo falhou."), { status: r.status });
-  return d;
-}
-const ler = (rota) => api("GET", rota);
-const talvez = (rota) => ler(rota).catch((e) => { if (e.status === 404) return null; throw e; });
-
-let apagar;
-function recado(texto, erro) {
-  $("recado").replaceChildren(h("p", { className: erro ? "erro" : "" }, texto));
-  clearTimeout(apagar);
-  apagar = setTimeout(() => $("recado").replaceChildren(), erro ? 9000 : 4000);
-}
-/** Roda uma ação de botão ou formulário: trava enquanto espera e mostra o erro, se houver. */
-const acao = (f) => async (ev) => {
-  ev.preventDefault();
-  const b = ev.submitter ?? (ev.currentTarget instanceof HTMLButtonElement ? ev.currentTarget : null);
-  if (b) b.disabled = true;
-  try { await f(ev); } catch (e) { recado(e.message, true); } finally { if (b) b.disabled = false; }
-};
-const botao = (texto, f, classe = "") => h("button", { type: "button", className: classe, onclick: acao(f) }, texto);
-
-// --- textos
-const num = (n) => Number(n).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
-const qtd = (i) => i.quantidade == null ? "a definir" : `${num(i.quantidade)} ${i.unidade}`;
-const reais = (c) => (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-const dataDe = (iso) => new Date(iso.slice(0, 10) + "T12:00");
-const dia = (iso) => dataDe(iso).toLocaleDateString("pt-BR");
-const diaCurto = (iso) => dataDe(iso).toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "numeric" });
-const somar = (iso, n) => { const d = dataDe(iso); d.setDate(d.getDate() + n); return d.toLocaleDateString("sv-SE"); };
-const maiuscula = (t) => t[0].toUpperCase() + t.slice(1);
-const plural = (n, um, varios) => `${num(n)} ${n === 1 ? um : varios}`;
-/** Lê "12,5" ou "12.5". */
-const lerNum = (t) => { const s = String(t).trim(); return s === "" ? null : Number(s.includes(",") ? s.replaceAll(".", "").replace(",", ".") : s); };
+// As telas de planejamento, receitas, despensa e compras. Só mostra e envia: toda conta e toda regra ficam no servidor.
+import { ABAS, CAMPOS, HOJE, abrir, acao, api, atualizar, botao, cabeca, campo, confirmar, dia, diaCurto, entrada, fechar, h, ler, lerNum, maiuscula, marca, mostrar, navegar, num, opcoesDe, plural, qtd, reais, recado, seletor, somar, talvez } from "./base.js";
+import { alimentos, nutrientesDaReceita, verAlimento } from "./alimentos.js";
+import { registro } from "./registro.js";
 
 function custo(c, porPorcao) {
   if (!c.itens || c.centavos == null) return "sem preços cadastrados";
   if (c.completo) return porPorcao && c.por_porcao != null ? `${reais(c.por_porcao)} por porção` : reais(c.centavos);
   return `${reais(c.centavos)} em ${c.com_preco} de ${c.itens} itens com preço`;
 }
-
-let CAMPOS, HOJE;
-const opcoesDe = (lista, atual) => lista.map((x) => h("option", { value: x, selected: x === atual }, CAMPOS.unidades.includes(x) ? x : maiuscula(x)));
-const seletor = (nome, lista, atual, extra = {}) => h("select", { name: nome, ...extra }, opcoesDe(lista, atual));
-const campo = (rotulo, entrada, classe = "") => h("label", { className: classe }, rotulo, entrada);
-const entrada = (nome, valor = "", extra = {}) => h("input", { name: nome, value: valor ?? "", autocomplete: "off", ...extra });
-const marca = (rotulo, props) => h("label", { className: "marca" }, h("input", { type: "checkbox", ...props }), h("span", {}, rotulo));
-const cabeca = (titulo, ...lado) => h("div", { className: "cabeca" }, h("h2", {}, titulo), h("div", { className: "acoes" }, lado));
-
-function abrir(...conteudo) {
-  janela.replaceChildren(...conteudo.flat().filter(Boolean));
-  if (!janela.open) janela.showModal();
-}
-const fechar = () => janela.close();
-const confirmar = (pergunta, texto, f) => abrir(h("h2", {}, pergunta), h("div", { className: "acoes" },
-  botao(texto, async () => { await f(); fechar(); }, "principal"), botao("Cancelar", fechar)));
 
 // --- semana
 async function semana(inicio) {
@@ -216,12 +146,12 @@ function corpoReceita(r) {
     r.origem === "IA local" && h("p", { className: "fraco pequeno" }, "Receita escrita pela IA local. Confira tempos e ponto de cozimento, principalmente de carnes, e os rótulos, se tiver alergia.")];
 }
 async function verReceita(id, porcoes) {
-  const r = await ler(`receitas/${id}` + (porcoes ? `?porcoes=${porcoes}` : ""));
-  abrir(corpoReceita(r),
+  const [r, nutrientes] = await Promise.all([ler(`receitas/${id}` + (porcoes ? `?porcoes=${porcoes}` : "")), nutrientesDaReceita(id, () => verReceita(id, porcoes))]);
+  abrir(corpoReceita(r), nutrientes,
     h("form", { onsubmit: acao(async (e) => { const n = lerNum(e.target.elements.porcoes.value); if (!(n > 0)) throw new Error("Informe as porções."); await verReceita(id, n); }) },
       h("div", { className: "acoes" }, campo("Ajustar porções", entrada("porcoes", num(r.porcoes), { inputMode: "decimal", size: 6 })), h("button", {}, "Recalcular"))),
     h("p", { className: "fraco pequeno" }, `Custo: ${custo(r.custo, true)}. ` + (r.usos.length ? `Usada ${plural(r.usos.length, "vez", "vezes")}, a última em ${dia(r.usos[0].data)}.` : "Nunca usada.")),
-    h("div", { className: "acoes" }, botao("Editar", async () => formReceita(await ler(`receitas/${id}`))),
+    h("div", { className: "acoes" }, !r.arquivada && botao("Registrar que comi", () => verAlimento(`receita:${id}`), "principal"), botao("Editar", async () => formReceita(await ler(`receitas/${id}`))),
       r.arquivada ? botao("Recuperar", async () => { await api("POST", `receitas/${id}/arquivar?arquivar=false`); fechar(); atualizar(); }) : botao("Arquivar", async () => { await api("POST", `receitas/${id}/arquivar`); fechar(); recado("Receita arquivada. Ela continua no histórico."); atualizar(); }),
       botao("Fechar", fechar)));
 }
@@ -276,7 +206,7 @@ async function despensa() {
     campo("Nome", entrada("nome", i.nome, { required: true })), h("div", { className: "campos" }, camposItem(i), campo("Seção", seletor("categoria", CAMPOS.categorias, i.categoria))),
     h("p", { className: "fraco pequeno" }, `Incluído em ${dia(i.incluido_em)}. Quantidade zero tira o item da despensa.`), h("div", { className: "acoes" }, h("button", { className: "principal" }, "Salvar"), botao("Cancelar", fechar))));
   return [cabeca("Despensa e geladeira"),
-    h("form", { className: "painel", onsubmit: acao(async (e) => { const d = valores(e.target.elements); await api("POST", "despensa", { itens: [d] }); await atualizar(); tela.querySelector("[name=nome]").focus(); recado(`${maiuscula(d.nome)} na despensa.`); }) },
+    h("form", { className: "painel", onsubmit: acao(async (e) => { const d = valores(e.target.elements); await api("POST", "despensa", { itens: [d] }); await atualizar(); document.querySelector("#tela [name=nome]").focus(); recado(`${maiuscula(d.nome)} na despensa.`); }) },
       h("div", { className: "campos" }, campo("Alimento", entrada("nome", "", { required: true, maxLength: 120 })), camposItem(), h("button", { className: "principal" }, "Adicionar"))),
     h("div", { className: "bloco" }, itens.length ? h("ul", { className: "linhas" }, itens.map((i) => h("li", {}, h("span", { className: "cresce" }, h("strong", {}, i.nome), h("br"), h("span", { className: "fraco pequeno" }, i.categoria)), vence(i), h("span", { className: "qtd" }, qtd(i)),
       h("div", { className: "acoes" }, botao("Editar", () => editar(i), "leve"), botao("Tirar", () => confirmar(`Tirar ${i.nome} da despensa?`, "Tirar", async () => { await api("PATCH", `despensa/${i.id}`, { quantidade: 0 }); atualizar(); }), "leve")))))
@@ -365,31 +295,6 @@ async function preferencias() {
     h("section", {}, h("h3", {}, "Últimas mudanças"), h("ul", { className: "linhas" }, atividade.slice(0, 15).map((a) => h("li", {}, h("span", { className: "cresce" }, a.detalhe), h("span", { className: "fraco pequeno" }, `${a.origem}, ${new Date(a.quando).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}`)))))];
 }
 
-// --- navegação
-const ABAS = { semana: ["Semana", semana], sugestoes: ["Sugestões", sugestoes], receitas: ["Receitas", receitas], despensa: ["Despensa", despensa], compras: ["Compras", compras], historico: ["Histórico", historico], preferencias: ["Preferências", preferencias] };
-const abaAtual = () => ABAS[location.hash.slice(1)] ? location.hash.slice(1) : "semana";
-let pedidoAtual = 0;
-async function mostrar(vista) {
-  const meu = ++pedidoAtual;
-  try {
-    if (!CAMPOS) CAMPOS = await ler("opcoes-de-campos");
-    const estado = await ler("estado");
-    HOJE = estado.hoje;
-    $("ia").textContent = estado.trabalhos.length ? "IA trabalhando" : estado.ia.disponivel ? "IA local pronta" : "IA local desligada";
-    const conteudo = await vista();
-    if (meu === pedidoAtual) tela.replaceChildren(...conteudo.flat(9).filter(Boolean));
-  } catch (e) {
-    if (meu === pedidoAtual) tela.replaceChildren(h("div", { className: "vazio" }, h("p", { className: "erro" }, e.message), botao("Tentar de novo", () => mostrar(vista))));
-  }
-}
-const atualizar = () => mostrar(ABAS[abaAtual()][1]);
-function navegar() {
-  const atual = abaAtual();
-  $("abas").replaceChildren(...Object.entries(ABAS).map(([id, [nome]]) => h("a", { href: "#" + id, "aria-current": id === atual ? "page" : null }, nome)));
-  document.title = `${ABAS[atual][0]} | Alimentação`;
-  if (janela.open) fechar();
-  scrollTo(0, 0);
-  return mostrar(ABAS[atual][1]);
-}
-addEventListener("hashchange", async () => { await navegar(); tela.focus({ preventScroll: true }); });
+Object.assign(ABAS, { registro: ["Registro", registro], alimentos: ["Alimentos", alimentos], semana: ["Semana", semana], sugestoes: ["Sugestões", sugestoes], receitas: ["Receitas", receitas],
+  despensa: ["Despensa", despensa], compras: ["Compras", compras], historico: ["Histórico", historico], preferencias: ["Preferências", preferencias] });
 navegar();

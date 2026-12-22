@@ -8,7 +8,7 @@ from . import restricoes, unidades
 from .banco import Banco, ErroRegra, agora
 from .unidades import categoria, chave, de_base, limpar, para_base
 
-TIPOS = ["café da manhã", "almoço", "lanche", "jantar"]
+TIPOS = ["café da manhã", "colação", "almoço", "lanche", "jantar", "ceia"]
 DIAS = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
 ESSENCIAIS = ["ovos", "pão", "leite", "manteiga", "sal", "pimenta-do-reino", "óleo"]
 DIAS_SEM_REPETIR = 14

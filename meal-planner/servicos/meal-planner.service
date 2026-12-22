@@ -1,6 +1,6 @@
 [Unit]
 Description=Meal Planner (planejamento alimentar)
-# Usa o Ollama quando ele esta ligado, mas nao depende dele nem do OpenClaw.
+# Usa o Ollama quando ele esta ligado, mas nao depende dele nem da Cortana.
 After=ollama.service
 
 [Service]

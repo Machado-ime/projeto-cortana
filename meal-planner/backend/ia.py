@@ -17,7 +17,7 @@ MINIMO, MAXIMO = 8, 12
 # O Ollama só deixa o modelo escrever ingredientes neste formato.
 INGREDIENTE = r"^[1-9][0-9]{0,3} (g|ml|un|dente|fatia|folha|pitada|maço|lata|colher de sopa|colher de chá) [a-zà-ú][a-zà-ú -]{2,34}$"
 _PREPARO = re.compile(r"\s+(?:cortad|picad|fatiad|ralad|cozid|desfiad|descascad|amassad|escorrid|moíd[oa] na hora|em (?:cubos|tiras|rodelas|fatias|pedaços)|a gosto|para ).*$")
-_ROTULO = re.compile(r"^(?:café da manhã|almoço|jantar|lanche|prato(?: do dia| \d+)?|refeição \d+)[^:]{0,20}:\s*", re.I)
+_ROTULO = re.compile(r"^(?:café da manhã|colação|almoço|lanche|jantar|ceia|prato(?: do dia| \d+)?|refeição \d+)[^:]{0,20}:\s*", re.I)
 SISTEMA = ("Você planeja refeições caseiras no Brasil. Responda sempre em português do Brasil, com pratos reais e simples, "
            "ingredientes fáceis de achar em mercado brasileiro e medidas em g, ml ou unidades.")
 
@@ -101,7 +101,7 @@ class Cozinheiro:
             "- ingredientes: alimentos que ela quer usar.\n"
             "- evitar: alimentos que ela não quer desta vez.\n"
             "- estilo: em poucas palavras, o jeito de comida que ela quer; vazio se não disse."),
-            _objeto(sobre_comida={"type": "boolean"}, tipos=_lista({"type": "string", "enum": TIPOS}, 0, 4), tempo_maximo_min=INTEIRO,
+            _objeto(sobre_comida={"type": "boolean"}, tipos=_lista({"type": "string", "enum": TIPOS}, 0, len(TIPOS)), tempo_maximo_min=INTEIRO,
                     ingredientes=_lista(TEXTO, 0, 6), evitar=_lista(TEXTO, 0, 6), estilo=TEXTO), 0, 250)
         texto = normalizar(pedido)
 

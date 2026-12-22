@@ -6,7 +6,7 @@ import threading
 from datetime import date, datetime
 from pathlib import Path
 
-VERSAO = 1
+VERSAO = 2
 ESQUEMA = """
 CREATE TABLE preferencias (id INTEGER PRIMARY KEY CHECK (id = 1), valor TEXT NOT NULL);
 CREATE TABLE despensa (
@@ -45,6 +45,31 @@ CREATE TABLE pendencias (
 CREATE TABLE atividade (
   id INTEGER PRIMARY KEY, quando TEXT NOT NULL, origem TEXT NOT NULL, acao TEXT NOT NULL, detalhe TEXT NOT NULL);
 """
+# O que cada versão acrescenta aos dados da anterior. Um banco novo passa por todas.
+MIGRACOES = {2: """
+ALTER TABLE receitas ADD COLUMN rende_g REAL CHECK (rende_g > 0);
+CREATE TABLE alimentos (
+  id INTEGER PRIMARY KEY, nome TEXT NOT NULL, marca TEXT NOT NULL DEFAULT '', chave TEXT NOT NULL,
+  base REAL NOT NULL CHECK (base > 0), unidade TEXT NOT NULL CHECK (unidade IN ('g', 'ml', 'un')),
+  kcal REAL, proteina REAL, gordura REAL, carboidrato REAL, fibra REAL,
+  obs TEXT NOT NULL DEFAULT '', criado_em TEXT NOT NULL, atualizado_em TEXT NOT NULL, arquivado INTEGER NOT NULL DEFAULT 0);
+CREATE UNIQUE INDEX alimento_unico ON alimentos (chave) WHERE arquivado = 0;
+CREATE TABLE medidas (codigo TEXT NOT NULL, nome TEXT NOT NULL, quantidade REAL NOT NULL CHECK (quantidade > 0), PRIMARY KEY (codigo, nome));
+CREATE TABLE favoritos (codigo TEXT PRIMARY KEY, desde TEXT NOT NULL);
+CREATE TABLE apelidos (chave TEXT PRIMARY KEY, codigo TEXT NOT NULL, desde TEXT NOT NULL);
+CREATE TABLE registros (
+  id INTEGER PRIMARY KEY, data TEXT NOT NULL, refeicao TEXT NOT NULL, codigo TEXT NOT NULL, nome TEXT NOT NULL,
+  quantidade REAL NOT NULL CHECK (quantidade > 0), medida TEXT NOT NULL, base REAL NOT NULL CHECK (base > 0), unidade TEXT NOT NULL,
+  kcal REAL, proteina REAL, gordura REAL, carboidrato REAL, fibra REAL, minimos TEXT NOT NULL DEFAULT '',
+  criado_em TEXT NOT NULL, origem TEXT NOT NULL);
+CREATE INDEX registro_data ON registros (data);
+CREATE INDEX registro_codigo ON registros (codigo);
+CREATE TABLE planos_alimentares (desde TEXT PRIMARY KEY, nome TEXT NOT NULL DEFAULT '', obs TEXT NOT NULL DEFAULT '', salvo_em TEXT NOT NULL);
+CREATE TABLE metas (
+  plano TEXT NOT NULL REFERENCES planos_alimentares (desde) ON DELETE CASCADE, refeicao TEXT NOT NULL, nutriente TEXT NOT NULL,
+  minimo REAL CHECK (minimo >= 0), maximo REAL CHECK (maximo >= 0), PRIMARY KEY (plano, refeicao, nutriente),
+  CHECK (minimo IS NOT NULL OR maximo IS NOT NULL));
+"""}
 
 
 class ErroRegra(Exception):
@@ -85,10 +110,18 @@ class Banco:
                 raise RuntimeError(f"Os dados são de uma versão mais nova do Meal Planner ({versao}).")
             if versao == 0:
                 c.execute("PRAGMA journal_mode = WAL")
-                c.executescript(f"BEGIN; {ESQUEMA} PRAGMA user_version = {VERSAO}; COMMIT;")
+                c.executescript(f"BEGIN; {ESQUEMA} PRAGMA user_version = 1; COMMIT;")
         finally:
             c.close()
         os.chmod(self.arquivo, 0o600)
+        if 0 < versao < VERSAO:
+            self.fazer_backup(f"antes-da-versao-{VERSAO}")
+        self._migrar()
+
+    def _migrar(self) -> None:
+        with contextlib.closing(self._abrir()) as c:
+            for v in range(c.execute("PRAGMA user_version").fetchone()[0] + 1, VERSAO + 1):
+                c.executescript(f"BEGIN; {MIGRACOES[v]} PRAGMA user_version = {v}; COMMIT;")
 
     @contextlib.contextmanager
     def leitura(self):
@@ -174,4 +207,5 @@ class Banco:
             with contextlib.closing(sqlite3.connect(origem)) as de, contextlib.closing(self._abrir()) as para:
                 de.backup(para)
                 para.execute("PRAGMA journal_mode = WAL")
+            self._migrar()  # a cópia pode ser de uma versão anterior
         return seguranca

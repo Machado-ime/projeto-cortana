@@ -15,14 +15,16 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import config, formatos
+from .alimentos import NUTRIENTES
 from .banco import Banco, ErroRegra
 from .ia import MAXIMO, MINIMO, Cozinheiro, Ollama
-from .servico import DIAS, TIPOS, Planner, qtd_texto
+from .nutricao import Nutricao, conferir_rotulo
+from .servico import DIAS, TIPOS, Planner
 from .trabalhos import Trabalhos
 from .unidades import CATEGORIAS, UNIDADES, UnidadeInvalida, ler_ingrediente
 
 # --- formatos de entrada -----------------------------------------------------
-Tipo = Literal["café da manhã", "almoço", "lanche", "jantar"]
+Tipo = Literal[tuple(TIPOS)]
 Categoria = Literal[tuple(CATEGORIAS)]
 Dia = Literal[tuple(DIAS)]
 Nome = Annotated[str, Field(min_length=1, max_length=120)]
@@ -187,6 +189,106 @@ class Linhas(Entrada):
     linhas: list[Annotated[str, Field(max_length=200)]] = Field(max_length=60)
 
 
+# --- registro de alimentos
+Codigo = Annotated[str, Field(pattern=r"^(agua|(taco|ibge|meu|receita):[0-9-]{1,20})$")]
+Medida = Annotated[str, Field(min_length=1, max_length=40)]
+Valor = Annotated[float, Field(ge=0, le=20_000, allow_inf_nan=False)]
+
+
+class Frase(Entrada):
+    texto: Annotated[str, Field(min_length=1, max_length=600)]
+    data: Data | None = None
+    refeicao: Tipo | None = None
+    completar: bool = False
+    escolhas: dict[Annotated[str, Field(max_length=120)], Codigo] = Field(default_factory=dict, max_length=40)
+
+
+class ItemRegistro(Entrada):
+    codigo: Codigo
+    quantidade: Qtd
+    medida: Medida
+    refeicao: Tipo | None = None
+    termo: Annotated[str, Field(max_length=120)] = ""
+
+
+class NovoRegistro(Entrada):
+    data: Data | None = None
+    itens: list[ItemRegistro] = Field(min_length=1, max_length=40)
+
+
+class MudaRegistro(Entrada):
+    data: Data | None = None
+    refeicao: Tipo | None = None
+    quantidade: Qtd | None = None
+    medida: Medida | None = None
+
+
+class Repetir(Entrada):
+    de: Data
+    refeicao: Tipo
+    para: Data | None = None
+    para_refeicao: Tipo | None = None
+
+
+class MedidaDoAlimento(Entrada):
+    nome: Medida
+    quantidade: Qtd
+
+
+class Rotulo(Entrada):
+    kcal: Valor | None = None
+    proteina: Valor | None = None
+    gordura: Valor | None = None
+    carboidrato: Valor | None = None
+    fibra: Valor | None = None
+
+
+class NovoAlimento(Rotulo):
+    nome: Nome
+    marca: Annotated[str, Field(max_length=60)] = ""
+    base: Qtd = 100
+    unidade: Literal["g", "ml", "un"] = "g"
+    medidas: list[MedidaDoAlimento] = Field(default_factory=list, max_length=12)
+    obs: Texto = ""
+
+
+class MudaAlimento(Rotulo):
+    nome: Nome | None = None
+    marca: Annotated[str, Field(max_length=60)] | None = None
+    base: Qtd | None = None
+    unidade: Literal["g", "ml", "un"] | None = None
+    medidas: list[MedidaDoAlimento] | None = Field(None, max_length=12)
+    obs: Texto | None = None
+    corrigir: bool = False
+
+
+class Favorito(Entrada):
+    favorito: bool
+
+
+class Ligacao(Entrada):
+    nome: Nome
+    codigo: Codigo
+
+
+class PesoDaReceita(Entrada):
+    gramas: Qtd | None
+
+
+class Meta(Entrada):
+    refeicao: Tipo | Literal[""] = ""
+    nutriente: Literal[tuple(NUTRIENTES)]
+    minimo: Valor | None = None
+    maximo: Valor | None = None
+
+
+class Metas(Entrada):
+    desde: Data | None = None
+    nome: Annotated[str, Field(max_length=80)] = ""
+    obs: Texto = ""
+    metas: list[Meta] = Field(max_length=(len(TIPOS) + 1) * len(NUTRIENTES))
+
+
 # --- quem está chamando --------------------------------------------------------
 class Quem(BaseModel):
     origem: str
@@ -209,6 +311,7 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
               ollama: Any = None, hoje=None) -> FastAPI:
     banco = Banco(dados)
     p = Planner(banco, hoje) if hoje else Planner(banco)
+    n = Nutricao(p)
     chef = Cozinheiro(p, ollama or Ollama(config.OLLAMA))
 
     def opcoes(**e):
@@ -284,7 +387,7 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
         return q
 
     def dono(q: Annotated[Quem, Depends(quem)]) -> Quem:
-        """Preferências, restrições, preços e backups: só pela interface, nunca pela Cortana."""
+        """Preferências, restrições, metas, preços e backups: só pela interface, nunca pela Cortana."""
         if q.origem != "navegador":
             raise ErroRegra("Isso só pode ser alterado por você, na tela do Meal Planner.", 403)
         return q
@@ -302,14 +405,17 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
         "plano.salvar": lambda d, o: p.salvar_plano(d["semana"], d["refeicoes"], o),
         "refeicao.cozida": lambda d, o: p.registrar_cozida(d["id"], o),
         "lista.guardar": lambda d, o: p.guardar_compras(d["id"], d["itens"], o),
+        "registro.criar": lambda d, o: n.registrar(d["data"], d["itens"], o),
+        "alimento.criar": lambda d, o: n.salvar_alimento(d, origem=o),
     }
 
-    def executar(q: Quem, op: str, dados: dict):
+    def executar(q: Quem, op: str, dados: dict, **mais):
         if not q.confirma:
-            return operacoes[op](dados, q.origem)
+            r = operacoes[op](dados, q.origem)
+            return {**r, **mais} if mais else r
         with banco.escrita(simular=True):
             previa = operacoes[op](dados, q.origem)
-        return JSONResponse({"precisa_confirmar": True, "codigo": p.criar_pendencia(op, dados), "efeito_previsto": previa}, 202)
+        return JSONResponse({"precisa_confirmar": True, "codigo": p.criar_pendencia(op, dados), "efeito_previsto": previa, **mais}, 202)
 
     # --- rotas ---------------------------------------------------------------
     @app.get("/api/estado")
@@ -318,7 +424,7 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
 
     @app.get("/api/opcoes-de-campos")
     def campos(_: Le):
-        return {"tipos": TIPOS, "dias": DIAS, "unidades": list(UNIDADES), "categorias": CATEGORIAS}
+        return {"tipos": TIPOS, "dias": DIAS, "unidades": list(UNIDADES), "categorias": CATEGORIAS, "nutrientes": NUTRIENTES}
 
     @app.post("/api/ler-ingredientes")
     def ler(d: Linhas, _: Le):
@@ -358,6 +464,111 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
         m = {k: v for k, v in mudou(d).items() if v is not None or k == "validade"}
         return executar(q, "despensa.atualizar", {"id": item, "mudancas": m})
 
+    # --- registro de alimentos
+    @app.get("/api/registro")
+    def ver_dia(_: Le, data: str | None = None):
+        return n.dia(data)
+
+    @app.post("/api/registro/ler")
+    def ler_frase(d: Frase, _: Le):
+        return n.ler(d.texto, d.data, d.refeicao, d.completar, d.escolhas)
+
+    @app.post("/api/registro/frase")
+    def registrar_frase(d: Frase, q: Escreve):
+        """Para a Cortana, que só tem a frase: se algo ficou em dúvida, devolve as perguntas e não grava nada."""
+        lido = n.ler(d.texto, d.data, d.refeicao)
+        duvidas = [i for i in lido["itens"] if i["duvida"]]
+        if duvidas or not lido["itens"]:
+            return {"registrado": False, "perguntas": [{"trecho": i["texto"], "pergunta": i["pergunta"], "opcoes": [a["nome"] for a in i["opcoes"][:4]],
+                                                        "medidas": [m["nome"] for m in i["opcoes"][0]["medidas"]] if i["opcoes"] else []} for i in duvidas],
+                    "entendi": [{"trecho": i["texto"], "alimento": i["opcoes"][0]["nome"]} for i in lido["itens"] if not i["duvida"]]}
+        avisos = [f'Em "{i["texto"]}", não considerei "{" ".join(i["ignorou"])}".' for i in lido["itens"] if i["ignorou"]]
+        avisos += [f'Em "{i["texto"]}", usei {i["medida"]} no lugar de {i["pediu"]}.' for i in lido["itens"] if i["trocou"] and i["pediu"]]
+        return executar(q, "registro.criar", {"data": lido["data"], "itens": [
+            {"codigo": i["opcoes"][0]["codigo"], "quantidade": i["quantidade"], "medida": i["medida"], "refeicao": i["refeicao"]} for i in lido["itens"]]}, avisos=avisos)
+
+    @app.get("/api/registro/rapidos")
+    def ver_rapidos(_: Le, refeicao: Tipo):
+        return n.rapidos(refeicao)
+
+    @app.post("/api/registro")
+    def registrar(d: NovoRegistro, q: Escreve):
+        return executar(q, "registro.criar", d.model_dump())
+
+    @app.post("/api/registro/repetir")
+    def repetir(d: Repetir, q: Dono):
+        return n.repetir(d.de, d.refeicao, d.para, d.para_refeicao, q.origem)
+
+    @app.patch("/api/registro/{rid}")
+    def muda_registro(rid: int, d: MudaRegistro, q: Dono):
+        return n.mudar_registro(rid, {k: v for k, v in mudou(d).items() if v is not None}, q.origem)
+
+    @app.delete("/api/registro/{rid}")
+    def tira_registro(rid: int, q: Dono):
+        return n.remover_registro(rid, q.origem)
+
+    @app.get("/api/alimentos")
+    def ver_alimentos(_: Le, busca: Annotated[str, Field(max_length=120)] = "", limite: int = 30):
+        return n.alimentos(busca, max(1, min(limite, 40)))
+
+    @app.get("/api/alimentos/{codigo}")
+    def ver_alimento(codigo: Codigo, _: Le):
+        return n.alimento(codigo)
+
+    @app.post("/api/alimentos")
+    def novo_alimento(d: NovoAlimento, q: Escreve):
+        return executar(q, "alimento.criar", d.model_dump())
+
+    @app.post("/api/alimentos/conferir")
+    def conferir_alimento(d: NovoAlimento, _: Le):
+        return conferir_rotulo(d.model_dump())
+
+    @app.patch("/api/alimentos/meu:{aid}")
+    def muda_alimento(aid: int, d: MudaAlimento, q: Dono):
+        m = {k: v for k, v in mudou(d).items() if k != "corrigir" and (v is not None or k in NUTRIENTES)}
+        return n.salvar_alimento(m, aid, d.corrigir, q.origem)
+
+    @app.post("/api/alimentos/meu:{aid}/arquivar")
+    def arquiva_alimento(aid: int, q: Dono, arquivar: bool = True):
+        return n.arquivar_alimento(aid, arquivar, q.origem)
+
+    @app.put("/api/alimentos/{codigo}/favorito")
+    def favoritar(codigo: Codigo, d: Favorito, _: Dono):
+        return n.favoritar(codigo, d.favorito)
+
+    @app.put("/api/alimentos/{codigo}/medidas")
+    def muda_medida(codigo: Codigo, d: MedidaDoAlimento, q: Dono):
+        return n.salvar_medida(codigo, d.nome, d.quantidade, q.origem)
+
+    @app.delete("/api/alimentos/{codigo}/medidas")
+    def tira_medida(codigo: Codigo, nome: str, q: Dono):
+        return n.remover_medida(codigo, nome, q.origem)
+
+    @app.get("/api/metas")
+    def ver_metas(_: Le):
+        return {"atual": n.plano_alimentar(), "planos": n.planos_alimentares()}
+
+    @app.put("/api/metas")
+    def muda_metas(d: Metas, q: Dono):
+        return n.salvar_plano_alimentar(d.desde, d.model_dump()["metas"], d.nome, d.obs, q.origem)
+
+    @app.delete("/api/metas/{desde}")
+    def tira_metas(desde: Data, q: Dono):
+        return n.remover_plano_alimentar(desde, q.origem)
+
+    @app.get("/api/receitas/{rid}/nutrientes")
+    def nutrientes(rid: int, _: Le):
+        return n.receita(rid)
+
+    @app.put("/api/receitas/{rid}/ingrediente")
+    def liga_ingrediente(rid: int, d: Ligacao, q: Dono):
+        return n.ligar_ingrediente(rid, d.nome, d.codigo, q.origem)
+
+    @app.put("/api/receitas/{rid}/peso")
+    def peso_pronta(rid: int, d: PesoDaReceita, q: Dono):
+        return n.peso_da_receita(rid, d.gramas, q.origem)
+
+    # --- receitas
     @app.get("/api/receitas")
     def ver_receitas(_: Le, busca: str = "", tipo: str = "", arquivadas: bool = False):
         return p.receitas(busca, tipo, arquivadas)
@@ -498,7 +709,7 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
 
     @app.get("/api/exportar")
     def exportar(_: Dono):
-        return Response(formatos.exportar_zip(p), media_type="application/zip",
+        return Response(formatos.exportar_zip(p, n), media_type="application/zip",
                         headers={"Content-Disposition": f'attachment; filename="meal-planner-{p.hoje().isoformat()}.zip"'})
 
     @app.post("/api/importar")

@@ -8,10 +8,12 @@ from datetime import date, datetime
 
 from . import unidades
 from .banco import ErroRegra
-from .servico import DIAS, TIPOS, Planner, chave, limpar, qtd_texto
+from .alimentos import NUTRIENTES
+from .nutricao import Nutricao
+from .servico import DIAS, TIPOS, Planner, chave, limpar
 
 _SEMANA_EN = dict(zip(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"], DIAS))
-_TIPO_EN = {"breakfast": "café da manhã", "lunch": "almoço", "snack": "lanche", "dinner": "jantar"}
+_TIPO_EN = {"breakfast": "café da manhã", "morning snack": "colação", "lunch": "almoço", "snack": "lanche", "dinner": "jantar", "supper": "ceia"}
 
 
 def _data(texto: str) -> str | None:
@@ -66,11 +68,25 @@ def historico_txt(p: Planner) -> dict[str, str]:
     return arquivos
 
 
-def exportar_zip(p: Planner) -> bytes:
+def registro_csv(n: Nutricao) -> str:
+    """Um item por linha. Valor que falta fica vazio; "minimo" lista os que são só uma parte."""
+    s = io.StringIO()
+    w = csv.writer(s, lineterminator="\n")
+    w.writerow(["data", "refeicao", "alimento", "quantidade", "medida", "peso", "unidade", *NUTRIENTES, "minimo", "codigo"])
+    for i in n.tudo():
+        w.writerow([i["data"], i["refeicao"], _celula(i["nome"]), f'{i["quantidade"]:g}', _celula(i["medida"]), f'{i["base"]:g}', i["unidade"],
+                    *("" if i[k] is None else f"{i[k]:.1f}" for k in NUTRIENTES), " ".join(i["minimos"]), i["codigo"]])
+    return s.getvalue()
+
+
+def exportar_zip(p: Planner, n: Nutricao) -> bytes:
     b = io.BytesIO()
     with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("meal-planner-config.json", config_json(p))
         z.writestr("pantry-fridge.csv", despensa_csv(p))
+        z.writestr("registro.csv", registro_csv(n))
+        z.writestr("alimentos.json", json.dumps(n.alimentos(), ensure_ascii=False, indent=2))
+        z.writestr("metas.json", json.dumps(n.planos_alimentares(), ensure_ascii=False, indent=2))
         for nome, texto in historico_txt(p).items():
             z.writestr(f"meal-history/{nome}", texto)
         for r in p.receitas() + p.receitas(arquivadas=True):
@@ -128,7 +144,7 @@ def _config(p: Planner, texto: str) -> list[str]:
             m["orcamento_centavos"] = round((float(achado[1]) if re.fullmatch(r"\d+\.\d{2}", achado[1]) else unidades.numero(achado[1])) * 100)
         else:
             avisos.append(f'O orçamento "{limpar(orc)[:30]}" não está em reais e não foi convertido. Informe o valor em Preferências.')
-    tipos = [_TIPO_EN.get(t, t) for t in re.findall(r"breakfast|lunch|snack|dinner|café da manhã|almoço|lanche|jantar", str(d.get("meal_type_preference") or "").lower())]
+    tipos = [_TIPO_EN.get(t, t) for t in re.findall("|".join([*_TIPO_EN, *TIPOS]), str(d.get("meal_type_preference") or "").lower())]
     if tipos:
         m["tipos"] = tipos
     elif d.get("meal_type_preference"):

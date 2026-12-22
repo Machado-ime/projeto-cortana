@@ -1,8 +1,30 @@
 # Relatório de testes, fidelidade e limitações
 
-Feito em 22/12/2026, só com dados inventados. O serviço definitivo foi entregue vazio.
+Feito em 22/12/2026, só com dados inventados.
 
-## Fidelidade ao projeto original
+## Registro de alimentos (fase 1 da Nutrição)
+
+| Grupo | Resultado |
+|---|---|
+| Testes automáticos | 167 passando no total, 93 deles novos: tabela, busca, leitura de frases, registro, totais com valor faltando, alimentos do rótulo, medidas, receitas, metas, permissões, exportação, conversão do banco antigo e as ferramentas da Cortana |
+| Leitura de frases | 137 frases escritas de jeitos diferentes. O que o programa não entende vira pergunta. Cada uma leva menos de 150 ms |
+| Tabela | 597 linhas da TACO comparadas com o PDF: iguais |
+| Tela | Conferida em um navegador automático, em tamanho de computador e de celular: registrar por frase, resolver dúvidas, cadastrar pelo rótulo, corrigir, desfazer, metas, receita com nutrientes. As nove abas abrem sem erro |
+| Cortana | As quatro ferramentas novas foram chamadas pela ponte, contra um servidor de teste. Pelo HUD, "comi 2 ovos e 1 pão francês" abriu o cartão com os itens certos, recusar não gravou nada, e a pergunta sobre o total do dia foi respondida certo. **Não testado pelo HUD:** aprovar um registro, cadastrar alimento e responder a uma dúvida da frase |
+
+De passagem, corrigi um erro antigo da tela: abrir e salvar um item de "1.500 g" na despensa gravava 1,5 g.
+
+**Limitações do registro**
+
+- A frase é lida por regras, sem IA. Jeitos muito diferentes de escrever podem virar pergunta ou precisar de ajuste na lista.
+- Medidas caseiras são médias. O resultado é uma estimativa, não uma pesagem ([o que é aproximado](FONTES.md)).
+- Produto de marca precisa ser cadastrado uma vez, pelo rótulo. Não há consulta à internet nem código de barras.
+- A tela só abre neste computador, não no celular.
+- Depois da meia-noite, o dia já é o seguinte. Para anotar no dia anterior, escolha a data ou escreva "ontem".
+
+## Planejamento, receitas e mercado
+
+### Fidelidade ao projeto original
 
 | Regra original | Situação | Como ficou |
 |---|---|---|
@@ -26,7 +48,7 @@ Feito em 22/12/2026, só com dados inventados. O serviço definitivo foi entregu
 | Custo por refeição e total | Adaptada | Só com preços que você cadastrar, e diz quantos itens têm preço |
 | Kroger, busca de preços e carrinho | Não implementada | Fora do escopo |
 
-## Testes
+### Testes da primeira versão
 
 | Grupo | Resultado |
 |---|---|
@@ -38,9 +60,9 @@ Feito em 22/12/2026, só com dados inventados. O serviço definitivo foi entregu
 | Cortana por conversa | Consultou a despensa, ajustou porções, incluiu item, gerou lista, gerou 3 jantares e salvou o planejamento, gravando só depois do "sim". Recusou tirar uma restrição |
 | HUD | O botão abre a aplicação, as abas carregam, e fechar e abrir de novo funciona |
 
-**Não testado:** `openclaw mcp doctor --probe`, porque exige parar o Gateway. A verificação simples passou, e as conversas acima provam a conexão.
+Esses testes foram feitos quando a Cortana ainda rodava no OpenClaw. Hoje ela usa um motor próprio (`motor/`), que chama a mesma ponte.
 
-## Modelo escolhido
+### Modelo escolhido
 
 | Modelo | Tamanho | Resultado |
 |---|---|---|
@@ -49,18 +71,18 @@ Feito em 22/12/2026, só com dados inventados. O serviço definitivo foi entregu
 
 Dá para trocar em Preferências. Para liberar espaço: `~/.local/ollama/bin/ollama rm qwen3.5:4b`.
 
-## Limitações
+### Limitações
 
 - **Demora.** O laptop não tem placa de vídeo. Um pedido de 3 jantares levou 10 minutos com o computador ocupado.
-- **Memória.** O modelo usa cerca de 4 GB dos 7,6 GB do WSL e sai 1 minuto depois do uso. Junto com o reconhecimento de voz, o WSL encheu a memória e ficou lento. Outra conversa do projeto relatou que a Cortana deixou de responder por falta de memória com o modelo carregado; isso pode acontecer enquanto um cardápio é gerado.
+- **Memória.** O modelo usa cerca de 4 GB dos 10 GB do WSL e sai 1 minuto depois do uso. Junto com o reconhecimento de voz, o WSL encheu a memória e ficou lento. Outra conversa do projeto relatou que a Cortana deixou de responder por falta de memória com o modelo carregado; isso pode acontecer enquanto um cardápio é gerado.
 - **Restrições.** A conferência é por lista de palavras. Ela barra o que conhece, mas não lê rótulos nem sabe de contaminação cruzada. Em caso de alergia, confira sempre. Diabetes, pouco sódio e afins não são verificáveis, e o sistema avisa.
 - **Receitas da IA** podem ter tempo ou ponto de cozimento errado, principalmente de carnes.
-- **Unidades.** "3 tomates" e "300 g de tomate" não se convertem: a lista avisa em vez de descontar.
+- **Unidades.** Na lista de mercado e na despensa, "3 tomates" e "300 g de tomate" não se convertem: a lista avisa em vez de descontar.
 - **Uma lista por semana.** Se duas semanas usam o mesmo item da despensa, cada lista desconta o total.
-- **Confirmação da Cortana.** O sistema exige dois passos, mas esperar o seu "sim" é uma instrução a ela. Tudo aparece em "Últimas mudanças".
+- **Confirmação da Cortana.** O sistema exige dois passos, e o segundo espera o seu clique em **Aprovar** no HUD. Tudo aparece em "Últimas mudanças".
 
 ## Para depois
 
-- Peso médio por unidade (um tomate, 120 g), para descontar melhor.
+- Usar o peso por unidade, que o registro já conhece (um tomate, 100 g), também na lista de mercado e na despensa.
 - Preços de supermercados brasileiros.
 - Meal Planner dentro do HUD, sem abrir outra aba. Hoje a página proíbe ser incorporada, por segurança.

@@ -1,4 +1,5 @@
 """Nomes, unidades e quantidades. Tudo aqui é conta exata, sem IA."""
+import math
 import re
 import unicodedata
 
@@ -41,6 +42,18 @@ def limpar(texto: str) -> str:
     """Uma linha só, sem caracteres de controle."""
     texto = "".join(" " if unicodedata.category(c)[0] == "C" else c for c in str(texto))
     return re.sub(r"\s+", " ", texto).strip()
+
+
+def arredondar(v: float) -> float:
+    """Como aparece na tela: uma casa até 10 e nenhuma daí em diante, com meio para cima."""
+    vezes = 1 if v >= 9.95 else 10
+    return math.floor(v * vezes + 0.5) / vezes
+
+
+def n_texto(v: float) -> str:
+    """1234.5 vira "1.235" e 7.26 vira "7,3"."""
+    v = arredondar(v)
+    return f"{v:,.{0 if v == int(v) else 1}f}".replace(",", "_").replace(".", ",").replace("_", ".")
 
 
 def _singular(p: str) -> str:
@@ -96,6 +109,8 @@ def de_base(quantidade: float, dim: str, un: str | None = None) -> tuple[float, 
 def numero(texto: str) -> float:
     t = str(texto).strip().replace("½", ".5").replace("¼", ".25").replace("¾", ".75")
     m = re.fullmatch(r"(\d+)\s+(\d+)/(\d+)", t)
+    if re.search(r"/0+$", t):
+        raise ValueError(f'Não entendi o número "{t}".')
     if m:
         return int(m[1]) + int(m[2]) / int(m[3])
     m = re.fullmatch(r"(\d+)/(\d+)", t)

@@ -10,6 +10,9 @@ PRATOS = {
         cuscuz de milho com tomate e coentro | mingau de aveia com banana (leite) | vitamina de banana com aveia (leite) | omelete de tomate e cebola (ovo) |
         panqueca de banana (ovo, aveia) | salada de frutas com granola | iogurte com frutas e granola | crepioca de frango (ovo) | torrada com abacate e ovo (pão) |
         batata-doce cozida com ovo | mamão com aveia | ovos mexidos com tomate | bolinho de banana sem açúcar (aveia, ovo) | pão com pasta de amendoim e banana""",
+    "colação": """banana com aveia e canela | maçã com pasta de amendoim | iogurte natural com morango | mamão com chia | ovo cozido com tomate-cereja |
+        mix de castanhas com uva-passa | vitamina de mamão (leite) | queijo minas com goiaba | salada de frutas com limão | melancia com hortelã |
+        abacate amassado com limão | palitos de cenoura com homus (grão-de-bico) | pera com castanha-de-caju | iogurte com granola | laranja com amêndoas""",
     "almoço": """arroz, feijão, bife acebolado e salada (carne) | frango grelhado com arroz e brócolis | carne moída com batata, arroz e feijão |
         frango ensopado com batata e cenoura | peixe assado com batata e tomate | feijão tropeiro (linguiça, ovo) | baião de dois (queijo coalho, linguiça) |
         moqueca de peixe com arroz (leite de coco) | macarrão à bolonhesa (carne moída) | estrogonofe de frango com arroz (creme de leite) |
@@ -27,6 +30,9 @@ PRATOS = {
         frango assado com batata e alecrim | abobrinha refogada com frango em cubos | espaguete de abobrinha com carne moída | chili de feijão com carne moída |
         chili de feijão com milho | salada de arroz com frango e legumes | torta de liquidificador de legumes (trigo, leite, ovo) | wrap de carne moída com salada (trigo) |
         purê de batata com carne moída | risoto simples de cogumelo (queijo, manteiga) | berinjela à parmegiana (queijo, trigo) | tofu grelhado com legumes e arroz (soja)""",
+    "ceia": """leite morno com canela | iogurte natural com mel | mingau de aveia pequeno (leite) | banana amassada com aveia | kiwi com iogurte |
+        chá de camomila com torrada integral (trigo) | queijo minas com tomate | ovo mexido simples | creme de abacate com limão | maçã assada com canela |
+        gelatina com frutas | caldo leve de legumes | morangos com iogurte | castanhas com chá de erva-doce | leite batido com cacau""",
 }
 _LISTA = {t: [" ".join(p.split()) for p in ps.split("|")] for t, ps in PRATOS.items()}
 
