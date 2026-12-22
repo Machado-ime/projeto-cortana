@@ -6,6 +6,7 @@ Uso:
   agenda.py hoje
   agenda.py amanha
   agenda.py semana         hoje e os próximos 6 dias
+  agenda.py mes            hoje e os próximos 30 dias
 """
 
 # Não usa IA. Baixa um arquivo de calendário (formato iCal) e organiza o texto.
@@ -27,6 +28,7 @@ ARQUIVO = Path(
 )
 LIMITE = 20 * 1024 * 1024  # tamanho máximo que aceitamos baixar
 DIAS = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM"]
+QUANTOS_DIAS = {"hoje": 1, "amanha": 1, "semana": 7, "mes": 31}
 
 
 # ---------- 1. O endereço secreto ----------
@@ -267,7 +269,7 @@ def montar_texto(achados, primeiro_dia, dias, hoje):
 
 def main():
     leitor = argparse.ArgumentParser(description="Agenda do Cortana (só leitura)")
-    leitor.add_argument("comando", choices=["configurar", "hoje", "amanha", "semana"])
+    leitor.add_argument("comando", choices=["configurar", *QUANTOS_DIAS])
     comando = leitor.parse_args().comando
     if comando == "configurar":
         return configurar()
@@ -276,7 +278,7 @@ def main():
         sys.exit("A agenda ainda não foi configurada. Rode: python3 agenda.py configurar")
     hoje = date.today()
     primeiro = hoje + timedelta(days=1) if comando == "amanha" else hoje
-    dias = 7 if comando == "semana" else 1
+    dias = QUANTOS_DIAS[comando]
     local = datetime.now().astimezone().tzinfo
     try:
         local = ZoneInfo(os.environ.get("TZ") or os.path.realpath("/etc/localtime").split("zoneinfo/")[1])
@@ -291,6 +293,9 @@ def main():
     except ValueError as erro:
         sys.exit(f"Não deu para ler a agenda: {erro}")
     achados.sort(key=lambda a: (a[0], a[1] or "", a[3]))
+    if comando == "mes":
+        # O período passa de um mês para outro, e às vezes de um ano para outro.
+        print(f"Período: {primeiro:%d/%m/%Y} a {primeiro + timedelta(days=dias - 1):%d/%m/%Y}\n")
     print(montar_texto(achados, primeiro, dias, hoje))
 
 

@@ -13,7 +13,7 @@ Não mude nada fora disso sem o gerente pedir. Se outra área precisar mudar, av
 
 ## Regras
 - Nunca leia nem mostre `~/.config/cortana/agenda.url`: é um segredo.
-- Não leia a agenda real (`agenda.py hoje|amanha|semana` sem `CORTANA_AGENDA`) sem pedido do usuário. Teste com dados inventados.
+- Não leia a agenda real (`agenda.py hoje|amanha|semana|mes` sem `CORTANA_AGENDA`) sem pedido do usuário. Teste com dados inventados.
 - Não altere `openclaw.json`, credenciais, permissões nem servidores MCP.
 - Não há ferramenta de escrita na agenda. Não invente ferramentas nem contorne essa falta.
 - Apagar compromissos exige confirmação em mensagem separada; não enfraqueça essa regra.

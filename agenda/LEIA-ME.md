@@ -25,7 +25,7 @@ Se a opção não aparecer, a conta não permite. É comum em contas de empresa 
 cd ~/projeto_cortana/agenda && python3 agenda.py semana
 ```
 
-Também existem `hoje` e `amanha`.
+Também existem `hoje`, `amanha` e `mes` (hoje e os próximos 30 dias).
 
 ## Como funciona
 
