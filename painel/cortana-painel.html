@@ -1,0 +1,493 @@
+<!--
+  Cortana · painel visual (Fase 1)
+  Nome estável no OpenClaw: cortana-painel
+
+  Este arquivo é um FRAGMENTO de página: não tem <html> nem <body> porque o
+  OpenClaw coloca o resto em volta. Ele tem três partes:
+    1. <style>   a aparência
+    2. as tags   o que existe na tela
+    3. <script>  a animação da esfera e o envio de mensagens
+
+  Aqui não há senha, token, endereço de internet nem pedido automático à IA.
+-->
+<style>
+  :root {
+    --fundo: #02060f;
+    --fundo-alto: #071327;
+    --linha: rgba(86, 180, 255, 0.2);
+    --linha-forte: rgba(96, 206, 255, 0.55);
+    --vidro: rgba(13, 35, 68, 0.38);
+    --texto: #d9edff;
+    --texto-fraco: #8fb0cf;
+    --ciano: #5fe3ff;
+    --azul: #2b8cff;
+    --aviso: #ffc98a;
+  }
+
+  html, body { margin: 0; padding: 0; background: var(--fundo); }
+
+  .painel, .painel * { box-sizing: border-box; }
+
+  .painel {
+    min-height: max(540px, 100vh);
+    padding: 18px 22px 20px;
+    display: grid;
+    grid-template-columns: minmax(170px, 230px) minmax(0, 1fr) minmax(170px, 230px);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "topo  topo   topo"
+      "esq   esfera dir"
+      "chat  chat   chat";
+    gap: 14px 22px;
+    overflow: clip;
+    color: var(--texto);
+    font-family: Bahnschrift, "DIN Alternate", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.4;
+    background:
+      radial-gradient(ellipse 60% 55% at 50% 45%, rgba(20, 84, 170, 0.28), transparent 70%),
+      linear-gradient(180deg, var(--fundo-alto), var(--fundo) 60%);
+  }
+
+  /* ---------- topo ---------- */
+  .topo { grid-area: topo; display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+  .topo h1 {
+    margin: 0; padding: 0; border: 0;
+    font-size: 21px; font-weight: 400; letter-spacing: 0.22em; color: var(--texto);
+  }
+  .fase { color: var(--texto-fraco); font-size: 13px; text-align: right; }
+
+  /* ---------- painéis laterais ---------- */
+  .coluna { display: flex; flex-direction: column; justify-content: center; gap: 14px; min-width: 0; }
+  .esq { grid-area: esq; }
+  .dir { grid-area: dir; }
+
+  .modulo {
+    position: relative;
+    padding: 13px 14px 12px;
+    border: 1px solid var(--linha);
+    border-radius: 3px;
+    background: var(--vidro);
+  }
+  /* cantos acesos, voltados para a esfera */
+  .modulo::after {
+    content: ""; position: absolute; top: -1px; width: 22px; height: 12px;
+    border-top: 1px solid var(--linha-forte);
+  }
+  .esq .modulo::after { right: -1px; border-right: 1px solid var(--linha-forte); }
+  .dir .modulo::after { left: -1px; border-left: 1px solid var(--linha-forte); }
+
+  .modulo h2 {
+    display: flex; align-items: center; gap: 9px;
+    margin: 0; padding: 0; border: 0;
+    font-size: 15px; font-weight: 400; letter-spacing: 0.02em; color: var(--texto);
+  }
+  .modulo svg { width: 17px; height: 17px; flex: none; fill: none; stroke: var(--ciano); stroke-width: 1.4; opacity: 0.85; }
+  .modulo p { margin: 5px 0 0; color: var(--texto-fraco); font-size: 13px; }
+  .modulo .situacao { display: flex; align-items: center; gap: 7px; margin-top: 8px; font-size: 12px; color: var(--texto-fraco); }
+  .situacao::before { content: ""; width: 7px; height: 7px; border-radius: 50%; border: 1px solid var(--texto-fraco); }
+
+  /* ---------- esfera ---------- */
+  .centro { grid-area: esfera; position: relative; min-width: 0; min-height: 300px; }
+  .centro canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+  /* ---------- conversa ---------- */
+  .conversa { grid-area: chat; width: 100%; max-width: 820px; margin: 0 auto; }
+  .estado { min-height: 21px; margin: 0 0 8px; text-align: center; color: var(--texto-fraco); font-size: 14px; }
+  .painel[data-estado="editando"] .estado,
+  .painel[data-estado="enviada"] .estado { color: var(--ciano); }
+  .painel[data-estado="falha"] .estado { color: var(--aviso); }
+
+  .barra {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 6px 6px 18px;
+    border: 1px solid var(--linha-forte);
+    border-radius: 999px;
+    background: rgba(6, 20, 42, 0.78);
+    transition: border-color 0.25s, box-shadow 0.25s;
+  }
+  .barra:focus-within { border-color: var(--ciano); box-shadow: 0 0 22px rgba(60, 170, 255, 0.28); }
+
+  .painel .barra input {
+    flex: 1; min-width: 0; width: auto; height: 40px; margin: 0; padding: 0;
+    border: 0; outline: 0; box-shadow: none; background: transparent;
+    color: var(--texto); font: inherit; font-size: 16px;
+  }
+  .painel .barra input::placeholder { color: var(--texto-fraco); opacity: 1; }
+
+  .painel .barra button {
+    flex: none; height: 40px; margin: 0; padding: 0 20px;
+    border: 1px solid transparent; border-radius: 999px;
+    background: var(--ciano); color: #03213a;
+    font: inherit; font-size: 15px; cursor: pointer;
+    transition: background 0.2s, opacity 0.2s;
+  }
+  .painel .barra button:hover:not(:disabled) { background: #a5f0ff; }
+  .painel .barra button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .painel .barra button:disabled { background: rgba(95, 227, 255, 0.14); color: var(--texto-fraco); cursor: default; }
+
+  /* ---------- telas médias: painéis em faixa abaixo da esfera ---------- */
+  @media (max-width: 860px) {
+    .painel {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-rows: auto minmax(270px, 1fr) auto auto;
+      grid-template-areas: "topo topo" "esfera esfera" "esq dir" "chat chat";
+      gap: 14px 12px; padding: 14px;
+    }
+    .coluna { gap: 12px; justify-content: flex-start; }
+    .modulo { flex: 1; }
+    /* a barra fica presa embaixo mesmo quando é preciso rolar a página */
+    .conversa { position: sticky; bottom: 0; padding: 22px 0 10px; margin-top: -14px; background: linear-gradient(180deg, transparent, var(--fundo) 20px); }
+  }
+
+  /* ---------- telas estreitas ---------- */
+  @media (max-width: 480px) {
+    .topo h1 { font-size: 18px; letter-spacing: 0.16em; }
+    .modulo { padding: 10px; }
+    .modulo p { display: none; }
+    .painel .barra { padding-left: 14px; }
+    .painel .barra button { padding: 0 15px; }
+  }
+</style>
+
+<main class="painel" id="painel" data-estado="pronto">
+  <header class="topo">
+    <h1>CORTANA</h1>
+    <span class="fase">Fase 1: painel visual</span>
+  </header>
+
+  <section class="coluna esq" aria-label="Módulos ainda não conectados">
+    <article class="modulo">
+      <h2><svg viewBox="0 0 18 18" aria-hidden="true"><rect x="2" y="3.5" width="14" height="12" rx="1"/><path d="M2 7.5h14M6 1.5v4M12 1.5v4"/></svg>Agenda</h2>
+      <p>Compromissos e datas</p>
+      <div class="situacao">Não conectado</div>
+    </article>
+    <article class="modulo">
+      <h2><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5l2 2 3-4M2 12l2 2 3-4M10 5h6M10 12.500h6"/></svg>Tarefas</h2>
+      <p>Prazos e pendências</p>
+      <div class="situacao">Não conectado</div>
+    </article>
+    <article class="modulo">
+      <h2><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 1.500l6.500 3.700v7.600L9 16.500l-6.500-3.700V5.200zM2.500 5.200L9 9l6.500-3.800M9 9v7.500"/></svg>Projetos</h2>
+      <p>Andamento dos projetos</p>
+      <div class="situacao">Não conectado</div>
+    </article>
+  </section>
+
+  <section class="centro" id="centro">
+    <canvas id="esfera" role="img" aria-label="Esfera holográfica azul da Cortana"></canvas>
+  </section>
+
+  <section class="coluna dir" aria-label="Módulos ainda não conectados">
+    <article class="modulo">
+      <h2><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2 14.500v-11h5l2 2h7v9z"/></svg>Arquivos</h2>
+      <p>Documentos autorizados</p>
+      <div class="situacao">Não conectado</div>
+    </article>
+    <article class="modulo">
+      <h2><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M1.500 9.500h3l2-5.500 4 10 2-4.500h4"/></svg>Sistema</h2>
+      <p>Situação do computador</p>
+      <div class="situacao">Em desenvolvimento</div>
+    </article>
+    <article class="modulo">
+      <h2><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h8M14 5h2M2 13h2M8 13h8"/><circle cx="12" cy="5" r="2"/><circle cx="6" cy="13" r="2"/></svg>Configurações</h2>
+      <p>Preferências do painel</p>
+      <div class="situacao">Em desenvolvimento</div>
+    </article>
+  </section>
+
+  <section class="conversa" aria-label="Conversa com a Cortana">
+    <p class="estado" id="estado" role="status" aria-live="polite">Pronto</p>
+    <div class="barra">
+      <input id="mensagem" type="text" maxlength="4000" autocomplete="off"
+             placeholder="Escreva para a Cortana" aria-label="Mensagem para a Cortana">
+      <button id="enviar" type="button" disabled>Enviar</button>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  "use strict";
+
+  const painel = document.getElementById("painel");
+  const campo = document.getElementById("mensagem");
+  const botao = document.getElementById("enviar");
+  const textoEstado = document.getElementById("estado");
+
+  /* =====================================================================
+     1. ESTADOS
+     Todos são locais: descrevem o que aconteceu NESTE painel. O painel não
+     sabe quando a IA está pensando, então nunca afirma isso.
+     "energia" é o quanto a esfera brilha e se move em cada estado.
+     ===================================================================== */
+  const ESTADOS = {
+    pronto:     { energia: 0.35, texto: "Pronto" },
+    editando:   { energia: 0.65, texto: "Mensagem em edição" },
+    aguardando: { energia: 0.65, texto: "Confirme o envio na janela do OpenClaw" },
+    enviada:    { energia: 1.00, texto: "Mensagem enviada. A resposta aparece na conversa do OpenClaw." },
+    falha:      { energia: 0.20, texto: "" }
+  };
+
+  let energiaAlvo = ESTADOS.pronto.energia;
+  let aguardando = false;
+  let relogioEstado = 0;
+
+  function mudarEstado(nome, textoAlternativo) {
+    clearTimeout(relogioEstado);
+    painel.dataset.estado = nome;
+    textoEstado.textContent = textoAlternativo || ESTADOS[nome].texto;
+    energiaAlvo = ESTADOS[nome].energia;
+    acordarEsfera();
+  }
+
+  function estadoConformeCampo() {
+    const temTexto = campo.value.trim() !== "";
+    botao.disabled = aguardando || !temTexto;
+    if (!aguardando) mudarEstado(temTexto ? "editando" : "pronto");
+  }
+
+  /* =====================================================================
+     2. ENVIO
+     A única saída do painel é a ponte oficial do OpenClaw:
+         window.openclaw.prompt.send(texto)
+     Ela só funciona logo depois de um clique ou tecla da pessoa, e entrega
+     o texto na conversa dona deste painel.
+     ===================================================================== */
+  const SEM_PONTE = "A comunicação ainda não está habilitada neste ambiente. Use a conversa do OpenClaw.";
+
+  async function enviar() {
+    const texto = campo.value.trim();
+    if (aguardando || texto === "") return;
+
+    // O OpenClaw recusa textos que começam com "/" (são comandos internos).
+    if (texto.startsWith("/")) {
+      mudarEstado("falha", "Mensagens que começam com / só funcionam na conversa do OpenClaw.");
+      return;
+    }
+
+    const ponte = window.openclaw && window.openclaw.prompt;
+    if (!ponte || typeof ponte.send !== "function") {
+      mudarEstado("falha", SEM_PONTE);
+      return;
+    }
+
+    aguardando = true;
+    botao.disabled = true;
+    campo.readOnly = true;
+    mudarEstado("aguardando");
+
+    let aceita = false;
+    let motivo = "A mensagem não foi enviada. Seu texto continua no campo.";
+    try {
+      // A ponte devolve "false" quando não reconhece um gesto da pessoa.
+      aceita = (await ponte.send(texto)) !== false;
+    } catch (erro) {
+      if (/unavailable/i.test(String(erro && erro.message))) motivo = SEM_PONTE;
+    }
+
+    aguardando = false;
+    campo.readOnly = false;
+
+    if (aceita) {
+      campo.value = "";
+      botao.disabled = true;
+      mudarEstado("enviada");
+      relogioEstado = setTimeout(estadoConformeCampo, 7000);
+    } else {
+      botao.disabled = false;
+      mudarEstado("falha", motivo);
+    }
+  }
+
+  campo.addEventListener("input", estadoConformeCampo);
+  campo.addEventListener("keydown", (evento) => {
+    // isComposing: a tecla Enter também confirma acentos em alguns teclados.
+    if (evento.key === "Enter" && !evento.isComposing && !evento.repeat) {
+      evento.preventDefault();
+      enviar();
+    }
+  });
+  botao.addEventListener("click", enviar);
+
+  /* =====================================================================
+     3. ESFERA
+     Desenhada quadro a quadro em um <canvas>, só com contas de círculo.
+     Nada é baixado da internet.
+     ===================================================================== */
+  const centro = document.getElementById("centro");
+  const tela = document.getElementById("esfera");
+  const c = tela.getContext("2d");
+  const VOLTA = Math.PI * 2;
+
+  // Pontos espalhados por igual na superfície (espiral de Fibonacci).
+  const PONTOS = Array.from({ length: 460 }, (_, i) => {
+    const y = 1 - (2 * (i + 0.5)) / 460;
+    const raio = Math.sqrt(1 - y * y);
+    const angulo = i * 2.399963;
+    return { x: Math.cos(angulo) * raio, y, z: Math.sin(angulo) * raio };
+  });
+
+  // Partículas soltas em volta da esfera.
+  const POEIRA = Array.from({ length: 46 }, (_, i) => ({
+    angulo: i * 2.399963,
+    distancia: 1.12 + ((i * 37) % 46) / 46 * 0.62,
+    ritmo: 0.05 + ((i * 17) % 11) / 110,
+    tamanho: 0.6 + ((i * 13) % 7) / 6
+  }));
+
+  // Órbitas inclinadas: achatamento, inclinação, velocidade, tamanho.
+  const ORBITAS = [
+    { achatar: 0.26, inclinar: -0.42, ritmo: 0.34, tamanho: 1.22 },
+    { achatar: 0.34, inclinar: 0.62, ritmo: -0.26, tamanho: 1.31 },
+    { achatar: 0.15, inclinar: 0.08, ritmo: 0.2, tamanho: 1.42 }
+  ];
+
+  let largura = 0, altura = 0, raioBase = 0;
+  let tempo = 0, ultimo = 0, energia = energiaAlvo, quadro = 0, visivel = true;
+  const menosMovimento = matchMedia("(prefers-reduced-motion: reduce)");
+
+  function ajustarTamanho() {
+    const densidade = Math.min(window.devicePixelRatio || 1, 2);
+    largura = centro.clientWidth;
+    altura = centro.clientHeight;
+    tela.width = Math.round(largura * densidade);
+    tela.height = Math.round(altura * densidade);
+    c.setTransform(densidade, 0, 0, densidade, 0, 0);
+    raioBase = Math.min(largura, altura, 640) * 0.295;
+    desenhar();
+  }
+
+  function cor(r, g, b, a) { return `rgba(${r},${g},${b},${Math.max(0, Math.min(1, a))})`; }
+
+  function desenhar() {
+    if (!raioBase) return;
+    const e = energia;
+    const R = raioBase * (1 + Math.sin(tempo * 1.1) * 0.012 * (1 + e));
+
+    c.clearRect(0, 0, largura, altura);
+    c.save();
+    c.translate(largura / 2, altura / 2);
+    c.globalCompositeOperation = "lighter"; // as luzes se somam
+
+    // halo
+    let g = c.createRadialGradient(0, 0, R * 0.2, 0, 0, R * 1.68);
+    g.addColorStop(0, cor(40, 140, 255, 0.26 + e * 0.16));
+    g.addColorStop(0.55, cor(24, 100, 230, 0.1 + e * 0.07));
+    g.addColorStop(1, cor(10, 50, 160, 0));
+    c.fillStyle = g;
+    c.beginPath(); c.arc(0, 0, R * 1.68, 0, VOLTA); c.fill();
+
+    // ondas que se afastam do centro
+    for (let i = 0; i < 3; i++) {
+      const p = (tempo * (0.09 + e * 0.07) + i / 3) % 1;
+      c.strokeStyle = cor(95, 215, 255, (1 - p) * p * (0.5 + e * 0.7));
+      c.lineWidth = 1.2;
+      c.beginPath(); c.arc(0, 0, R * (1 + p * 0.66), 0, VOLTA); c.stroke();
+    }
+
+    // borda da esfera
+    g = c.createRadialGradient(0, 0, R * 0.62, 0, 0, R);
+    g.addColorStop(0, cor(30, 120, 255, 0));
+    g.addColorStop(0.86, cor(50, 160, 255, 0.12 + e * 0.07));
+    g.addColorStop(1, cor(140, 235, 255, 0.34 + e * 0.2));
+    c.fillStyle = g;
+    c.beginPath(); c.arc(0, 0, R, 0, VOLTA); c.fill();
+
+    // superfície de pontos, girando e ondulando
+    const giro = tempo * 0.22, cg = Math.cos(giro), sg = Math.sin(giro);
+    const ci = Math.cos(0.38), si = Math.sin(0.38);
+    for (const p of PONTOS) {
+      const onda = 1 + Math.sin(p.y * 5 + tempo * 1.7) * (0.012 + e * 0.028);
+      const x = (p.x * cg + p.z * sg) * onda;
+      const z1 = (p.z * cg - p.x * sg) * onda;
+      const y = p.y * onda * ci - z1 * si;
+      const z = p.y * onda * si + z1 * ci;
+      const frente = (z + 1.1) / 2.2; // 0 = atrás, 1 = na frente
+      const t = 0.5 + frente * 1.35;
+      c.fillStyle = cor(90 + frente * 110, 195 + frente * 45, 255, 0.1 + frente * (0.5 + e * 0.35));
+      c.fillRect(x * R * 0.95 - t / 2, y * R * 0.95 - t / 2, t, t);
+    }
+
+    // anéis concêntricos internos
+    [[0.74, 0.5, 0.22], [0.58, -0.75, 0.3], [0.43, 1.0, 0.38]].forEach(([r, ritmo, a], i) => {
+      c.strokeStyle = cor(110, 220, 255, a + e * 0.22);
+      c.lineWidth = i === 2 ? 1.8 : 1.1;
+      const inicio = tempo * ritmo * (0.45 + e * 0.55);
+      for (let k = 0; k < 3; k++) {
+        c.beginPath();
+        c.arc(0, 0, R * r, inicio + k * VOLTA / 3, inicio + k * VOLTA / 3 + 1.55 - i * 0.25);
+        c.stroke();
+      }
+    });
+
+    // órbitas com um ponto de luz
+    ORBITAS.forEach((o) => {
+      const a = R * o.tamanho, b = a * o.achatar, pos = tempo * o.ritmo * (1 + e);
+      c.save();
+      c.rotate(o.inclinar);
+      c.strokeStyle = cor(80, 180, 255, 0.2 + e * 0.14);
+      c.lineWidth = 1;
+      c.beginPath(); c.ellipse(0, 0, a, b, 0, 0, VOLTA); c.stroke();
+      c.strokeStyle = cor(150, 238, 255, 0.5 + e * 0.35);
+      c.lineWidth = 1.6;
+      c.beginPath(); c.ellipse(0, 0, a, b, 0, pos - 0.55, pos); c.stroke();
+      c.fillStyle = cor(215, 250, 255, 0.95);
+      c.beginPath(); c.arc(Math.cos(pos) * a, Math.sin(pos) * b, 2.3, 0, VOLTA); c.fill();
+      c.restore();
+    });
+
+    // poeira
+    for (const p of POEIRA) {
+      const a = p.angulo + tempo * p.ritmo;
+      const d = R * (p.distancia + Math.sin(tempo * 0.5 + p.angulo) * 0.03);
+      c.fillStyle = cor(130, 215, 255, 0.22 + 0.22 * Math.sin(tempo + p.angulo * 3) + e * 0.2);
+      c.beginPath(); c.arc(Math.cos(a) * d, Math.sin(a) * d, p.tamanho, 0, VOLTA); c.fill();
+    }
+
+    // núcleo
+    const n = R * (0.34 + e * 0.07 + Math.sin(tempo * 1.8) * 0.012);
+    g = c.createRadialGradient(0, 0, 0, 0, 0, n);
+    g.addColorStop(0, cor(240, 253, 255, 0.95));
+    g.addColorStop(0.28, cor(130, 230, 255, 0.72));
+    g.addColorStop(0.65, cor(40, 140, 255, 0.28));
+    g.addColorStop(1, cor(20, 90, 230, 0));
+    c.fillStyle = g;
+    c.beginPath(); c.arc(0, 0, n, 0, VOLTA); c.fill();
+    c.restore();
+  }
+
+  function animar(agora) {
+    quadro = 0;
+    const passo = Math.min((agora - ultimo) / 1000, 0.05);
+    ultimo = agora;
+    energia += (energiaAlvo - energia) * Math.min(1, passo * 3.5); // transição suave
+    tempo += passo * (0.75 + energia * 0.6);
+    desenhar();
+    pedirQuadro();
+  }
+
+  // A animação para quando o painel não está na tela, para poupar o computador.
+  function pedirQuadro() {
+    if (!quadro && visivel && !document.hidden && !menosMovimento.matches) {
+      quadro = requestAnimationFrame(animar);
+    }
+  }
+
+  function acordarEsfera() {
+    if (menosMovimento.matches) { energia = energiaAlvo; desenhar(); return; }
+    if (!quadro) { ultimo = performance.now(); pedirQuadro(); }
+  }
+
+  new ResizeObserver(ajustarTamanho).observe(centro);
+  new IntersectionObserver((itens) => {
+    visivel = itens[itens.length - 1].isIntersecting;
+    if (visivel) acordarEsfera();
+  }).observe(centro);
+  document.addEventListener("visibilitychange", acordarEsfera);
+  menosMovimento.addEventListener("change", acordarEsfera);
+
+  ajustarTamanho();
+  estadoConformeCampo();
+})();
+</script>

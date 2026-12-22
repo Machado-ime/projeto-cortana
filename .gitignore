@@ -1,0 +1,11 @@
+# Dados pessoais e segredos: nunca versionar
+tarefas/dados/
+*.url
+.env
+.openclaw/
+# Gerados
+node_modules/
+dist/
+__pycache__/
+*.bak
+*.local
