@@ -1,5 +1,6 @@
 # Dados pessoais e segredos: nunca versionar
 tarefas/dados/
+vencimentos/dados/
 *.url
 .env
 .openclaw/
@@ -9,3 +10,7 @@ dist/
 __pycache__/
 *.bak
 *.local
+
+# Meal Planner: dados pessoais e ambiente
+meal-planner/data/
+.venv/
