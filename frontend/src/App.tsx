@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Conversa } from "./componentes/Conversa";
 import { Esfera } from "./componentes/Esfera";
 import { Atalhos, Detalhe, type NomeModulo } from "./componentes/Modulos";
-import { nomeDaAtividade } from "./motor/conversa";
+import { Sino } from "./componentes/Sino";
+import { nomeDaAtividade, ultimaFalhou } from "./motor/conversa";
 import { usarCortana, type Cortana } from "./usarCortana";
 import { usarFala, type EstadoFala } from "./voz/usarFala";
 import type { EstadoVoz } from "./voz/usarVoz";
@@ -23,7 +24,7 @@ function situacaoAtual({ conexao, conversa, ativa }: Cortana, editando: boolean,
   if (conversa.pendentes.some((p) => !p.erro)) return { tom: "ativo", texto: "Enviando", energia: 0.75, ritmo: 1.6 };
   if (fala.tipo === "preparando") return { tom: "ativo", texto: "Preparando a fala", energia: 0.75, ritmo: 1.4 };
   if (fala.tipo === "falando") return { tom: "ativo", texto: "Cortana falando", energia: 1, ritmo: 1.3 };
-  if (conversa.mensagens.at(-1)?.de === "aviso") return { tom: "alerta", texto: "A última resposta não terminou", energia: 0.3, ritmo: 0.7 };
+  if (ultimaFalhou(conversa.mensagens)) return { tom: "alerta", texto: "A última resposta não terminou", energia: 0.3, ritmo: 0.7 };
   if (editando) return { tom: "normal", texto: "Mensagem em edição", energia: 0.55, ritmo: 1.1 };
   return { tom: "normal", texto: "Pronta", energia: 0.35, ritmo: 0.95 };
 }
@@ -41,6 +42,7 @@ export function App() {
     <div className={`app ${s.tom}`}>
       <header className="topo">
         <h1>CORTANA</h1>
+        <Sino cortana={cortana} />
         <button type="button" className="discreto chave" aria-pressed={fala.ligada} onClick={fala.alternar}>{fala.ligada ? "Voz ligada" : "Voz desligada"}</button>
         <span className="ligacao">{conexao === "conectada" ? "Conectada" : "Desconectada"}</span>
       </header>

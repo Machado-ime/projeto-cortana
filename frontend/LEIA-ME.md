@@ -9,6 +9,7 @@ A tela da Cortana. Quem a serve é o motor (`motor/`), que fica sempre ligado: n
 ## Usar
 
 - **Aprovar e Negar:** toda mudança aparece acima do campo de texto, com o conteúdo exato. Nada é gravado sem o clique em Aprovar. O pedido vale 10 minutos.
+- **Sino**, no topo: lembretes que chegaram e vencimentos próximos, ainda sem resposta. **Concluir** marca a tarefa como feita, **Adiar** muda a hora do lembrete, e **Dispensar** só tira o aviso dali. Nesses botões, o clique já é a aprovação. O aviso também fica na conversa.
 - **Parar** interrompe a resposta; leva uns 2 segundos.
 - **Comandos com `/`:** `/google_calendar`, `/tarefas`, `/noticias`, `/pesquisa_com_fontes`, `/resumo_da_manha` e as variações da agenda. Texto comum também funciona.
 - **Nova conversa:** em Configurações. A atual fica guardada no computador.

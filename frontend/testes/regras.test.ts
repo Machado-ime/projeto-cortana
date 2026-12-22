@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { avancar, comandoBarrado, conversaVazia, nomeDaAtividade, type EstadoDoMotor } from "../src/motor/conversa";
+import { avancar, comandoBarrado, conversaVazia, nomeDaAtividade, ultimaFalhou, type EstadoDoMotor } from "../src/motor/conversa";
 
-const estado = (e: Partial<EstadoDoMotor> = {}): EstadoDoMotor => ({ mensagens: [], execucao: null, pedidos: [], modelo: "m", ...e });
+const estado = (e: Partial<EstadoDoMotor> = {}): EstadoDoMotor => ({ mensagens: [], execucao: null, pedidos: [], avisos: [], modelo: "m", ...e });
 
 describe("conversa", () => {
   it("só deixa passar os comandos das Skills", () => {
@@ -33,6 +33,11 @@ describe("conversa", () => {
     expect(c.execucao?.texto).toBe("Ol");
     c = avancar(c, { tipo: "estado", estado: estado() });
     expect(avancar(c, { tipo: "parcial", execucao: { id: "r1", texto: "Olá", atividade: "" } }).execucao).toBeNull();
+  });
+  it("um lembrete não parece uma resposta que falhou", () => {
+    const m = (id: string, de: "cortana" | "aviso") => ({ id, de, texto: "", hora: 1 });
+    const lembrete = m("tarefa-1-2026-12-22T15:00", "aviso");
+    expect([[], [m("a", "cortana"), lembrete], [m("b", "aviso")], [m("b", "aviso"), lembrete]].map(ultimaFalhou)).toEqual([false, false, true, true]);
   });
   it("diz em português o que está fazendo", () => {
     expect(["", "ler_agenda", "get_week_plan", "Pesquisando na web: x"].map(nomeDaAtividade)).toEqual(["Pensando", "Lendo a agenda", "Consultando o Meal Planner", "Pesquisando na web: x"]);

@@ -77,7 +77,7 @@ export function criarMotor({
   const guardaMeal = criarGuardaDoMealPlanner(aprovacoes);
   const despertador = new Despertador(`${dados}resumo.json`);
 
-  // Enquanto o HUD não tem o sino e os botões, o aviso aparece na conversa.
+  // Além do sino, o aviso fica na conversa, para ser visto sem abrir nada.
   const avisos = new Avisos(`${dados}avisos.json`, (a) => {
     if (!conversa.mensagens.some((m) => m.id === a.id)) guardar({ id: a.id, de: "aviso", texto: a.texto });
   });

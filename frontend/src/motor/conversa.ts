@@ -4,11 +4,13 @@
 export type Mensagem = { id: string; de: "voce" | "cortana" | "aviso"; texto: string; hora: number };
 export type Execucao = { id: string; texto: string; atividade: string };
 export type Pedido = { id: string; titulo: string; detalhe: string; expira: number };
-export type EstadoDoMotor = { mensagens: Mensagem[]; execucao: Execucao | null; pedidos: Pedido[]; modelo: string };
+/** Lembrete que chegou, vencimento próximo ou falha ao conferir, ainda sem resposta. */
+export type Aviso = { id: string; tipo: "tarefa" | "vencimento" | "falha"; numero?: number; texto: string; hora: number };
+export type EstadoDoMotor = { mensagens: Mensagem[]; execucao: Execucao | null; pedidos: Pedido[]; avisos: Aviso[]; modelo: string };
 export type Pendente = { chave: string; texto: string; hora: number; erro?: string };
 export type Conversa = EstadoDoMotor & { carregada: boolean; pendentes: Pendente[] };
 
-export const conversaVazia: Conversa = { carregada: false, mensagens: [], execucao: null, pedidos: [], modelo: "", pendentes: [] };
+export const conversaVazia: Conversa = { carregada: false, mensagens: [], execucao: null, pedidos: [], avisos: [], modelo: "", pendentes: [] };
 
 export type Acontecimento =
   | { tipo: "estado"; estado: EstadoDoMotor }
@@ -30,6 +32,11 @@ export function avancar(c: Conversa, a: Acontecimento): Conversa {
       return { ...c, pendentes: c.pendentes.map((p) => (p.chave === a.chave ? { ...p, erro: a.erro } : p)) };
     case "descartar": return { ...c, pendentes: c.pendentes.filter((p) => p.chave !== a.chave) };
   }
+}
+
+/** A resposta mais recente falhou? Um lembrete também é "aviso", mas não é falha. */
+export function ultimaFalhou(mensagens: Mensagem[]): boolean {
+  return mensagens.findLast((m) => !/^(tarefa|vencimento|falha)-/.test(m.id))?.de === "aviso";
 }
 
 // As Skills que podem ser chamadas com "/". O motor confere de novo.

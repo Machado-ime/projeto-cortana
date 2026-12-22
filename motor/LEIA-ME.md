@@ -41,7 +41,7 @@ De segunda a sexta, a partir das 6h15, aparece sozinho na conversa. Se o computa
 
 ## Avisos de lembretes e vencimentos
 
-O motor confere os lembretes a cada 30 segundos e os vencimentos a cada 10 minutos, sem usar IA. Por enquanto, o aviso aparece como mensagem na conversa; o sino e os botões Concluir e Adiar ainda não existem na tela.
+O motor confere os lembretes a cada 30 segundos e os vencimentos a cada 10 minutos, sem usar IA. O aviso aparece como mensagem na conversa e no sino do HUD, com Concluir, Adiar e Dispensar.
 
 - Só há aviso com o computador e a Cortana ligados. O que se perdeu sai na volta, marcado como atrasado.
 - Vencimentos não avisam entre 0h e 6h. Um lembrete sai na hora que você escolheu.

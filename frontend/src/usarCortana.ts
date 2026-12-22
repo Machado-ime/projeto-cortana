@@ -53,6 +53,8 @@ export function usarCortana() {
     conexao, conversa, falha, enviar,
     ativa: conversa.execucao ?? undefined,
     decidir: (id: string, aprovar: boolean) => tentar("decisao", { id, aprovar }),
+    // Aqui o clique já é a aprovação: os botões dizem o que vai mudar.
+    responderAviso: (id: string, acao: "lido" | "concluir" | "adiar", minutos?: number) => tentar("aviso", { id, acao, minutos }),
     parar: () => tentar("parar"),
     novaConversa: () => tentar("nova"),
     descartar: (chave: string) => acontecer({ tipo: "descartar", chave }),
