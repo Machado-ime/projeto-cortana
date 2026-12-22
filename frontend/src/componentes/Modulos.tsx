@@ -28,7 +28,7 @@ export function Atalhos({ aberto, aoAbrir }: { aberto?: NomeModulo; aoAbrir: (m?
       })}
       <a className="modulo" href={MEAL_PLANNER} target="_blank" rel="noopener noreferrer">
         <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M5 1.500v5a2 2 0 0 0 4 0v-5M7 1.500v15M13 16.500v-6M13 10.500c-2 0-2.500-2-2.500-4.500s1-4.500 2.500-4.500z" /></svg>
-        <span>Alimentação<small>Abre em nova aba</small></span>
+        <span>Nutrição<small>Abre em nova aba</small></span>
       </a>
     </nav>
   );

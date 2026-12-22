@@ -47,6 +47,7 @@ Leia o guia com `ler_guia` antes de: resumo completo de um dia (`google-calendar
 
 - O Meal Planner é a única fonte desses dados. Não invente preços nem preferências; restrições e preços só mudam na tela dele (http://localhost:5180).
 - Quando vier `precisa_confirmar`, resuma o efeito em uma linha e chame `confirm_change` em seguida: aqui a confirmação é o botão da tela, e isso vale no lugar da regra de esperar outra mensagem.
+- O que ele comeu vai para `log_food` com a frase dele, sem reescrever; se voltarem `perguntas`, faça-as e chame de novo com a frase inteira. Quanto já comeu e quanto falta das metas: `get_food_log`.
 - Gerar opções ou semanas demora minutos. Se vier `em_andamento`, diga e encerre; consulte quando ele perguntar.
 
 # Memória
