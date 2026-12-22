@@ -28,7 +28,7 @@ Computador livre, quatro frases:
 | Memória | 308 MB | 647 MB |
 | Licença | voz CC0, programa GPL (roda à parte) | Apache 2.0 |
 
-O Piper não tem voz feminina brasileira no catálogo oficial. O padrão é Faber, em `VOZ`, no começo de `motor/fala.ts`; `CORTANA_FALA=dora` no serviço troca a voz.
+O Piper não tem voz feminina brasileira no catálogo oficial. O padrão é Dora, escolhida pelo usuário, em `VOZ`, no começo de `motor/fala.ts`; `CORTANA_FALA=faber` no serviço troca a voz.
 
 ## Arquivos
 

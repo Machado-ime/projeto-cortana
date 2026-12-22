@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export type Voz = "faber" | "dora";
-const VOZ: Voz = process.env.CORTANA_FALA === "dora" ? "dora" : "faber";
+const VOZ: Voz = process.env.CORTANA_FALA === "faber" ? "faber" : "dora";
 const DESCANSO = 10 * 60_000; // sem uso por este tempo, a voz sai da memória
 const PRAZO = 60_000;
 const MINIMO = 20; // frase menor que isto vai junto com a seguinte
