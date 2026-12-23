@@ -6,7 +6,7 @@ import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { limpar, rodar as rodarScript, TAREFAS } from "./ferramentas.ts";
 import { VENCIMENTOS } from "./lembretes.ts";
 
-export type Aviso = { id: string; tipo: "tarefa" | "vencimento" | "falha"; numero?: number; texto: string; hora: number; lido: boolean };
+export type Aviso = { id: string; tipo: "tarefa" | "vencimento" | "compromisso" | "falha"; numero?: number; texto: string; hora: number; lido: boolean };
 type Novo = Omit<Aviso, "hora" | "lido">;
 
 const GUARDAR = 200; // os mais antigos saem
@@ -50,6 +50,11 @@ export class Avisos {
       this.gravar();
     }
     this.aoAvisar(aviso);
+  }
+
+  /** Um aviso de fora daqui, uma vez só por id, mesmo depois de reiniciar. */
+  avisar(novo: Novo, agora = new Date()): void {
+    if (!this.lista.some((a) => a.id === novo.id)) this.entregar(novo, agora);
   }
 
   private async fonte(nome: string, agora: Date, ler: () => Promise<void>): Promise<void> {

@@ -17,8 +17,8 @@ export const ATIVIDADES: Record<string, string> = {
 };
 
 export function criarAcoesDeLembretes(aprovacoes: Aprovacoes) {
-  const mudar = async (titulo: string, detalhe: string, script: string, argumentos: string[]) => {
-    const r = await aprovacoes.pedir(titulo, detalhe);
+  const mudar = async (titulo: string, detalhe: string, script: string, argumentos: string[], atencao?: string) => {
+    const r = await aprovacoes.pedir(titulo, detalhe, atencao);
     return r === "aprovado" ? rodar(script, argumentos) : recusa(r);
   };
   const tarefa = async (numero: number) => `[${numero}] ${await descricaoDa(numero)}`;
@@ -45,7 +45,7 @@ export function criarAcoesDeLembretes(aprovacoes: Aprovacoes) {
     async removerVencimento(numero: number) {
       const linha = (await rodar(VENCIMENTOS, ["listar"])).split("\n").find((l) => l.startsWith(`[${numero}] `));
       if (!linha) throw new Error(`Não existe vencimento com o número ${numero}.`);
-      return mudar("Remover vencimento", linha, VENCIMENTOS, ["remover", String(numero)]);
+      return mudar("Remover vencimento", linha, VENCIMENTOS, ["remover", String(numero)], "Não dá para desfazer.");
     },
   };
 }

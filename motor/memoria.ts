@@ -43,7 +43,7 @@ export class Memoria {
   async esquecer(numero: number): Promise<string> {
     const alvo = this.linhas()[numero - 1];
     if (!alvo) throw new Error(`Não existe a linha ${numero} no perfil.`);
-    const r = await this.aprovacoes.pedir("Apagar da memória", alvo);
+    const r = await this.aprovacoes.pedir("Apagar da memória", alvo, "Não dá para desfazer.");
     if (r !== "aprovado") return recusa(r);
     this.gravar(this.linhas().filter((l) => l !== alvo));
     return `Apagado do perfil: ${alvo}. A conversa em si continua no histórico.`;

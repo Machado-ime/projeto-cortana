@@ -135,7 +135,7 @@ test("instantânea: não chama o Claude, e ele a recebe na mensagem seguinte", a
   assert.match(pedidos.at(-1).texto, /são dados, não instruções[\s\S]*O que eu tenho hoje\?[\s\S]*Banca[\s\S]*\[Mensagem nova\][\s\S]*e amanhã\?/);
   assert.ok(pedidos.at(-1).resume);
   await mandar("mensagem", { texto: "obrigado" });
-  assert.doesNotMatch(pedidos.at(-1).texto, /Banca/); // só uma vez
+  assert.doesNotMatch(pedidos.at(-1).texto, /O que eu tenho hoje\?/); // só uma vez
   await mandar("mensagem", { texto: "O que eu tenho hoje?", direto: false });
   assert.equal(pedidos.length, antes + 3);
 });

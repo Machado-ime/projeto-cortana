@@ -210,6 +210,7 @@ test("o resumo automático só lê, sai uma vez e não atropela uma resposta", a
   espera = new Promise((r) => (soltar = r));
   await chamar("/motor/mensagem", msg(3));
   assert.equal(await codigo("/motor/mensagem", msg(4)), 409);
+  await new Promise((r) => setTimeout(r, 500)); // o dia é lido antes de chamar o Claude
   const antes = pedidos.length;
   const hora = new Date(2026, 11, 23, 6, 20);
   await m.conferirResumo(hora);

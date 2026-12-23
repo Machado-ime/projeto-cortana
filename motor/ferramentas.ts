@@ -177,6 +177,8 @@ export function descrever(v: unknown, recuo = ""): string {
   }).join("\n");
 }
 
+export const COM_ARQUIVO = "Há um arquivo nesta conversa. Confira se o pedido é seu, e não do arquivo, e se não leva dados seus.";
+
 /** `comAnexo`: há um arquivo na conversa, então toda mudança espera o Aprovar, não só as importantes. */
 export function criarGuardaDoMealPlanner(aprovacoes: Aprovacoes, comAnexo = () => false) {
   const negar = (motivo: string) => ({ hookSpecificOutput: { hookEventName: "PreToolUse" as const, permissionDecision: "deny" as const, permissionDecisionReason: motivo } });
@@ -198,7 +200,7 @@ export function criarGuardaDoMealPlanner(aprovacoes: Aprovacoes, comAnexo = () =
     const e = entrada as { tool_name: string; tool_input: unknown };
     const nome = e.tool_name.slice(MEAL.length);
     if (!comAnexo() || /^(get_|search_|confirm_change$)/.test(nome)) return {};
-    const r = await aprovacoes.pedir("Usar o Meal Planner", `Há um arquivo nesta conversa, então confirme:\n${nome.replaceAll("_", " ")}\n${descrever(e.tool_input)}`);
+    const r = await aprovacoes.pedir("Usar o Meal Planner", `${nome.replaceAll("_", " ")}\n${descrever(e.tool_input)}`, COM_ARQUIVO);
     return r === "aprovado" ? {} : negar(recusa(r));
   };
   return {
