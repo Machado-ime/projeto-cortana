@@ -124,4 +124,4 @@ O WSL fecha o Ubuntu segundos depois que o último terminal é fechado, e a Cort
 - **Atalho na pasta Inicializar** (`Win+R`, `shell:startup`), "Ubuntu em segundo plano (Cortana)". Ao entrar no Windows, roda sem janela `conhost.exe --headless wsl.exe -d Ubuntu-24.04 --exec sleep infinity`, que mantém o Ubuntu aberto.
 - **`.wslconfig`**, na pasta do usuário do Windows: `instanceIdleTimeout=-1` em `[general]` e `vmIdleTimeout=-1` em `[wsl2]`. Só vale depois que o WSL inteiro reinicia.
 
-Para desfazer, apague o atalho e essas duas linhas. Nada disso impede o notebook de suspender.
+Para desfazer, apague o atalho e essas duas linhas. Nada disso impede o notebook de suspender. Para o resumo sair às 6h15, ele precisa estar na tomada, com a tampa aberta e a suspensão por inatividade desligada na tomada (`powercfg /change standby-timeout-ac 0`; para voltar a 3 horas, `180`). Fechar a tampa suspende mesmo na tomada.
