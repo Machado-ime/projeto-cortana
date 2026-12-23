@@ -6,7 +6,7 @@ import threading
 from datetime import date, datetime
 from pathlib import Path
 
-VERSAO = 2
+VERSAO = 3
 ESQUEMA = """
 CREATE TABLE preferencias (id INTEGER PRIMARY KEY CHECK (id = 1), valor TEXT NOT NULL);
 CREATE TABLE despensa (
@@ -69,6 +69,8 @@ CREATE TABLE metas (
   plano TEXT NOT NULL REFERENCES planos_alimentares (desde) ON DELETE CASCADE, refeicao TEXT NOT NULL, nutriente TEXT NOT NULL,
   minimo REAL CHECK (minimo >= 0), maximo REAL CHECK (maximo >= 0), PRIMARY KEY (plano, refeicao, nutriente),
   CHECK (minimo IS NOT NULL OR maximo IS NOT NULL));
+""", 3: """
+CREATE TABLE basicos (codigo TEXT PRIMARY KEY, desde TEXT NOT NULL);
 """}
 
 

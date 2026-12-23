@@ -115,6 +115,9 @@ dialog > * + * { margin-top: 18px; }
 .grupo { display: grid; gap: 12px; }
 .auto { width: auto !important; }
 
+main > section:first-child { margin-top: 0; }
+.basicos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); column-gap: 40px; }
+
 /* registro */
 .registro { display: grid; grid-template: "anotar lado" auto "dia lado" 1fr / minmax(0, 1fr) 330px; gap: 26px 40px; align-items: start; }
 .registro > * { margin: 0 !important; }

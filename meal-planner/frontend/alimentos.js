@@ -52,6 +52,14 @@ export async function alimentos() {
   return [cabeca("Alimentos", botao("Cadastrar alimento", () => formAlimento(null, (a) => { atualizar(); verAlimento(a.codigo); }), "principal")), busca, h("div", { className: "bloco" }, lista)];
 }
 
+/** Área da aba Receitas com os alimentos básicos. */
+export async function alimentosBasicos() {
+  const xs = await ler("basicos");
+  const somar = () => escolherAlimento("Adicionar aos básicos", "", async (a) => { await api("PUT", `${caminho(a.codigo)}/basico`, { basico: true }); fechar(); atualizar(); recado(`${nomeInteiro(a)} está nos alimentos básicos.`); });
+  return h("section", {}, cabeca("Alimentos básicos", botao("Adicionar alimento", somar)),
+    xs.length ? h("ul", { className: "linhas basicos" }, xs.map((a) => linhaDeAlimento(a, (x) => verAlimento(x.codigo)))) : h("div", { className: "vazio" }, h("p", {}, "Junte aqui os alimentos simples que você mais usa. Toque em um deles para registrar.")));
+}
+
 /** Janela para escolher um alimento e devolver a f. */
 export function escolherAlimento(titulo, termo, f) {
   const [busca, lista] = buscador(termo, f, async () => h("p", { className: "fraco" }, "Digite o nome do alimento."));
@@ -87,6 +95,7 @@ export async function verAlimento(codigo, data = HOJE, refeicao = refeicaoAgora(
       }) }, h("div", { className: "campos" }, campo("Nova medida", entrada("nome", "", { required: true, maxLength: 40, placeholder: "minha concha" })), campo(`Quanto vale 1, em ${un}`, entrada("peso", "", { required: true, inputMode: "decimal" })), h("button", {}, "Guardar medida")))),
     h("p", { className: "fraco pequeno" }, a.fonte + ".", a.referencia && ` O IBGE usou os valores de: ${a.referencia}.`, a.obs && ` ${a.obs}`),
     h("div", { className: "acoes" }, botao(a.favorito ? "Tirar dos favoritos" : "Pôr nos favoritos", async () => { await api("PUT", `${caminho(codigo)}/favorito`, { favorito: !a.favorito }); atualizar(); await rever(); }),
+      a.tipo !== "receita" && botao(a.basico ? "Tirar dos básicos" : "Pôr nos básicos", async () => { await api("PUT", `${caminho(codigo)}/basico`, { basico: !a.basico }); atualizar(); await rever(); }),
       a.tipo === "seu" && botao("Editar", () => formAlimento(a, (x) => { atualizar(); verAlimento(x.codigo); })),
       a.tipo === "seu" && botao(a.arquivado ? "Recuperar" : "Arquivar", async () => { await api("POST", `${caminho(codigo)}/arquivar?arquivar=${!a.arquivado}`); fechar(); atualizar(); recado(a.arquivado ? "Alimento de volta na busca." : "Arquivado. O que você já anotou com ele continua."); }),
       a.tipo === "tabela" && botao("Criar a minha versão", () => formAlimento({ ...a, codigo: null }, (x) => { atualizar(); verAlimento(x.codigo); })),

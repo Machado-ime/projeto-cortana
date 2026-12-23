@@ -352,6 +352,7 @@ def test_cortana_nao_mexe_em_metas_nem_corrige(web, cortana):
     web.post("/api/registro", json={"itens": [{"codigo": "taco:3", "quantidade": 100, "medida": "g"}]})
     for metodo, rota, corpo in (("put", "/api/metas", {"metas": []}), ("delete", "/api/registro/1", None), ("patch", "/api/registro/1", {"quantidade": 1}), ("delete", "/api/metas/2026-12-22", None),
                                 ("put", "/api/alimentos/taco:3/medidas", {"nome": "copo", "quantidade": 1}), ("put", "/api/alimentos/taco:3/favorito", {"favorito": True}),
+                                ("put", "/api/alimentos/taco:3/basico", {"basico": True}),
                                 ("post", "/api/registro/repetir", {"de": ONTEM, "refeicao": "ceia"}), ("patch", "/api/alimentos/meu:1", {"kcal": 1})):
         assert cortana.request(metodo, rota, json=corpo).status_code == 403, rota
     r = cortana.post("/api/alimentos", json=WHEY)
@@ -407,11 +408,36 @@ def test_dados_antigos_sao_atualizados_com_backup(tmp_path):
         c.executescript(ESQUEMA + "INSERT INTO despensa (nome, chave, categoria, quantidade, unidade, incluido_em) VALUES ('Arroz', 'arroz', 'Mercearia', 1, 'kg', '2026-12-01'); PRAGMA user_version = 1;")
         c.close()
     p = Planner(Banco(pasta), lambda: HOJE)
-    assert p.despensa()[0]["nome"] == "Arroz" and [b["nome"] for b in p.db.listar_backups() if "antes-da-versao-2" in b["nome"]]
+    assert p.despensa()[0]["nome"] == "Arroz" and [b["nome"] for b in p.db.listar_backups() if "antes-da-versao-3" in b["nome"]]
     n = Nutricao(p)
     anotar(n, "1 banana")
     assert Banco(pasta).fazer_backup("de-novo") and Nutricao(Planner(Banco(pasta), lambda: HOJE)).dia()["itens"] == 1  # abrir de novo não refaz nada
     p.db.restaurar("velho.sqlite")
     assert n.dia()["itens"] == 0 and p.despensa()[0]["nome"] == "Arroz"  # o backup antigo volta já na versão nova
     with p.db.leitura() as c:
-        assert c.execute("PRAGMA user_version").fetchone()[0] == VERSAO == 2
+        assert c.execute("PRAGMA user_version").fetchone()[0] == VERSAO == 3
+
+
+def test_alimentos_basicos_sao_os_mesmos_da_tabela(nut):
+    assert nut.basicos() == []
+    for c in ("taco:182", "taco:3", "taco:3"):
+        nut.marcar_basico(c, True)
+    xs = nut.basicos()
+    assert [x["nome"] for x in xs] == ["Banana-prata", "Arroz branco cozido"] and all(x["basico"] for x in xs)
+    assert xs[1]["kcal"] == 128 and len([a for a in nut.alimentos("arroz branco cozido") if a["nome"] == "Arroz branco cozido"]) == 1
+    nut.marcar_basico("taco:182", False)
+    assert [x["codigo"] for x in nut.basicos()] == ["taco:3"]
+    with pytest.raises(ErroRegra):
+        nut.marcar_basico("taco:99999", True)
+
+
+def test_banco_da_versao_2_ganha_os_basicos_sem_perder_nada(tmp_path):
+    from backend.banco import MIGRACOES
+    c = sqlite3.connect(tmp_path / "meal-planner.sqlite")
+    c.executescript(ESQUEMA + MIGRACOES[2] + "INSERT INTO favoritos VALUES ('taco:3', '2026-12-22'); PRAGMA user_version = 2;")
+    c.close()
+    b = Banco(tmp_path)
+    with b.leitura() as c:
+        assert c.execute("SELECT COUNT(*) FROM favoritos").fetchone()[0] == 1 and c.execute("SELECT COUNT(*) FROM basicos").fetchone()[0] == 0
+        assert c.execute("PRAGMA user_version").fetchone()[0] == VERSAO
+    assert any("antes-da-versao" in x["nome"] for x in b.listar_backups())

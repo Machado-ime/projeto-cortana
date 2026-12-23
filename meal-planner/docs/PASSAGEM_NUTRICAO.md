@@ -52,11 +52,12 @@ Visão geral no [LEIA-ME](../LEIA-ME.md), dados em [DADOS.md](DADOS.md), origem 
 - **Valor que falta nunca vira zero.** O total aparece como "pelo menos".
 - **Metas** têm data de início (`planos_alimentares` e `metas`), mínimo e máximo, do dia ou de cada refeição. O plano que ele mandar entra por `PUT /api/metas` ou pela tela. É dado de saúde: nunca no repositório.
 - **Receitas** já contam nutrientes por porção e entram na busca. A fase 3 parte daí.
+- **Alimentos básicos** (23/12/2026, pedido do Fernando): área no alto de **Receitas**. A tabela `basicos` guarda só os códigos, então nada se repete na busca. Ele vai montar depois uma lista de alimentos mais complexos.
 - **Cortana:** `log_food`, `add_food`, `get_food_log` e `search_foods`, em `ponte_mcp/servidor.py`.
 
 ## O que pega quem chega agora
 
-- **Banco:** `VERSAO = 2`. Para mudar tabelas, acrescente um passo em `MIGRACOES` (`backend/banco.py`). O backup antes da mudança é automático, e restaurar um backup antigo também converte.
+- **Banco:** `VERSAO = 3`. Para mudar tabelas, acrescente um passo em `MIGRACOES` (`backend/banco.py`). O backup antes da mudança é automático, e restaurar um backup antigo também converte.
 - **Cortana:** as ferramentas são usadas pelo `motor/` pelo prefixo `mcp__meal-planner__`. Avisar o coordenador antes de mudar nome ou comportamento. O motor só segura `confirm_change`: toda ferramenta nova que grave precisa passar por `precisa_confirmar`.
 - **A pasta está no ar.** Os arquivos de `frontend/` e a ponte valem assim que são salvos; o backend, só depois de `./meal-planner.sh reiniciar`. Trabalhe em uma cópia e traga tudo junto.
 - **Lista de alimentos:** `backend/dados/alimentos.json` é editado à mão. Os testes conferem se cada valor faz sentido.

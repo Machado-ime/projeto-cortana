@@ -80,6 +80,7 @@ class Cadastro:
         for r in c.execute("SELECT codigo, nome, quantidade FROM medidas ORDER BY rowid"):
             self.suas.setdefault(r["codigo"], {})[r["nome"]] = r["quantidade"]
         self.favoritos = {r[0] for r in c.execute("SELECT codigo FROM favoritos")}
+        self.basicos = {r[0] for r in c.execute("SELECT codigo FROM basicos")}
         self.apelidos = {r[0]: r[1] for r in c.execute("SELECT chave, codigo FROM apelidos")}
         self.usos = {r[0]: r[1] for r in c.execute("SELECT codigo, COUNT(*) FROM registros WHERE data >= ? GROUP BY codigo",
                                                    ((hoje - timedelta(days=DIAS_DE_USO)).isoformat(),))}
@@ -132,7 +133,7 @@ class Cadastro:
                      arquivado=bool(a["arquivada"]), minimos=list(r["por_porcao"]["faltam"]), fonte="Soma dos ingredientes da sua receita")
         else:
             raise ErroRegra("Alimento não encontrado.", 404)
-        return {**d, "medidas": self.medidas(codigo), "favorito": codigo in self.favoritos}
+        return {**d, "medidas": self.medidas(codigo), "favorito": codigo in self.favoritos, "basico": codigo in self.basicos}
 
     # --- receitas ------------------------------------------------------------
     def receita(self, codigo: str) -> dict:
@@ -477,6 +478,22 @@ class Nutricao:
                 c.execute("INSERT OR IGNORE INTO favoritos (codigo, desde) VALUES (?,?)", (codigo, agora()))
             else:
                 c.execute("DELETE FROM favoritos WHERE codigo = ?", (codigo,))
+            return self.alimento(codigo)
+
+    def basicos(self) -> list[dict]:
+        """Os alimentos básicos que a pessoa escolheu, juntos por grupo. São os mesmos da tabela e do cadastro, sem cópia."""
+        cad = self._cadastro()
+        itens = [a for a in map(cad.item, cad.basicos) if not a["arquivado"]]
+        return sorted(itens, key=lambda a: (unidades.sem_acento(a["grupo"]).lower(), unidades.sem_acento(a["nome"]).lower(), a["codigo"]))
+
+    def marcar_basico(self, codigo: str, basico: bool) -> dict:
+        with self.db.escrita() as c:
+            if self._cadastro().item(codigo)["tipo"] == "receita":
+                raise ErroRegra("Receita não entra nos alimentos básicos: ela já aparece em Suas receitas.")
+            if basico:
+                c.execute("INSERT OR IGNORE INTO basicos (codigo, desde) VALUES (?,?)", (codigo, agora()))
+            else:
+                c.execute("DELETE FROM basicos WHERE codigo = ?", (codigo,))
             return self.alimento(codigo)
 
     # --- receitas ------------------------------------------------------------------

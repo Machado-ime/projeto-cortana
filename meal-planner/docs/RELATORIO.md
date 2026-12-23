@@ -6,7 +6,7 @@ Feito em 22/12/2026, só com dados inventados.
 
 | Grupo | Resultado |
 |---|---|
-| Testes automáticos | 167 passando no total, 93 deles novos: tabela, busca, leitura de frases, registro, totais com valor faltando, alimentos do rótulo, medidas, receitas, metas, permissões, exportação, conversão do banco antigo e as ferramentas da Cortana |
+| Testes automáticos | 169 passando no total, 95 deles novos: tabela, busca, leitura de frases, registro, totais com valor faltando, alimentos do rótulo, medidas, receitas, metas, permissões, exportação, conversão do banco antigo e as ferramentas da Cortana |
 | Leitura de frases | 137 frases escritas de jeitos diferentes. O que o programa não entende vira pergunta. Cada uma leva menos de 150 ms |
 | Tabela | 597 linhas da TACO comparadas com o PDF: iguais |
 | Tela | Conferida em um navegador automático, em tamanho de computador e de celular: registrar por frase, resolver dúvidas, cadastrar pelo rótulo, corrigir, desfazer, metas, receita com nutrientes. As nove abas abrem sem erro |

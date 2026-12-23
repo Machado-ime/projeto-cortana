@@ -23,6 +23,8 @@ O programa mostra o alimento, a quantidade e os nutrientes de cada item antes de
 
 Já vêm 750 alimentos comuns no Brasil, da tabela TACO e do IBGE. O que faltar, como um whey ou um iogurte de marca, você cadastra em **Alimentos > Cadastrar alimento** com os valores do rótulo. O que o rótulo não traz fica em branco: aparece como "sem valor", nunca como zero.
 
+Em **Receitas > Alimentos básicos** ficam os alimentos simples que você mais usa: toque em um para registrar. Eles são os mesmos da tabela, sem cópia. Para incluir outro, use **Adicionar alimento** ou, ao abrir um alimento, **Pôr nos básicos**.
+
 As suas receitas também entram na busca, por porção. Ao abrir uma receita, dá para ver os nutrientes e a que alimento cada ingrediente foi ligado, e corrigir.
 
 ## Metas

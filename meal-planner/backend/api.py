@@ -266,6 +266,10 @@ class Favorito(Entrada):
     favorito: bool
 
 
+class Basico(Entrada):
+    basico: bool
+
+
 class Ligacao(Entrada):
     nome: Nome
     codigo: Codigo
@@ -535,6 +539,14 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
     @app.put("/api/alimentos/{codigo}/favorito")
     def favoritar(codigo: Codigo, d: Favorito, _: Dono):
         return n.favoritar(codigo, d.favorito)
+
+    @app.get("/api/basicos")
+    def ver_basicos(_: Le):
+        return n.basicos()
+
+    @app.put("/api/alimentos/{codigo}/basico")
+    def marcar_basico(codigo: Codigo, d: Basico, _: Dono):
+        return n.marcar_basico(codigo, d.basico)
 
     @app.put("/api/alimentos/{codigo}/medidas")
     def muda_medida(codigo: Codigo, d: MedidaDoAlimento, q: Dono):

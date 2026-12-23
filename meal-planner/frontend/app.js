@@ -1,6 +1,6 @@
 // As telas de planejamento, receitas, despensa e compras. Só mostra e envia: toda conta e toda regra ficam no servidor.
 import { ABAS, CAMPOS, HOJE, abrir, acao, api, atualizar, botao, cabeca, campo, confirmar, dia, diaCurto, entrada, fechar, h, ler, lerNum, maiuscula, marca, mostrar, navegar, num, opcoesDe, plural, qtd, reais, recado, seletor, somar, talvez } from "./base.js";
-import { alimentos, nutrientesDaReceita, verAlimento } from "./alimentos.js";
+import { alimentos, alimentosBasicos, nutrientesDaReceita, verAlimento } from "./alimentos.js";
 import { registro } from "./registro.js";
 
 function custo(c, porPorcao) {
@@ -183,11 +183,11 @@ async function receitas() {
       h("span", { className: "fraco pequeno" }, [maiuscula(r.tipo), (r.preparo_min || r.cozimento_min) && `${(r.preparo_min ?? 0) + (r.cozimento_min ?? 0)} min`, r.vezes_usada ? `usada ${plural(r.vezes_usada, "vez", "vezes")}` : "nunca usada"].filter(Boolean).join(", ")))))
       : h("div", { className: "vazio" }, h("p", {}, f.busca || f.tipo ? "Nenhuma receita encontrada." : f.arquivadas ? "Nenhuma receita arquivada." : "Você ainda não tem receitas. Cadastre uma ou salve um planejamento com as sugestões da IA."))); };
   const muda = acao(buscar);
-  await buscar();
-  return [cabeca("Receitas", botao("Nova receita", () => formReceita(), "principal")),
+  const [basicos] = await Promise.all([alimentosBasicos(), buscar()]);
+  return [basicos, h("section", {}, cabeca("Suas receitas", botao("Nova receita", () => formReceita(), "principal")),
     h("div", { className: "campos" }, campo("Buscar por nome ou ingrediente", entrada("busca", "", { type: "search", oninput: (e) => { f.busca = e.target.value; muda(e); } })),
       campo("Tipo", h("select", { onchange: (e) => { f.tipo = e.target.value; muda(e); } }, h("option", { value: "" }, "Todos"), opcoesDe(CAMPOS.tipos))), marca("Arquivadas", { onchange: (e) => { f.arquivadas = e.target.checked; buscar(); } })),
-    h("div", { className: "bloco" }, lista)];
+    h("div", { className: "bloco" }, lista))];
 }
 
 // --- despensa

@@ -28,7 +28,7 @@ Datas nesses arquivos seguem o original (`MM-DD-AAAA`); a importação também a
 ## Backups
 
 - Um automático por dia em que o serviço estiver ligado; ficam os 30 últimos.
-- Um antes de cada importação, de cada restauração e de cada mudança na estrutura do banco (`antes-da-versao-2`); esses não são apagados.
+- Um antes de cada importação, de cada restauração e de cada mudança na estrutura do banco (`antes-da-versao-3`, por exemplo); esses não são apagados.
 - Um backup antigo, de antes do registro de alimentos, pode ser restaurado: ele é convertido na hora.
 - Restaurar confere se o arquivo está íntegro e guarda antes o estado atual, então dá para desfazer.
 
