@@ -170,7 +170,7 @@ const openproject = new OpenProject({ endereco: "http://127.0.0.1:9", arquivo: `
 } });
 writeFileSync(`${pasta}/chave`, "x");
 const sistema = new Sistema({ comando: ["sh", "-c", "echo '{\"cpu\":7}'; sleep 9"], descanso: 1 });
-const m = criarMotor({ portas: [P1, P2], dados: `${pasta}/dados/`, motor: falso, site, whisper: { transcrever: async () => "fala" }, openproject, sistema });
+const m = criarMotor({ portas: [P1, P2], dados: `${pasta}/dados/`, motor: falso, site, transcricao: { transcrever: async () => "fala" }, openproject, sistema });
 await m.ligar();
 after(() => m.desligar());
 

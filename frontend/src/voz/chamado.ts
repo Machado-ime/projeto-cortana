@@ -65,7 +65,8 @@ export function tirarChamado(texto: string): string | undefined {
   for (let i = 0; i < Math.min(6, palavras.length); i++) {
     // Às vezes a transcrição separa: "Corta na". Vale o que ficar mais parecido.
     const [uma, duas] = [1, 2].map((n) => {
-      const p = simples(palavras.slice(i, i + n).join(""));
+      // "Ei, Cortana" às vezes vem grudado: "Eikortana".
+      const p = simples(palavras.slice(i, i + n).join("")).replace(/^ei(?=[ck]ort)/, "");
       const noComeco = i === 0 || (i === 1 && CUMPRIMENTOS.has(simples(palavras[0])));
       if (noComeco && NOME_MAL_OUVIDO.has(p)) return 2;
       return OUTRAS.has(p) ? Infinity : distancia(p, "cortana");

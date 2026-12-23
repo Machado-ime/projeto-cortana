@@ -69,7 +69,7 @@ const falso = ((p: any) => (async function* () {
   yield { type: "result", subtype: "success", is_error: false, num_turns: 1, duration_ms: 1, total_cost_usd: 0, result: "resposta do Claude" };
 })()) as any;
 const P = 5197;
-const m = criarMotor({ portas: [P], dados: `${pasta}/dados/`, motor: falso, site: `${pasta}/`, whisper: { transcrever: async () => "" }, openproject: new OpenProject({ arquivo: "/nao-existe" }) });
+const m = criarMotor({ portas: [P], dados: `${pasta}/dados/`, motor: falso, site: `${pasta}/`, transcricao: { transcrever: async () => "" }, openproject: new OpenProject({ arquivo: "/nao-existe" }) });
 await m.ligar();
 after(() => m.desligar());
 const guardados = () => readdirSync(`${pasta}/dados/anexos`).length;

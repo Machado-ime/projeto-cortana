@@ -10,7 +10,7 @@ import { homedir } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deleteSession, query, startup, type Options, type SDKMessage, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import { atender, Whisper } from "../frontend/servidor/transcricao.ts";
+import { atender } from "../frontend/servidor/transcricao.ts";
 import { ClaudeAberto, type Aberto, type Abrir } from "./aberto.ts";
 import { Anexos, MAXIMO_BYTES, type Anexo } from "./anexos.ts";
 import { Aparelhos, chaveDoCookie, cookie, lerRemoto, veioPelaRedePrivada } from "./aparelhos.ts";
@@ -28,6 +28,7 @@ import { reconhecer, responderDireto, type Instantanea } from "./instantaneas.ts
 import { ATIVIDADES as DOS_LEMBRETES, ferramentasDeLembretes } from "./lembretes.ts";
 import { Memoria } from "./memoria.ts";
 import { ATIVIDADES_DO_OPENPROJECT, ferramentasDoOpenProject, OpenProject, type Situacao } from "./openproject.ts";
+import { Transcricao } from "./ouvir.ts";
 import { pesquisar } from "./pesquisa.ts";
 import { ACOES, ATIVIDADES_DO_ROTEIRO, ferramentasDoRoteiro, Roteiros, tituloDoPedido } from "./roteiro.ts";
 import { avisosDoPlano, lerPlano, type Plano } from "./plano.ts";
@@ -81,7 +82,7 @@ export function semOClaude(mensagens: Mensagem[]): string {
 
 export function criarMotor({
   portas = [5173, 5190], dados = join(process.env.CORTANA_DADOS || join(homedir(), ".local/share/cortana"), "/"),
-  motor = query, abrir = motor === query ? startup as Abrir : undefined, mealPlanner = `${RAIZ}meal-planner`, whisper = new Whisper() as Pick<Whisper, "transcrever"> & Partial<Whisper>, site = `${RAIZ}frontend/dist/`,
+  motor = query, abrir = motor === query ? startup as Abrir : undefined, mealPlanner = `${RAIZ}meal-planner`, transcricao = new Transcricao() as Pick<Transcricao, "transcrever"> & Partial<Transcricao>, site = `${RAIZ}frontend/dist/`,
   fala = new Fala() as Pick<Fala, "sintetizar"> & Partial<Fala>, openproject = new OpenProject(), sistema = new Sistema(),
   remoto = lerRemoto(`${dados}remoto.json`), pulso = 25_000,
 } = {}) {
@@ -400,7 +401,7 @@ export function criarMotor({
   // ---------- as páginas e os pedidos ----------
   const TIPOS: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".json": "application/json", ".png": "image/png", ".woff2": "font/woff2", ".wasm": "application/wasm", ".webmanifest": "application/manifest+json" };
   // A origem já foi conferida em pedido(); aqui falta exigir que ela venha.
-  const voz = atender(whisper as Whisper, (h) => !!h.origin && h["content-type"] === "audio/wav");
+  const voz = atender(transcricao, (h) => !!h.origin && h["content-type"] === "audio/wav");
   const falar = atenderFala(fala, (id) => id === "avisos" ? avisosFalados(avisos.naoLidos()) : conversa.mensagens.find((m) => m.id === id && m.de === "cortana")?.texto);
 
   function pagina(caminho: string, res: ServerResponse) {
@@ -472,7 +473,7 @@ export function criarMotor({
       req.on("close", () => telas.delete(res));
       // Deixa a transcrição pronta enquanto a tela está sendo aberta.
       preparar();
-      whisper.ligar?.().then(() => whisper.descansar?.()).catch((e: Error) => console.warn(`Voz: ${e.message}`));
+      transcricao.ligar?.().catch((e: Error) => console.warn(`Voz: ${e.message}`));
       return;
     }
     if (req.method === "GET" && caminho === "/motor/sistema") {
@@ -546,10 +547,15 @@ export function criarMotor({
       case "/motor/escuta": { // o que a escuta fez, só em números: serve para descobrir por que ela não atendeu
         const { evento, ...dados } = d;
         if (typeof evento !== "string" || !/^[\p{L} ]{1,40}$/u.test(evento)) return fim(400, "Pedido inválido.");
+        if (evento === "atenta") { // a escuta está ligada: a primeira chamada não deve esperar os programas abrirem
+          transcricao.manter?.().catch(() => {});
+          fala.manter?.();
+          return fim(200);
+        }
         const partes = Object.entries(dados).slice(0, 6).flatMap(([nome, v]) => /^[a-z]{1,20}$/.test(nome) && ["string", "number", "boolean"].includes(typeof v) ? [`${nome}: ${limpar(String(v)).slice(0, 100)}`] : []);
         console.log(`escuta: ${evento}${partes.length ? ` | ${partes.join(" | ")}` : ""}`);
         if (evento === "chamou") { // deixa tudo pronto enquanto você faz a pergunta
-          whisper.ligar?.().then(() => whisper.descansar?.()).catch(() => {});
+          transcricao.ligar?.().catch(() => {});
           fala.aquecer?.();
         }
         return fim(200);
@@ -637,7 +643,7 @@ export function criarMotor({
       clearTimeout(relogioProjetos);
       atual?.abort();
       aberto?.largar();
-      whisper.desligar?.();
+      transcricao.desligar?.();
       fala.desligar?.();
       sistema.desligar();
       for (const s of servidores) { s.closeAllConnections(); s.close(); }

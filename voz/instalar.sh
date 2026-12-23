@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instala a transcrição (whisper.cpp) e a fala (Piper e Kokoro) fora do repositório.
+# Instala a transcrição (Parakeet e whisper.cpp) e a fala (Piper e Kokoro) fora do repositório.
 # Pode rodar de novo sem problema. Não precisa de sudo. Precisa de git, cmake, g++, curl e python3 com pip.
 set -euo pipefail
 VERSAO=v1.9.6
@@ -21,6 +21,19 @@ baixar() { # arquivo, endereço, sha256 (opcional)
 }
 baixar modelos/ggml-small-q8_0.bin  "$HF/ggerganov/whisper.cpp/resolve/main/ggml-small-q8_0.bin"
 baixar modelos/ggml-silero-v6.2.0.bin "$HF/ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin"
+
+# O Parakeet, que transcreve mais rápido (cerca de 790 MB). O Whisper fica de reserva.
+# Modelo da NVIDIA, licença CC BY 4.0, na versão do projeto sherpa-onnx.
+mkdir -p "$PASTA/parakeet"
+[ -d "$PASTA/parakeet/python/sherpa_onnx" ] || python3 -m pip install -q --upgrade --target "$PASTA/parakeet/python" sherpa-onnx==2.0.4 numpy
+PK="$HF/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main"
+for m in \
+  encoder.int8.onnx:269c3819b33395c9a85b68afa6378d76cb52ccb2f38cb9e657285c23e0a1ebe8 \
+  decoder.int8.onnx:0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5 \
+  joiner.int8.onnx:cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98 \
+  tokens.txt:d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d; do
+  baixar "parakeet/${m%%:*}" "$PK/${m%%:*}" "${m##*:}"
+done
 
 # A fala: as duas vozes, cerca de 470 MB.
 mkdir -p "$PASTA/fala"

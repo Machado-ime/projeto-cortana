@@ -16,13 +16,17 @@ Depois de responder a uma pergunta falada, ela ouve por 8 s sem exigir o nome. S
 Ela não fala sem ser chamada. Um halo âmbar na esfera diz que há um aviso novo; "Cortana, o que foi?" ou o botão "Ouvir" fazem ela contar. E-mail aparece só no sino.
 
 ## A transcrição
-Medida com 24 comandos sintéticos e 12 frases lidas por brasileiros (FLEURS), em 6 processos:
+Medida com 24 comandos sintéticos e 12 frases lidas por brasileiros (FLEURS), com 6 núcleos:
 
 | Programa | Comando, mediana | Erro em comandos | Erro nas frases lidas |
 |---|---|---|---|
 | Whisper small, janela inteira | 5,9 s | 6,5% | 7,8% |
 | Whisper small, janela ajustada | 3,6 s | 8,5% | 7,8% |
 | Parakeet TDT 0.6b v3 int8 | 0,8 s | 7,2% | 3,4% |
+
+Por isso o Parakeet passou a ser o padrão (`motor/ouvir.ts`). O Whisper fica de reserva: entra se o Parakeet não estiver instalado, falhar ou houver menos de 2 GB livres. `CORTANA_TRANSCRICAO=whisper` força a reserva. O Parakeet ocupa cerca de 0,9 GB, e até 1,3 GB com 2 minutos de áudio.
+
+Com a escuta ligada, a transcrição e a voz continuam abertas enquanto sobrar memória; senão, a primeira chamada depois de 10 minutos esperaria os dois abrirem. A primeira frase longa da resposta é partida em uma vírgula, para a fala começar antes: 1,5 s em vez de 3,6 s em um exemplo.
 
 A amostra é pequena: a diferença de velocidade é clara, a de erro em comandos não.
 

@@ -1,18 +1,17 @@
 // A FALA: transforma uma resposta já escrita em frases e as frases em áudio.
 // Só lê o que está na conversa; não muda o texto nem decide o que dizer.
 
-import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Programa } from "./programa.ts";
 
 export type Voz = "faber" | "dora";
 const VOZ: Voz = process.env.CORTANA_FALA === "faber" ? "faber" : "dora";
-const DESCANSO = 10 * 60_000; // sem uso por este tempo, a voz sai da memória
-const PRAZO = 60_000;
 const MINIMO = 20; // frase menor que isto vai junto com a seguinte
+const COMECO = 90;
 const MAXIMO = 220; // frase maior que isto é dividida, para o áudio não demorar
 const LIMITE = 1_500; // uns 2 minutos de fala; o resto fica para ler
 
@@ -57,6 +56,13 @@ function dividir(frase: string): string[] {
   return frase ? [...partes, frase] : partes;
 }
 
+/** A primeira frase longa é partida em uma vírgula: ela começa a falar antes. */
+function comecoCurto(frase?: string): string[] {
+  if (!frase || frase.length <= COMECO) return frase ? [frase] : [];
+  const corte = /^.{25,80}?[,;:](?=\s)/.exec(frase)?.[0];
+  return corte ? [corte, frase.slice(corte.length).trim()] : [frase];
+}
+
 /** A resposta escrita, na forma de frases para falar. */
 export function frases(texto: string): string[] {
   const semCodigo = texto.replace(/\r/g, "").replace(/^\s*```[\s\S]*?(?:^\s*```[^\n]*$|(?![\s\S]))/gm, "\nO código está na tela.\n");
@@ -73,90 +79,38 @@ export function frases(texto: string): string[] {
   for (const f of soltas) {
     espera = espera ? `${espera} ${f}` : f;
     if (espera.length < MINIMO) continue;
-    if (juntas.length && total + espera.length > LIMITE) return [...juntas, "O restante está na tela."];
+    if (juntas.length && total + espera.length > LIMITE) return [...comecoCurto(juntas[0]), ...juntas.slice(1), "O restante está na tela."];
     juntas.push(espera);
     total += espera.length;
     espera = "";
   }
-  return espera ? [...juntas, espera] : juntas;
+  if (espera) juntas.push(espera);
+  return [...comecoCurto(juntas[0]), ...juntas.slice(1)];
 }
 
-/** O programa de voz, que fica aberto enquanto estiver em uso. Uma frase por vez. */
+/** O programa de voz. Uma frase por vez. */
 export class Fala {
-  private filho?: ChildProcess;
-  private fila: Promise<unknown> = Promise.resolve();
-  private descanso?: ReturnType<typeof setTimeout>;
-  private readonly voz: Voz;
-  private readonly pasta: string;
+  private readonly programa: Programa;
 
   constructor(voz: Voz = VOZ, pasta = join(process.env.CORTANA_VOZ || join(homedir(), ".local/share/cortana-voz"), "fala")) {
-    this.voz = voz;
-    this.pasta = pasta;
+    this.programa = new Programa(() => {
+      if (!existsSync(join(pasta, voz === "dora" ? "kokoro-v1.0.fp16.onnx" : "pt_BR-faber-medium.onnx"))) throw new Error("A voz não está instalada. Rode voz/instalar.sh.");
+      return ["python3", "-I", fileURLToPath(new URL("../voz/falar.py", import.meta.url)), voz, pasta];
+    }, "A voz parou. Tente de novo.");
   }
 
-  sintetizar(frase: string, sinal?: AbortSignal): Promise<Buffer> {
-    const vez = this.fila.then(async () => {
-      if (sinal?.aborted) throw new Error("Cancelado.");
-      clearTimeout(this.descanso);
-      try {
-        if (!this.filho) await this.abrir();
-        const wav = await this.receber(() => this.filho!.stdin!.write(`${JSON.stringify(frase)}\n`));
-        if (!wav.length) throw new Error("Não consegui falar esta frase.");
-        return wav;
-      } finally {
-        this.descanso = setTimeout(() => this.desligar(), DESCANSO);
-        this.descanso.unref();
-      }
-    });
-    this.fila = vez.catch(() => {});
-    return vez;
+  async sintetizar(frase: string, sinal?: AbortSignal): Promise<Buffer> {
+    const wav = await this.programa.pedir(`${JSON.stringify(frase)}\n`, sinal);
+    if (!wav.length) throw new Error("Não consegui falar esta frase.");
+    return wav;
   }
 
   /** Abre a voz enquanto você ainda está falando, para a resposta não esperar por ela. */
-  aquecer(): void {
-    this.fila = this.fila.then(async () => {
-      clearTimeout(this.descanso);
-      if (!this.filho) await this.abrir();
-      this.descanso = setTimeout(() => this.desligar(), DESCANSO);
-      this.descanso.unref();
-    }).catch(() => {});
-  }
+  aquecer(): void { this.programa.aquecer().catch(() => {}); }
 
-  desligar(): void {
-    clearTimeout(this.descanso);
-    this.filho?.kill();
-    this.filho = undefined;
-  }
+  manter(): void { this.programa.manter().catch(() => {}); }
 
-  private async abrir(): Promise<void> {
-    const modelo = join(this.pasta, this.voz === "dora" ? "kokoro-v1.0.fp16.onnx" : "pt_BR-faber-medium.onnx");
-    if (!existsSync(modelo)) throw new Error("A voz não está instalada. Rode voz/instalar.sh.");
-    const filho = spawn("python3", ["-I", fileURLToPath(new URL("../voz/falar.py", import.meta.url)), this.voz, this.pasta], { stdio: ["pipe", "pipe", "ignore"] });
-    this.filho = filho;
-    const fim = () => { if (this.filho === filho) this.filho = undefined; };
-    filho.once("exit", fim).once("error", fim);
-    filho.stdin.on("error", () => {}); // a queda é percebida em receber()
-    await this.receber(() => {});
-  }
-
-  private receber(pedir: () => void): Promise<Buffer> {
-    const filho = this.filho!;
-    return new Promise((ok, falha) => {
-      let junto = Buffer.alloc(0);
-      const soltar = () => { clearTimeout(prazo); filho.stdout!.off("data", chegou); filho.off("exit", caiu).off("error", caiu); };
-      const caiu = () => { soltar(); falha(new Error("A voz parou. Tente de novo.")); };
-      const chegou = (d: Buffer) => {
-        junto = Buffer.concat([junto, d]);
-        if (junto.length < 4 || junto.length < 4 + junto.readUInt32BE(0)) return;
-        soltar();
-        ok(junto.subarray(4));
-      };
-      const prazo = setTimeout(() => { filho.kill(); caiu(); }, PRAZO);
-      filho.stdout!.on("data", chegou);
-      filho.on("exit", caiu).on("error", caiu);
-      pedir();
-    });
-  }
+  desligar(): void { this.programa.desligar(); }
 }
 
 /**

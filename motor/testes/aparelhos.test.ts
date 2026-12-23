@@ -52,7 +52,7 @@ mkdirSync(site); writeFileSync(`${site}index.html`, "<p>HUD");
 const [AQUI, FORA] = [5195, 5194];
 const CASA = "casa.exemplo.ts.net", DONO = "dono@exemplo.com";
 const m = criarMotor({ portas: [AQUI], dados: `${pasta}/dados/`, motor: (() => { throw new Error("não deveria chamar o Claude"); }) as never, site, pulso: 40,
-  whisper: { transcrever: async () => "fala" }, openproject: new OpenProject({ arquivo: "/nao-existe" }), remoto: { endereco: CASA, usuario: DONO, porta: FORA } });
+  transcricao: { transcrever: async () => "fala" }, openproject: new OpenProject({ arquivo: "/nao-existe" }), remoto: { endereco: CASA, usuario: DONO, porta: FORA } });
 await m.ligar();
 after(() => m.desligar());
 
@@ -126,7 +126,7 @@ test("remover corta na hora a conexão aberta; sair vale só para o próprio apa
 });
 
 test("sem remoto.json não há porta de fora nem código", async () => {
-  const s = criarMotor({ portas: [5193], dados: `${pasta}/dados2/`, site, whisper: { transcrever: async () => "" }, openproject: new OpenProject({ arquivo: "/nao-existe" }) });
+  const s = criarMotor({ portas: [5193], dados: `${pasta}/dados2/`, site, transcricao: { transcrever: async () => "" }, openproject: new OpenProject({ arquivo: "/nao-existe" }) });
   await s.ligar();
   try {
     assert.equal((await chamar(5193, "/motor/aparelhos/codigo", {})).codigo, 409);

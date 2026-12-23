@@ -27,6 +27,7 @@ const ATRASO = 25; // com 2 s de som na fila, o computador não está dando cont
 const SEM_SOM = 0.0002; // abaixo disto por 5 s desde que ligou, o microfone não está mandando som
 const QUARTO_QUIETO = 375; // depois que já houve som, só 30 s de zero absoluto contam como defeito
 const QUASE = 0.15;
+const ATENTA = 5 * 60_000; // de quanto em quanto tempo avisa o motor que a escuta segue ligada
 
 type Aviso = { tipo: "pronto" } | { tipo: "erro"; motivo: string } | ({ tipo: "nota" } & Nota);
 
@@ -49,8 +50,10 @@ function abrir(mudar: (e: EstadoEscuta) => void, entregar: Entrega, sinalizar: (
   const sinal: Sinal = { nivel: 0, mudo: false, quase: false, microfone: "" };
   let teveSom = false, quietos = 0, blocos = 0, quaseEm = -Infinity, melhor = 0, maisAlto = 0;
 
+  let atenta: ReturnType<typeof setInterval> | undefined;
   const fechar = () => {
     fechada = true;
+    clearInterval(atenta);
     ouvido.terminate();
     soltar?.();
     liberar?.();
@@ -153,6 +156,8 @@ function abrir(mudar: (e: EstadoEscuta) => void, entregar: Entrega, sinalizar: (
       som = true;
       sinal.microfone = mic.nome;
       anotar("ligada", { microfone: mic.nome });
+      anotar("atenta");
+      atenta = setInterval(() => anotar("atenta"), ATENTA);
       if (pronto) mostrar(); else mudar({ tipo: "carregando" });
     } catch (erro) {
       falhar(motivoDaFalha(erro));

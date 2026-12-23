@@ -63,7 +63,7 @@ tela  <->  conversa  <-- HTTP -->  motor  ->  Claude
 | `src/motor/novidades.ts` | O que merece notificação, e o texto da linha do dia |
 | `src/motor/anexo.ts` | Recusar cedo o arquivo que não serve; regravar a imagem, para reduzir e tirar a localização |
 | `src/voz/` | Gravar o microfone, perceber o nome, pedir a transcrição e tocar a fala |
-| `servidor/transcricao.ts` | Receber o áudio e devolver o texto com o whisper.cpp. Roda dentro do motor |
+| `servidor/transcricao.ts` | Receber o áudio e devolver o texto com o whisper.cpp, a reserva do Parakeet (`motor/ouvir.ts`). Roda dentro do motor |
 | `src/componentes/` | O que você vê: esfera, conversa, aprovações, microfone e módulos |
 | `src/estilo.css` | Cores e disposição. As cores ficam no topo |
 

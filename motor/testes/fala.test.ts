@@ -56,3 +56,9 @@ test("fala: dias da semana e faixas de horário da agenda", () => {
   assert.deepEqual(frases("Você vai ter 3 reuniões e o prazo é na sex."), ["Você vai ter 3 reuniões e o prazo é na sexta."]);
   assert.deepEqual(frases("O placar 10-12 e o telefone 21 3333-4444 ficam iguais."), ["O placar 10-12 e o telefone 21 3333-4444 ficam iguais."]);
 });
+
+test("fala: a primeira frase longa é partida para ela começar antes", () => {
+  const f = frases("Amanhã você tem três compromissos na agenda, começando pela reunião da equipe de robótica logo cedo e terminando com a prova. Quer um resumo?");
+  assert.equal(f[0], "Amanhã você tem três compromissos na agenda,");
+  assert.match(f[1], /^começando pela reunião/);
+});

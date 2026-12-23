@@ -134,7 +134,7 @@ async function rodar(caso: Caso, n: number) {
       yield m;
     }
   })()) as unknown as typeof query;
-  const motor = criarMotor({ portas: [], dados, motor: observado, mealPlanner: `${pasta}/nao-existe`, whisper: { transcrever: async () => "" }, openproject: new OpenProject({ arquivo: "/nao-existe" }) });
+  const motor = criarMotor({ portas: [], dados, motor: observado, mealPlanner: `${pasta}/nao-existe`, transcricao: { transcrever: async () => "" }, openproject: new OpenProject({ arquivo: "/nao-existe" }) });
   await motor.conferirDia(); // no ar, o relógio do motor já leu a agenda
   let corrigir = caso.corrigir;
   const dedo = setInterval(() => { for (const p of motor.aprovacoes.lista()) { motor.aprovacoes.encerrar(p.id, corrigir ? `corrigir: ${corrigir}` : caso.aprovar ? "aprovado" : "negado"); corrigir = undefined; } }, 100);

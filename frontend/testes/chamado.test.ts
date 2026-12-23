@@ -29,6 +29,8 @@ describe("chamada pelo nome", () => {
 test("chamado: 'Cortando' no começo é o nome mal ouvido; no meio, é a palavra", () => {
   expect(tirarChamado("Cortando, que horas são?")).toBe("Que horas são?");
   expect(tirarChamado("Ei, cortina, abre a agenda.")).toBe("Abre a agenda.");
+  expect(tirarChamado("Eikortana, abre a agenda.")).toBe("Abre a agenda.");
+  expect(tirarChamado("Eik Cortana me lembra da reunião.")).toBe("Me lembra da reunião.");
   expect(tirarChamado("Estou cortando a grama.")).toBeUndefined();
   expect(tirarChamado("Fecha a cortina, por favor.")).toBeUndefined();
 });

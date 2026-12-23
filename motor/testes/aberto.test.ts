@@ -27,7 +27,7 @@ function deMentira(quebra: "" | "ao abrir" | "ao responder" = "") {
 let n = 0;
 function ligar(quebra: Parameters<typeof deMentira>[0] = "") {
   const m = deMentira(quebra), dados = `${pasta}/${n++}/`;
-  const c = criarMotor({ portas: [], dados, motor: m.motor, abrir: m.abrir, mealPlanner: "/nao-existe", whisper: { transcrever: async () => "" }, openproject: new OpenProject({ arquivo: "/nao-existe" }) });
+  const c = criarMotor({ portas: [], dados, motor: m.motor, abrir: m.abrir, mealPlanner: "/nao-existe", transcricao: { transcrever: async () => "" }, openproject: new OpenProject({ arquivo: "/nao-existe" }) });
   return { ...m, c, dados, dizer: async (t: string) => { await c.receber(`msg-${n++}-x`, t); return c.estado().mensagens.at(-1)!.texto; } };
 }
 

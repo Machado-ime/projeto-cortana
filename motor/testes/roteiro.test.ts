@@ -109,7 +109,7 @@ test("pela conversa: aprovar grava, negar descarta, corrigir ou não responder d
 });
 
 test("no motor: a proposta chega à tela, e o clique aprova pela pergunta aberta ou direto", async () => {
-  const m = criarMotor({ portas: [5192], dados: `${mkdtempSync(`${tmpdir()}/roteiro-`)}/`, motor: (() => { throw new Error("não deveria chamar o Claude"); }) as never, whisper: { transcrever: async () => "" }, openproject: new OpenProject({ arquivo: "/nao-existe" }) });
+  const m = criarMotor({ portas: [5192], dados: `${mkdtempSync(`${tmpdir()}/roteiro-`)}/`, motor: (() => { throw new Error("não deveria chamar o Claude"); }) as never, transcricao: { transcrever: async () => "" }, openproject: new OpenProject({ arquivo: "/nao-existe" }) });
   await m.ligar();
   try {
     const amanha = new Date(Date.now() + 86_400_000).toLocaleDateString("en-CA");
