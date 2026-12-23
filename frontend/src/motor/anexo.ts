@@ -1,4 +1,4 @@
-// O ARQUIVO ANTES DE SAIR: recusa cedo o que não serve e reduz foto grande. O
+// O ARQUIVO ANTES DE SAIR: recusa cedo o que não serve e regrava as imagens. O
 // motor confere tudo de novo, e pelo conteúdo.
 
 const ACEITOS = /\.(pdf|png|jpe?g|txt|md)$/i;
@@ -12,23 +12,24 @@ export function motivoDaRecusa({ name, size }: { name: string; size: number }): 
   return size ? undefined : "O arquivo está vazio.";
 }
 
-/** Foto de celular é bem maior que o necessário. Reduzir também tira a localização guardada nela. */
-async function reduzir(arquivo: File): Promise<Blob> {
+/** Foto de celular é bem maior que o necessário. A imagem é sempre regravada, mesmo
+ *  a pequena, porque isso tira a localização e os outros dados escondidos nela. */
+async function regravar(arquivo: File): Promise<Blob> {
   const imagem = await createImageBitmap(arquivo).catch(() => { throw new Error("Não consegui abrir essa imagem."); });
-  const escala = LADO / Math.max(imagem.width, imagem.height);
-  if (escala >= 1 && arquivo.size < 3 * 1024 * 1024) return arquivo;
-  const tela = new OffscreenCanvas(Math.round(imagem.width * Math.min(1, escala)), Math.round(imagem.height * Math.min(1, escala)));
+  const escala = Math.min(1, LADO / Math.max(imagem.width, imagem.height));
+  const tela = new OffscreenCanvas(Math.round(imagem.width * escala), Math.round(imagem.height * escala));
   const pincel = tela.getContext("2d")!;
-  pincel.fillStyle = "#fff"; // o JPG não tem transparência
-  pincel.fillRect(0, 0, tela.width, tela.height);
+  // Uma captura de tela pequena continua PNG, que não borra as letras.
+  const png = escala === 1 && arquivo.size < 3 * 1024 * 1024 && /\.png$/i.test(arquivo.name);
+  if (!png) { pincel.fillStyle = "#fff"; pincel.fillRect(0, 0, tela.width, tela.height); } // o JPG não tem transparência
   pincel.drawImage(imagem, 0, 0, tela.width, tela.height);
-  return tela.convertToBlob({ type: "image/jpeg", quality: 0.9 });
+  return tela.convertToBlob(png ? { type: "image/png" } : { type: "image/jpeg", quality: 0.9 });
 }
 
 export async function prepararAnexo(arquivo: File): Promise<{ nome: string; dados: string }> {
   const motivo = motivoDaRecusa(arquivo);
   if (motivo) throw new Error(motivo);
-  const conteudo = /\.(png|jpe?g)$/i.test(arquivo.name) ? await reduzir(arquivo) : arquivo;
+  const conteudo = /\.(png|jpe?g)$/i.test(arquivo.name) ? await regravar(arquivo) : arquivo;
   const url = await new Promise<string>((ok, falha) => {
     const leitor = new FileReader();
     leitor.onload = () => ok(leitor.result as string);

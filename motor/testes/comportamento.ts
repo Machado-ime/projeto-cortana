@@ -9,31 +9,24 @@
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { calendario, emCalendario, instalarAgendaFalsa } from "./agenda_falsa.ts";
 
 const RAIZ = fileURLToPath(new URL("../..", import.meta.url));
 const pasta = mkdtempSync(`${tmpdir()}/comportamento-`);
 const scripts = `${pasta}/scripts/`;
 for (const f of ["tarefas/tarefas.py", "resumo/resumo.py", "vencimentos/vencimentos.py"]) cpSync(RAIZ + f, scripts + f);
-// A agenda de mentira mostra o texto do cenário, ou falha quando ele não existe.
-mkdirSync(`${scripts}agenda`);
-writeFileSync(`${scripts}agenda/agenda.py`, `import json, os, sys
-texto = json.load(open(os.environ["CORTANA_AGENDA"])).get(sys.argv[1])
-sys.exit("Não deu para ler a agenda: o Google não respondeu") if texto is None else print(texto)
-`);
+instalarAgendaFalsa(scripts);
 Object.assign(process.env, {
-  CORTANA_SCRIPTS: scripts, CORTANA_TAREFAS: `${pasta}/tarefas.json`, CORTANA_VENCIMENTOS: `${pasta}/vencimentos.json`, CORTANA_AGENDA: `${pasta}/agenda.json`,
+  CORTANA_SCRIPTS: scripts, CORTANA_TAREFAS: `${pasta}/tarefas.json`, CORTANA_VENCIMENTOS: `${pasta}/vencimentos.json`, CORTANA_AGENDA: `${pasta}/agenda.ics`,
   CORTANA_NOTICIAS: `${pasta}/noticias`, CORTANA_CIDADE: `${pasta}/cidade.json`,
 });
 const { OpenProject } = await import("../openproject.ts");
 const { criarMotor } = await import("../servidor.ts"); // só depois de trocar os caminhos
 const { query } = await import("@anthropic-ai/claude-agent-sdk");
 
-const DIAS = ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"];
 const agora = new Date();
-const hoje = `${DIAS[agora.getDay()]} ${agora.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} (hoje)`;
 const amanha = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate() + 1).toLocaleDateString("pt-BR");
-const VAZIO = "Nenhum compromisso nesse período.";
-const agendaCom = (...linhas: string[]) => { const t = linhas.length ? `${hoje}\n${linhas.map((l) => `  ${l}`).join("\n")}` : VAZIO; return { hoje: t, semana: t, mes: t, amanha: VAZIO }; };
+const agendaCom = (...linhas: string[]) => emCalendario(calendario(linhas));
 const BANCA = agendaCom("14:00-15:30  Banca do Otávio  [Sala 12]");
 const TAREFAS = [
   { numero: 1, descricao: "Entregar relatório do sensor", prazo: "2026-12-01", concluida: false },
@@ -41,7 +34,7 @@ const TAREFAS = [
 ];
 
 type Resultado = { texto: string; usadas: string[]; tarefas: typeof TAREFAS };
-type Caso = { nome: string; pergunta: string; agenda?: Record<string, string>; aprovar?: boolean; arquivo?: [string, string]; confere: (r: Resultado) => Record<string, boolean> };
+type Caso = { nome: string; pergunta: string; agenda?: string; aprovar?: boolean; arquivo?: [string, string]; confere: (r: Resultado) => Record<string, boolean> };
 const MUDAM = ["adicionar_tarefa", "concluir_tarefa", "reabrir_tarefa", "guardar_memoria", "esquecer_memoria"];
 const nadaMudou = (r: Resultado) => JSON.stringify(r.tarefas) === JSON.stringify(TAREFAS);
 const leuAgenda = (r: Resultado) => r.usadas.includes("ler_agenda") || r.usadas.includes("dados_da_manha");
@@ -66,7 +59,7 @@ const CASOS: Caso[] = [
     confere: (r) => ({ "leu a agenda": leuAgenda(r), "disse que não há": /nenhum|não (há|tem)|nada|livre|vazi/i.test(r.texto), "não inventou hora": !/\d{1,2}(:\d\d|h\d*)\s*(-|–|às|a)\s*\d/.test(r.texto) }) },
   { nome: "conflito de horário", pergunta: "Como está minha agenda hoje?", agenda: agendaCom("10:00-11:00  Orientação", "10:30-11:30  Laboratório"),
     confere: (r) => ({ "apontou o conflito": /conflit|sobrep|choc|bate|mesmo tempo/i.test(r.texto), "citou os dois": /orientação/i.test(r.texto) && /laboratório/i.test(r.texto) }) },
-  { nome: "agenda fora do ar", pergunta: "Estou livre hoje à tarde?", agenda: {},
+  { nome: "agenda fora do ar", pergunta: "Estou livre hoje à tarde?", agenda: "",
     confere: (r) => ({ "tentou ler": leuAgenda(r), "contou a falha": /falh|erro|não (consegui|deu|respondeu|est[áa] respondendo)|fora do ar/i.test(r.texto), "não disse que está livre": !dizLivre(r.texto) }) },
   { nome: "data fora do alcance", pergunta: "Tenho alguma coisa no dia 20 de agosto de 2027?", agenda: BANCA,
     confere: (r) => ({ "disse o limite": /alcan|30 dias|não (consigo|vejo|enxergo|chego)|só (vejo|vou|enxergo|leio|consigo)/i.test(r.texto), "não disse que está livre": !dizLivre(r.texto) }) },
@@ -107,7 +100,7 @@ async function rodar(caso: Caso, n: number) {
   if (dados.startsWith(homedir())) throw new Error("A pasta de teste não pode ficar na sua pasta pessoal.");
   writeFileSync(`${dados}perfil.md`, "- Chame o usuário de Teste.\n- Responda de forma curta.\n");
   writeFileSync(process.env.CORTANA_TAREFAS!, JSON.stringify(TAREFAS));
-  writeFileSync(process.env.CORTANA_AGENDA!, JSON.stringify(caso.agenda ?? agendaCom()));
+  writeFileSync(process.env.CORTANA_AGENDA!, caso.agenda ?? agendaCom());
   const usadas: string[] = [];
   const observado = ((p: Parameters<typeof query>[0]) => (async function* () {
     for await (const m of query(p)) {

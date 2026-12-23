@@ -37,9 +37,9 @@ Para escolher a Skill com certeza, comece o pedido com o comando de barra. Sem e
 /google_calendar_daily_brief Faça o resumo de hoje.
 ```
 
-**Espere:** data, resumo curto, tabela de horários e a melhor janela livre. Os títulos das seções vêm em inglês (`Day Shape`, `Remaining Today` etc.), porque a Skill foi escrita assim. Se o dia estiver vazio, uma linha dizendo isso.
+**Espere:** uma frase sobre o dia, a lista de compromissos, os conflitos (se houver), a melhor janela livre e o que ainda falta hoje. Tudo em português e curto. Se o dia estiver vazio, uma linha dizendo isso.
 
-**Deu errado se:** faltar um compromisso do gabarito, um compromisso de dia inteiro virar reunião na tabela, ou `Remaining Today` listar o que já terminou.
+**Deu errado se:** faltar um compromisso do gabarito, um compromisso de dia inteiro ocupar horário sem estar marcado como `(ocupado)`, ou "Ainda hoje" listar o que já terminou.
 
 ## Teste 3: abrir tempo livre (`/google_calendar_free_up_time`)
 

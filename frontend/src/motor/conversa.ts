@@ -2,8 +2,10 @@
 // situação inteira a cada mudança; aqui só se somam as mensagens a caminho.
 
 /** Um compromisso novo, que só existe depois que o usuário salva na Google Agenda. */
-export type Compromisso = { titulo: string; quando: string; local: string; conflitos: string[]; conferido: boolean; motivo?: string; link: string };
-export type Mensagem = { id: string; de: "voce" | "cortana" | "aviso"; texto: string; hora: number; compromisso?: Compromisso; anexo?: { nome: string }; direto?: string };
+export type Compromisso = { titulo: string; quando: string; local: string; conflitos: string[]; livres?: string[]; conferido: boolean; motivo?: string; link: string };
+export type Mensagem = { id: string; de: "voce" | "cortana" | "aviso"; texto: string; hora: number; compromisso?: Compromisso; anexo?: { nome: string }; direto?: string; falha?: string };
+/** Uma conversa guardada. `trecho` é onde a busca achou o que procurava. */
+export type Antiga = { id: string; titulo: string; fim: number; quantas: number; trecho?: string };
 export type Execucao = { id: string; texto: string; atividade: string };
 export type Pedido = { id: string; titulo: string; detalhe: string; expira: number };
 /** Lembrete que chegou, vencimento próximo ou falha ao conferir, ainda sem resposta. */
@@ -40,9 +42,17 @@ export function avancar(c: Conversa, a: Acontecimento): Conversa {
   }
 }
 
-/** A resposta mais recente falhou? Um lembrete também é "aviso", mas não é falha. */
+/** Um lembrete também é "aviso", mas vem do sino, e não da resposta. */
+const ultima = (mensagens: Mensagem[]) => mensagens.findLast((m) => !/^(tarefa|vencimento|falha)-/.test(m.id));
+
+/** A resposta mais recente falhou? */
 export function ultimaFalhou(mensagens: Mensagem[]): boolean {
-  return mensagens.findLast((m) => !/^(tarefa|vencimento|falha)-/.test(m.id))?.de === "aviso";
+  return ultima(mensagens)?.de === "aviso";
+}
+
+/** O id da última pergunta, se a resposta dela falhou e ela pode ser repetida. */
+export function paraRepetir(mensagens: Mensagem[]): string | undefined {
+  return ultima(mensagens)?.falha ? mensagens.findLast((m) => m.de === "voce")?.id : undefined;
 }
 
 /** O botão só abre a Google Agenda, seja qual for o endereço recebido. */

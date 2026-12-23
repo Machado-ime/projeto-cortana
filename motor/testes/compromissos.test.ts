@@ -1,19 +1,19 @@
 // Testes sem IA e sem internet, com compromissos inventados.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { acharConflitos, emTexto, ferramentasDeCompromissos, prepararCompromisso, type Compromisso } from "../compromissos.ts";
+import { acharConflitos, emTexto, ferramentasDeCompromissos, prepararCompromisso, type Compromisso, type Marcado } from "../compromissos.ts";
 
 const AGORA = new Date(2026, 11, 22, 15, 0);
-const AGENDA = `Período: 22/12/2026 a 21/01/2027
-
-QUA 23/12 (amanhã)
-  dia todo     Feriado inventado
-  14:00-15:30  Banca do Otávio  [Sala 12]
-  16:00        Ligar para a oficina
-
-SÁB 02/01
-  00:00-02:00  Festa inventada`;
-const lerMes = async () => AGENDA;
+const marcado = (dia: string, inicio: string | null, fim: string | null, titulo: string, livre = false, lugar = ""): Marcado => ({ dia, inicio, fim, titulo, lugar, livre });
+const AGENDA = [
+  marcado("2026-12-23", null, null, "Feriado inventado", true),
+  marcado("2026-12-23", "14:00", "15:30", "Banca do Otávio", false, "Sala 12"),
+  marcado("2026-12-23", "16:00", "16:00", "Ligar para a oficina"),
+  marcado("2026-12-26", "20:00", "24:00", "Jantar"),
+  marcado("2026-12-27", null, null, "Congresso"),
+  marcado("2027-01-02", "00:00", "02:00", "Festa inventada"),
+];
+const lerMes = async () => JSON.stringify(AGENDA);
 const preparar = (titulo: string, inicio: string, fim: string, local?: string, ler = lerMes) => prepararCompromisso({ titulo, inicio, fim, local }, ler, AGORA);
 const datas = (c: Compromisso) => new URL(c.link).searchParams.get("dates");
 
@@ -39,23 +39,38 @@ test("dia inteiro, vários dias, meia-noite e virada do ano", async () => {
   assert.deepEqual([datas(virada), virada.quando], ["20261231T220000/20270101T000000", "qui 31/12/2026 22:00 até sex 01/01/2027 00:00"]);
 });
 
+const em = (d: number, h: number, m: number) => new Date(2026, 11, d, h, m);
+
 test("conflitos: só o que se sobrepõe, encostar não conta", () => {
-  const em = (d: number, h: number, m: number) => new Date(2026, 11, d, h, m);
-  const banca = "QUA 23/12, 14:00-15:30: Banca do Otávio  [Sala 12]", feriado = "QUA 23/12, dia todo: Feriado inventado";
-  assert.deepEqual(acharConflitos(AGENDA, em(23, 15, 0), em(23, 16, 0)), [feriado, banca]);
-  assert.deepEqual(acharConflitos(AGENDA, em(23, 13, 0), em(23, 14, 0)), [feriado]);
-  assert.deepEqual(acharConflitos(AGENDA, em(23, 15, 30), em(23, 16, 1)), [feriado, "QUA 23/12, 16:00: Ligar para a oficina"]);
-  assert.equal(acharConflitos(AGENDA, new Date(2027, 0, 1, 23, 0), new Date(2027, 0, 2, 1, 0)).length, 1);
-  assert.deepEqual(acharConflitos("Período: x\n\nNenhum compromisso nesse período.", em(23, 9, 0), em(23, 10, 0)), []);
+  const conflitos = (de: Date, ate: Date) => acharConflitos(AGENDA, de, ate).conflitos;
+  assert.deepEqual(conflitos(em(23, 15, 0), em(23, 16, 0)), ["QUA 23/12, 14:00-15:30: Banca do Otávio  [Sala 12]"]);
+  assert.deepEqual(conflitos(em(23, 13, 0), em(23, 14, 0)), []);
+  assert.deepEqual(conflitos(em(23, 15, 30), em(23, 16, 1)), ["QUA 23/12, 16:00: Ligar para a oficina"]);
+  assert.equal(conflitos(new Date(2027, 0, 1, 23, 0), new Date(2027, 0, 2, 1, 0)).length, 1);
+  assert.deepEqual(acharConflitos([], em(23, 9, 0), em(23, 10, 0)), { conflitos: [], livres: [] });
+});
+
+test("o que termina à meia-noite conflita até a meia-noite", () => {
+  const jantar = ["SÁB 26/12, 20:00-24:00: Jantar"];
+  assert.deepEqual(acharConflitos(AGENDA, em(26, 23, 0), em(26, 23, 30)).conflitos, jantar);
+  assert.deepEqual(acharConflitos(AGENDA, em(26, 19, 0), em(26, 20, 0)).conflitos, []);
+  assert.deepEqual(acharConflitos(AGENDA, em(26, 22, 0), em(27, 0, 0)).conflitos, jantar);
+});
+
+test("o que está marcado como livre aparece, mas não é conflito", async () => {
+  assert.deepEqual(acharConflitos(AGENDA, em(23, 9, 0), em(23, 10, 0)), { conflitos: [], livres: ["QUA 23/12, dia todo: Feriado inventado"] });
+  assert.deepEqual(acharConflitos(AGENDA, em(27, 9, 0), em(27, 10, 0)).conflitos, ["DOM 27/12, dia todo: Congresso"]);
+  assert.match(emTexto(await preparar("A", "23/12/2026 09:00", "23/12/2026 10:00")), /Marcado como livre, não é conflito: QUA 23\/12, dia todo: Feriado/);
 });
 
 test("sem ler a agenda inteira, diz que não conferiu", async () => {
   const caiu = await preparar("A", "28/12/2026 09:00", "28/12/2026 10:00", "", async () => { throw new Error("fora do ar"); });
   const longe = await preparar("A", "22/01/2027 09:00", "22/01/2027 10:00");
   const parte = await preparar("A", "20/01/2027", "25/01/2027");
-  const pulou = await preparar("A", "23/12/2026 14:00", "23/12/2026 15:00", "", async () => `${AGENDA}\nAviso: pulei um compromisso que não consegui entender.`);
-  assert.equal(pulou.conflitos.length, 2); // o que foi lido continua valendo
-  for (const c of [caiu, longe, parte, pulou]) { assert.equal(c.conferido, false); assert.match(emTexto(c), /não conferidos/); }
+  const pulou = await preparar("A", "23/12/2026 14:00", "23/12/2026 15:00", "", async () => `${await lerMes()}\nAviso: pulei um compromisso que não consegui entender.`);
+  assert.equal(pulou.conflitos.length, 1); // o que foi lido continua valendo
+  const estranho = await preparar("A", "23/12/2026 14:00", "23/12/2026 15:00", "", async () => "(sem saída)");
+  for (const c of [caiu, longe, parte, pulou, estranho]) { assert.equal(c.conferido, false); assert.match(emTexto(c), /não conferidos/); }
   assert.equal((await preparar("A", "21/01/2027 22:00", "22/01/2027 00:00")).conferido, true); // o último dia lido
 });
 
