@@ -5,7 +5,7 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { beforeEach, test } from "node:test";
 import { Aprovacoes } from "../aprovacoes.ts";
-import { Avisos } from "../avisos.ts";
+import { Avisos, avisosFalados } from "../avisos.ts";
 import { criarAcoes, momentoPorExtenso, rodar } from "../ferramentas.ts";
 import { criarAcoesDeLembretes } from "../lembretes.ts";
 import { OpenProject } from "../openproject.ts";
@@ -171,4 +171,10 @@ test("e-mails: um aviso por e-mail, sem o texto; lido no Gmail, sai do sino", as
     await a.conferir(em(20));
     assert.deepEqual(a.naoLidos(), []);
   } finally { process.env.CORTANA_GMAIL = "/nao-existe"; }
+});
+
+test("avisos: em voz alta, sem o número da tarefa", () => {
+  const a = { id: "x", tipo: "tarefa" as const, texto: "Lembrete: [3] Ligar para a oficina", hora: 0, lido: false };
+  assert.equal(avisosFalados([]), "Não tenho nenhum aviso agora.");
+  assert.equal(avisosFalados([a]), "Tenho um aviso para você.\nLembrete: Ligar para a oficina");
 });

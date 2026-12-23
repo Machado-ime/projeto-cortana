@@ -34,6 +34,15 @@ export function PainelVoz({ voz }: { voz: Voz }) {
   if (estado.tipo === "erro") {
     return <div className="voz alerta" role="alert"><p>{estado.motivo}</p><button type="button" className="discreto" onClick={voz.cancelar}>Fechar</button></div>;
   }
+  if (estado.tipo === "duvida") {
+    return (
+      <div className="voz">
+        <p>Ouvi “{estado.texto}”, sem o meu nome. Era comigo?</p>
+        <button type="button" className="discreto" onClick={voz.confirmar}>Enviar</button>
+        <button type="button" className="discreto" onClick={voz.cancelar}>Não era</button>
+      </div>
+    );
+  }
   return (
     <div className="voz">
       {estado.tipo === "gravando"
@@ -47,24 +56,34 @@ export function PainelVoz({ voz }: { voz: Voz }) {
 
 /** A faixa da escuta: visível sempre que o microfone estiver aberto. */
 export function PainelEscuta({ escuta }: { escuta: Escuta }) {
-  const { estado } = escuta;
+  const { estado, sinal } = escuta;
   if (estado.tipo === "desligada") return null;
   if (estado.tipo === "erro") {
-    return <div className="voz alerta" role="alert"><p>{estado.motivo}</p><button type="button" className="discreto" onClick={escuta.desligar}>Fechar</button></div>;
+    return <div className="voz alerta" role="alert"><p>{estado.motivo}</p><button type="button" className="discreto" onClick={escuta.ligar}>Ligar de novo</button><button type="button" className="discreto" onClick={escuta.desligar}>Fechar</button></div>;
   }
   if (estado.tipo === "captando") {
     return (
       <div className="voz">
-        <p><span className="ponto" />Pode falar <Relogio inicio={estado.inicio} /></p>
+        <p><span className="ponto" />{estado.continua ? "Pode continuar" : "Pode falar"} <Relogio inicio={estado.inicio} /></p>
         <button type="button" className="discreto" onClick={escuta.encerrar}>Enviar já</button>
-        <button type="button" className="discreto" onClick={escuta.cancelar}>Descartar</button>
+        <button type="button" className="discreto" onClick={escuta.cancelar}>{estado.continua ? "Encerrar" : "Descartar"}</button>
       </div>
     );
   }
-  const texto = { permissao: "Permita o microfone no aviso do navegador", carregando: "Preparando a escuta", esperando: "Microfone ligado, à espera do nome", pausada: "Escuta em pausa" }[estado.tipo];
+  const ouvindo = estado.tipo === "esperando";
+  if (ouvindo && sinal.mudo) {
+    return (
+      <div className="voz alerta" role="alert">
+        <p>O microfone{sinal.microfone && ` “${sinal.microfone}”`} está ligado, mas não chega nenhum som. Veja se ele está no mudo ou escolha outro nas configurações do navegador.</p>
+        <button type="button" className="discreto" onClick={escuta.desligar}>Desligar a escuta</button>
+      </div>
+    );
+  }
+  const texto = { toque: "Clique em qualquer lugar da página para a escuta começar", permissao: "Permita o microfone no aviso do navegador", carregando: "Preparando a escuta", esperando: sinal.quase ? "Quase ouvi meu nome. Fale de novo, mais perto" : "Microfone ligado, à espera do nome", pausada: "Escuta em pausa" }[estado.tipo];
   return (
     <div className="voz">
-      <p>{estado.tipo === "esperando" && <span className="ponto calmo" />}{texto}</p>
+      <p title={sinal.microfone || undefined}>{ouvindo && <span className="ponto calmo" />}{texto}</p>
+      {ouvindo && <meter className="nivel" aria-label="Som que chega do microfone" min={0} max={1} value={Math.min(1, Math.sqrt(sinal.nivel) * 2.5)} />}
       <button type="button" className="discreto" onClick={escuta.desligar}>Desligar a escuta</button>
     </div>
   );

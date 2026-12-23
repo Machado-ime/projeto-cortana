@@ -17,6 +17,13 @@ const ENTRE_EMAILS = 10 * 60_000;
 const SILENCIO_ATE = 6; // vencimentos não saem de madrugada; lembrete tem hora escolhida
 const FALHAS = 3; // uma falha solta não vira aviso
 
+/** Os avisos do sino em uma fala só. Quem pede para ouvir é o usuário. */
+export function avisosFalados(avisos: Aviso[]): string {
+  if (!avisos.length) return "Não tenho nenhum aviso agora.";
+  const linhas = avisos.map((a) => a.texto.replace(/\[\d+\]\s*/g, ""));
+  return [avisos.length === 1 ? "Tenho um aviso para você." : `Tenho ${avisos.length} avisos para você.`, ...linhas].join("\n");
+}
+
 export class Avisos {
   private arquivo: string;
   private aoAvisar: (aviso: Aviso) => void;

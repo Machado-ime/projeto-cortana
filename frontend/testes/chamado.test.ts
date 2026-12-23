@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { Atencao, tirarChamado, Turno } from "../src/voz/chamado";
+import { describe, expect, it, test } from "vitest";
+import { Atencao, tirarChamado, Turno, encerraConversa, pedeAvisos } from "../src/voz/chamado";
 
 describe("chamada pelo nome", () => {
   it("tira o nome e deixa só a pergunta", () => {
@@ -24,4 +24,32 @@ describe("chamada pelo nome", () => {
     const t = new Turno();
     expect(quieto.map((f) => t.passo(f)).indexOf("nada")).toBe(74);
   });
+});
+
+test("chamado: 'Cortando' no começo é o nome mal ouvido; no meio, é a palavra", () => {
+  expect(tirarChamado("Cortando, que horas são?")).toBe("Que horas são?");
+  expect(tirarChamado("Ei, cortina, abre a agenda.")).toBe("Abre a agenda.");
+  expect(tirarChamado("Estou cortando a grama.")).toBeUndefined();
+  expect(tirarChamado("Fecha a cortina, por favor.")).toBeUndefined();
+});
+
+test("conversa contínua: despedida encerra, pergunta segue", () => {
+  for (const t of ["Obrigado.", "Só isso, obrigada!", "Não, obrigado", "Tchau, Cortana.", "Nada não.", "Valeu!"]) expect(encerraConversa(t), t).toBe(true);
+  for (const t of ["E amanhã?", "Não tenho nada amanhã?", "Só isso que eu tenho hoje?", "Obrigado por lembrar, conclua a tarefa.", "Sim."]) expect(encerraConversa(t), t).toBe(false);
+});
+
+test("avisos: pedir em voz alta, e frases curtas só com o sinal aceso", () => {
+  for (const t of ["O que foi?", "Pode falar.", "O que você quer me dizer?", "O que é que você quer me contar?", "Quais são os avisos?"]) expect(pedeAvisos(t, true), t).toBe(true);
+  expect(pedeAvisos("Leia meus avisos", false)).toBe(true);
+  for (const t of ["O que foi?", "Pode falar."]) expect(pedeAvisos(t, false), t).toBe(false);
+  expect(pedeAvisos("O que você tem na agenda de amanhã?", true)).toBe(false);
+});
+
+test("sequência: espera mais e não descarta o começo da fala", () => {
+  const so = (n: number) => { const t = new Turno(true); let i = 0; while (t.passo(0) === "segue") i++; return i >= n; };
+  expect(so(99)).toBe(true);
+  const t = new Turno(true);
+  for (const v of [1, 1, 1]) expect(t.passo(v)).toBe("segue");
+  let fim = ""; for (let i = 0; i < 14; i++) fim = t.passo(0);
+  expect(fim).toBe("fim");
 });

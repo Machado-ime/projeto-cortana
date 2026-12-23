@@ -1,26 +1,27 @@
 import { useEffect, useRef } from "react";
 import { desenharEsfera } from "./desenharEsfera";
 
-/** energia: o brilho, de 0 a 1. ritmo: a velocidade, em que 1 é o normal. */
-export function Esfera({ energia, ritmo, apagada }: { energia: number; ritmo: number; apagada: boolean }) {
+/** energia: o brilho, de 0 a 1. ritmo: a velocidade, em que 1 é o normal. chamando: um halo quente, de quem tem algo a dizer. */
+export function Esfera({ energia, ritmo, apagada, chamando }: { energia: number; ritmo: number; apagada: boolean; chamando: boolean }) {
   const tela = useRef<HTMLCanvasElement>(null);
-  const alvo = useRef({ energia, ritmo });
+  const alvo = useRef({ energia, ritmo, quente: Number(chamando) });
   const redesenhar = useRef(() => {});
 
-  useEffect(() => { alvo.current = { energia, ritmo }; redesenhar.current(); }, [energia, ritmo]);
+  useEffect(() => { alvo.current = { energia, ritmo, quente: Number(chamando) }; redesenhar.current(); }, [energia, ritmo, chamando]);
 
   useEffect(() => {
     const canvas = tela.current!, c = canvas.getContext("2d")!;
     const menosMovimento = matchMedia("(prefers-reduced-motion: reduce)");
     let agora = { ...alvo.current }, tempo = 0, ultimo = 0, quadro = 0;
 
-    const desenhar = () => desenharEsfera(c, canvas.clientWidth, canvas.clientHeight, tempo, agora.energia);
+    const desenhar = () => desenharEsfera(c, canvas.clientWidth, canvas.clientHeight, tempo, agora.energia, agora.quente);
     const animar = (instante: number) => {
       const passo = Math.min((instante - ultimo) / 1000, 0.05), suave = Math.min(1, passo * 3.5);
       ultimo = instante;
       agora = {
         energia: agora.energia + (alvo.current.energia - agora.energia) * suave,
         ritmo: agora.ritmo + (alvo.current.ritmo - agora.ritmo) * suave,
+        quente: agora.quente + (alvo.current.quente - agora.quente) * suave,
       };
       tempo += passo * agora.ritmo;
       desenhar();

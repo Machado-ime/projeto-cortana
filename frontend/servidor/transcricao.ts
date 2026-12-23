@@ -113,9 +113,12 @@ export class Whisper {
   }
 
   private async pedir(wav: Buffer): Promise<string> {
+    // O modelo sempre examina 30 s, mesmo em uma frase curta. Reduzir a janela ao tamanho
+    // do áudio corta o tempo quase pela metade; menos que 768 começa a errar (voz/FASE_E.md).
+    const janela = Math.min(1500, Math.max(768, Math.ceil((wav.length - 44) / 2 / TAXA) * 50 + 128));
     const marca = `cortana${crypto.randomUUID()}`;
     const corpo = Buffer.concat([
-      Buffer.from(`--${marca}\r\nContent-Disposition: form-data; name="response_format"\r\n\r\njson\r\n--${marca}\r\nContent-Disposition: form-data; name="file"; filename="a.wav"\r\nContent-Type: audio/wav\r\n\r\n`),
+      Buffer.from(`--${marca}\r\nContent-Disposition: form-data; name="response_format"\r\n\r\njson\r\n--${marca}\r\nContent-Disposition: form-data; name="audio_ctx"\r\n\r\n${janela}\r\n--${marca}\r\nContent-Disposition: form-data; name="file"; filename="a.wav"\r\nContent-Type: audio/wav\r\n\r\n`),
       wav, Buffer.from(`\r\n--${marca}--\r\n`),
     ]);
     const bruto = await this.falar("POST", "/inference", corpo, `multipart/form-data; boundary=${marca}`)

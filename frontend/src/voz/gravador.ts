@@ -25,8 +25,27 @@ export function motivoDaFalha(erro: unknown): string {
   }
 }
 
+/** Sem um clique na página, o navegador segura o som. Espera por ele em vez de ficar surdo. */
+async function acordar(contexto: AudioContext, aoEsperarToque: () => void): Promise<void> {
+  const acordou = await Promise.race([contexto.resume().then(() => true), new Promise<boolean>((ok) => setTimeout(() => ok(false), 700))]);
+  if (acordou || contexto.state === "running") return;
+  aoEsperarToque();
+  await new Promise<void>((ok) => {
+    const tentar = () => void contexto.resume();
+    const conferir = () => {
+      if (contexto.state === "suspended") return;
+      for (const e of ["pointerdown", "keydown"]) document.removeEventListener(e, tentar, true);
+      contexto.removeEventListener("statechange", conferir);
+      ok();
+    };
+    for (const e of ["pointerdown", "keydown"]) document.addEventListener(e, tentar, true);
+    contexto.addEventListener("statechange", conferir);
+    conferir();
+  });
+}
+
 /** Abre o microfone e entrega o som aos pedaços. Devolve como soltá-lo. */
-export async function abrirMicrofone(aoOuvir: (parte: Float32Array) => void, aoPerder: () => void): Promise<() => void> {
+export async function abrirMicrofone(aoOuvir: (parte: Float32Array) => void, aoPerder: () => void, aoEsperarToque: () => void = () => {}): Promise<{ soltar: () => void; nome: string }> {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("sem microfone");
   const fluxo = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   let contexto: AudioContext | undefined;
@@ -40,9 +59,9 @@ export async function abrirMicrofone(aoOuvir: (parte: Float32Array) => void, aoP
     const captura = new AudioWorkletNode(contexto, "captura", { numberOfOutputs: 0, channelCount: 1, channelCountMode: "explicit" });
     captura.port.onmessage = (e: MessageEvent<Float32Array>) => aoOuvir(e.data);
     contexto.createMediaStreamSource(fluxo).connect(captura);
-    await contexto.resume();
     for (const t of fluxo.getTracks()) t.onended = aoPerder;
-    return soltar;
+    await acordar(contexto, aoEsperarToque);
+    return { soltar, nome: fluxo.getAudioTracks()[0]?.label ?? "" };
   } catch (erro) {
     soltar();
     throw erro;
@@ -54,6 +73,6 @@ export type Gravacao = { terminar: () => Blob; soltar: () => void };
 /** Pede o microfone e começa a gravar. aoPerder avisa se o microfone sumir no meio. */
 export async function gravar(aoPerder: () => void): Promise<Gravacao> {
   const partes: Float32Array[] = [];
-  const soltar = await abrirMicrofone((p) => partes.push(p), aoPerder);
+  const { soltar } = await abrirMicrofone((p) => partes.push(p), aoPerder);
   return { soltar, terminar: () => { soltar(); return montarWav(partes); } };
 }

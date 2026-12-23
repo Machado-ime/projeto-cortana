@@ -1,6 +1,6 @@
 // A chamada pelo nome: com a escuta ligada, o microfone fica aberto e o som é
 // examinado dentro do navegador. Só depois de "Cortana" ele é gravado e segue
-// para a transcrição, que também roda neste computador.
+// para a transcrição, que também roda no computador da Cortana.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Atencao, Turno } from "./chamado";
@@ -10,27 +10,44 @@ import { abrirMicrofone, montarWav, motivoDaFalha } from "./gravador";
 export type EstadoEscuta =
   | { tipo: "desligada" }
   | { tipo: "permissao" }
+  | { tipo: "toque" } // o navegador só libera o som depois de um clique na página
   | { tipo: "carregando" }
   | { tipo: "esperando" }
-  | { tipo: "captando"; inicio: number }
+  | { tipo: "captando"; inicio: number; continua: boolean }
   | { tipo: "pausada" }
   | { tipo: "erro"; motivo: string };
 
+/** O que a faixa mostra sobre o som que chega. */
+export type Sinal = { nivel: number; mudo: boolean; quase: boolean; microfone: string };
+export type Entrega = (wav: Blob, continua: boolean) => void;
+
+const GAVETA = "cortana-escuta-ligada";
 const ANTES = 20; // blocos guardados antes da chamada (1,6 s), para conferir o nome
 const ATRASO = 25; // com 2 s de som na fila, o computador não está dando conta
+const SEM_SOM = 0.0002; // abaixo disto por 5 s desde que ligou, o microfone não está mandando som
+const QUARTO_QUIETO = 375; // depois que já houve som, só 30 s de zero absoluto contam como defeito
+const QUASE = 0.15;
 
 type Aviso = { tipo: "pronto" } | { tipo: "erro"; motivo: string } | ({ tipo: "nota" } & Nota);
 
+/** Conta ao registro da Cortana o que a escuta fez: só números, nunca o som nem o texto. */
+export function anotar(evento: string, dados: Record<string, string | number | boolean> = {}): void {
+  void fetch("/motor/escuta", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ evento, ...dados }) }).catch(() => {});
+}
+
 /** Uma escuta em andamento, do clique em ligar até desligar. */
-function abrir(mudar: (e: EstadoEscuta) => void, entregar: (wav: Blob) => void) {
+function abrir(mudar: (e: EstadoEscuta) => void, entregar: Entrega, sinalizar: (s: Sinal) => void) {
   const ouvido = new Worker(new URL("./ouvido.worker.ts", import.meta.url), { type: "module" });
   const atencao = new Atencao();
   let turno: Turno | undefined;
+  let continua = false; // a pergunta atual veio sem o nome, na sequência da conversa
   let recentes: Float32Array[] = []; // o que ainda pode virar pergunta; o resto é esquecido
   let resto = new Float32Array(0);
   let naFila = 0, ignorar = 0;
-  let pronto = false, pausada = false, fechada = false;
+  let pronto = false, pausada = false, fechada = false, som = false;
   let soltar: (() => void) | undefined, liberar: (() => void) | undefined;
+  const sinal: Sinal = { nivel: 0, mudo: false, quase: false, microfone: "" };
+  let teveSom = false, quietos = 0, blocos = 0, quaseEm = -Infinity, melhor = 0, maisAlto = 0;
 
   const fechar = () => {
     fechada = true;
@@ -39,38 +56,67 @@ function abrir(mudar: (e: EstadoEscuta) => void, entregar: (wav: Blob) => void) 
     liberar?.();
     recentes = [];
   };
-  const falhar = (motivo: string) => { if (!fechada) { fechar(); mudar({ tipo: "erro", motivo }); } };
+  const falhar = (motivo: string) => { if (!fechada) { anotar("erro", { motivo }); fechar(); mudar({ tipo: "erro", motivo }); } };
+  const mostrar = () => { if (pronto && som) mudar({ tipo: pausada ? "pausada" : "esperando" }); };
   const esperar = () => {
     turno = undefined;
     recentes = [];
     atencao.zerar();
     ignorar = naFila; // notas de som anterior a este ponto não valem mais
     ouvido.postMessage("zerar");
-    if (pronto) mudar({ tipo: pausada ? "pausada" : "esperando" });
+    mostrar();
+  };
+  const captar = (sequencia: boolean) => {
+    continua = sequencia;
+    turno = new Turno(sequencia);
+    mudar({ tipo: "captando", inicio: Date.now(), continua });
   };
   const encerrar = () => {
     if (!turno) return;
-    const wav = montarWav(recentes);
+    const wav = montarWav(recentes), era = continua;
     esperar();
-    entregar(wav);
+    entregar(wav, era);
   };
 
   ouvido.onerror = () => falhar("Não consegui abrir a escuta neste navegador.");
   ouvido.onmessage = ({ data }: MessageEvent<Aviso>) => {
     if (fechada) return;
     if (data.tipo === "erro") return falhar(data.motivo);
-    if (data.tipo === "pronto") { pronto = true; return mudar({ tipo: pausada ? "pausada" : "esperando" }); }
+    if (data.tipo === "pronto") { pronto = true; return mostrar(); }
     naFila--;
     if (ignorar > 0) return void ignorar--;
     if (pausada) return;
     if (turno) {
       const passo = turno.passo(data.fala);
       if (passo === "fim") encerrar();
-      if (passo === "nada") esperar();
-    } else if (atencao.chamou(data.palavra)) {
-      turno = new Turno();
-      mudar({ tipo: "captando", inicio: Date.now() });
+      if (passo === "nada") { anotar("sem pergunta", { continua }); esperar(); }
+      return;
     }
+    melhor = Math.max(melhor, data.palavra);
+    if (data.palavra >= QUASE) quaseEm = blocos;
+    if (atencao.chamou(data.palavra)) {
+      anotar("chamou", { nota: +data.palavra.toFixed(2), nivel: +maisAlto.toFixed(4) });
+      melhor = 0;
+      quaseEm = -Infinity;
+      captar(false);
+    }
+  };
+
+  const medir = (bloco: Float32Array) => {
+    let soma = 0;
+    for (const v of bloco) soma += v * v;
+    const nivel = Math.sqrt(soma / bloco.length);
+    maisAlto = Math.max(maisAlto * 0.98, nivel);
+    teveSom ||= nivel >= SEM_SOM;
+    quietos = nivel === 0 || (!teveSom && nivel < SEM_SOM) ? quietos + 1 : 0;
+    const mudo = quietos >= (teveSom ? QUARTO_QUIETO : 62);
+    if (mudo !== sinal.mudo) anotar(mudo ? "microfone sem som" : "som voltou");
+    // Duas vezes por segundo basta para a barra; o aviso de "quase" dura 3 s.
+    if (++blocos % 6 && mudo === sinal.mudo) return;
+    Object.assign(sinal, { nivel: maisAlto, mudo, quase: blocos - quaseEm > 6 && blocos - quaseEm < 40 });
+    sinalizar({ ...sinal });
+    // De minuto em minuto, só se algo chegou perto do nome.
+    if (blocos % 750 === 0) { if (melhor >= 0.05) anotar("perto", { melhor: +melhor.toFixed(2) }); melhor = 0; }
   };
 
   const ouvir = (parte: Float32Array) => {
@@ -81,6 +127,7 @@ function abrir(mudar: (e: EstadoEscuta) => void, entregar: (wav: Blob) => void) 
     let i = 0;
     for (; i + BLOCO <= junto.length; i += BLOCO) {
       const bloco = junto.slice(i, i + BLOCO);
+      medir(bloco);
       recentes.push(bloco);
       if (!turno && recentes.length > ANTES) recentes.shift();
       if (naFila >= ATRASO && !turno) continue;
@@ -91,19 +138,22 @@ function abrir(mudar: (e: EstadoEscuta) => void, entregar: (wav: Blob) => void) 
   };
 
   void (async () => {
-    // Só uma aba escuta por vez; senão, duas responderiam à mesma chamada.
-    const vez = await new Promise<boolean>((ok) => {
-      navigator.locks.request("cortana-escuta", { ifAvailable: true }, (trava) => {
-        ok(!!trava);
-        return trava ? new Promise<void>((solta) => { liberar = solta; if (fechada) solta(); }) : undefined;
-      }).catch(() => ok(false));
+    // Só uma aba escuta por vez; senão, duas responderiam à mesma chamada. A mais nova assume.
+    await new Promise<void>((ok) => {
+      navigator.locks.request("cortana-escuta", { steal: true }, () => {
+        ok();
+        return new Promise<void>((solta) => { liberar = solta; if (fechada) solta(); });
+      }).catch(() => { ok(); if (!fechada) { fechar(); mudar({ tipo: "erro", motivo: "A escuta passou para outra aba da Cortana." }); } });
     });
-    if (!vez) return falhar("A escuta já está ligada em outra aba.");
+    if (fechada) return;
     try {
-      const s = await abrirMicrofone(ouvir, () => falhar("O microfone foi desconectado. A escuta foi desligada."));
-      if (fechada) return s();
-      soltar = s;
-      if (!pronto) mudar({ tipo: "carregando" });
+      const mic = await abrirMicrofone(ouvir, () => falhar("O microfone foi desconectado."), () => { if (!fechada) mudar({ tipo: "toque" }); });
+      if (fechada) return mic.soltar();
+      soltar = mic.soltar;
+      som = true;
+      sinal.microfone = mic.nome;
+      anotar("ligada", { microfone: mic.nome });
+      if (pronto) mostrar(); else mudar({ tipo: "carregando" });
     } catch (erro) {
       falhar(motivoDaFalha(erro));
     }
@@ -112,6 +162,8 @@ function abrir(mudar: (e: EstadoEscuta) => void, entregar: (wav: Blob) => void) 
   return {
     fechar, encerrar,
     cancelar: () => { if (turno) esperar(); },
+    /** Ouve a próxima fala sem exigir o nome. */
+    seguir: () => { if (pronto && som && !pausada && !turno) captar(true); },
     pausar(sim: boolean) {
       if (sim === pausada) return;
       pausada = sim;
@@ -121,33 +173,66 @@ function abrir(mudar: (e: EstadoEscuta) => void, entregar: (wav: Blob) => void) 
   };
 }
 
+const lembrada = () => { try { return localStorage.getItem(GAVETA) === "sim"; } catch { return false; } };
+const lembrar = (sim: boolean) => { try { localStorage.setItem(GAVETA, sim ? "sim" : "nao"); } catch { /* sem armazenamento, só não lembra */ } };
+
 export function usarEscuta() {
   const [estado, setEstado] = useState<EstadoEscuta>({ tipo: "desligada" });
+  const [sinal, setSinal] = useState<Sinal>({ nivel: 0, mudo: false, quase: false, microfone: "" });
   const atual = useRef<ReturnType<typeof abrir>>(undefined);
   const pausada = useRef(true);
-  const destino = useRef<(wav: Blob) => void>(() => {});
+  const destino = useRef<Entrega>(() => {});
+
+  const ligar = useCallback(() => {
+    atual.current?.fechar();
+    setEstado({ tipo: "permissao" });
+    const minha = abrir((e) => {
+      if (atual.current !== minha) return;
+      if (e.tipo === "erro") atual.current = undefined;
+      setEstado(e);
+    }, (wav, continua) => destino.current(wav, continua), setSinal);
+    atual.current = minha;
+    minha.pausar(pausada.current);
+  }, []);
 
   const desligar = useCallback(() => {
+    lembrar(false);
     atual.current?.fechar();
     atual.current = undefined;
     setEstado({ tipo: "desligada" });
+    anotar("desligada");
   }, []);
 
-  /** Começa sempre desligada: ligar é uma escolha feita a cada abertura da tela. */
+  /** Quem liga uma vez encontra ligada na próxima abertura, até desligar. */
   const alternar = useCallback(() => {
     if (atual.current) return desligar();
-    setEstado({ tipo: "permissao" });
-    atual.current = abrir((e) => { if (e.tipo === "erro") atual.current = undefined; setEstado(e); }, (wav) => destino.current(wav));
-    atual.current.pausar(pausada.current);
-  }, [desligar]);
+    lembrar(true);
+    ligar();
+  }, [desligar, ligar]);
+
+  useEffect(() => {
+    // Ao abrir a página, só religa se você já tinha ligado e já permitiu o microfone.
+    if (lembrada()) {
+      navigator.permissions.query({ name: "microphone" as PermissionName })
+        .then((p) => { if (p.state === "granted" && !atual.current && lembrada()) ligar(); }, () => {});
+    }
+    // Trocou o fone ou o computador acordou: tenta de novo com o microfone que houver.
+    const voltar = () => { if (lembrada() && !atual.current && document.visibilityState === "visible") setTimeout(() => { if (lembrada() && !atual.current) ligar(); }, 1_000); };
+    navigator.mediaDevices?.addEventListener("devicechange", voltar);
+    return () => {
+      navigator.mediaDevices?.removeEventListener("devicechange", voltar);
+      atual.current?.fechar();
+      atual.current = undefined;
+    };
+  }, [ligar]);
 
   const pausar = useCallback((sim: boolean) => { pausada.current = sim; atual.current?.pausar(sim); }, []);
-  const entregarPara = useCallback((f: (wav: Blob) => void) => { destino.current = f; }, []);
+  const entregarPara = useCallback((f: Entrega) => { destino.current = f; }, []);
   const encerrar = useCallback(() => atual.current?.encerrar(), []);
   const cancelar = useCallback(() => atual.current?.cancelar(), []);
+  const seguir = useCallback(() => atual.current?.seguir(), []);
 
-  useEffect(() => () => { atual.current?.fechar(); }, []);
-  return { estado, ligada: !["desligada", "erro"].includes(estado.tipo), alternar, desligar, pausar, entregarPara, encerrar, cancelar };
+  return { estado, sinal, ligada: !["desligada", "erro"].includes(estado.tipo), alternar, ligar, desligar, pausar, entregarPara, encerrar, cancelar, seguir };
 }
 
 export type Escuta = ReturnType<typeof usarEscuta>;

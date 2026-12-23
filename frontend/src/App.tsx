@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Conversa } from "./componentes/Conversa";
 import { Entrada } from "./componentes/Entrada";
 import { Esfera } from "./componentes/Esfera";
@@ -15,12 +15,12 @@ import type { EstadoVoz } from "./voz/usarVoz";
 type Situacao = { tom: "normal" | "ativo" | "apagado" | "alerta"; texto: string; energia: number; ritmo: number };
 
 /** Tudo aqui vem de algo que de fato aconteceu; nada é suposto. */
-function situacaoAtual({ conexao, conversa, ativa }: Cortana, editando: boolean, voz: EstadoVoz, fala: EstadoFala, escuta: EstadoEscuta): Situacao {
+function situacaoAtual({ conexao, conversa, ativa }: Cortana, editando: boolean, voz: EstadoVoz, fala: EstadoFala, escuta: EstadoEscuta, sinalizando: boolean): Situacao {
   const apagado = (texto: string): Situacao => ({ tom: "apagado", texto, energia: 0.1, ritmo: 0.35 });
   if (conexao === "conectando") return apagado("Conectando");
   if (conexao === "reconectando") return apagado("Conexão perdida. Tentando de novo");
   if (voz.tipo === "permissao") return { tom: "normal", texto: "Aguardando o microfone", energia: 0.45, ritmo: 1 };
-  if (voz.tipo === "gravando" || escuta.tipo === "captando") return { tom: "ativo", texto: "Ouvindo você", energia: 0.85, ritmo: 1.2 };
+  if (voz.tipo === "gravando" || escuta.tipo === "captando") return { tom: "ativo", texto: escuta.tipo === "captando" && escuta.continua ? "Pode continuar" : "Ouvindo você", energia: 0.85, ritmo: 1.2 };
   if (voz.tipo === "transcrevendo") return { tom: "ativo", texto: "Transcrevendo sua fala", energia: 0.7, ritmo: 1.9 };
   if (conversa.pedidos.length) return { tom: "alerta", texto: "Aguardando sua aprovação", energia: 0.55, ritmo: 0.9 };
   if (ativa?.texto && !ativa.atividade) return { tom: "ativo", texto: "Respondendo", energia: 1, ritmo: 1.5 };
@@ -28,6 +28,7 @@ function situacaoAtual({ conexao, conversa, ativa }: Cortana, editando: boolean,
   if (conversa.pendentes.some((p) => !p.erro)) return { tom: "ativo", texto: "Enviando", energia: 0.75, ritmo: 1.6 };
   if (fala.tipo === "preparando") return { tom: "ativo", texto: "Preparando a fala", energia: 0.75, ritmo: 1.4 };
   if (fala.tipo === "falando") return { tom: "ativo", texto: "Cortana falando", energia: 1, ritmo: 1.3 };
+  if (sinalizando) return { tom: "normal", texto: escuta.tipo === "esperando" ? "Tenho algo para te contar. Diga “Cortana, o que foi?”" : "Tenho algo para te contar", energia: 0.45, ritmo: 1 };
   if (ultimaFalhou(conversa.mensagens)) return { tom: "alerta", texto: "A última resposta não terminou", energia: 0.3, ritmo: 0.7 };
   if (editando) return { tom: "normal", texto: "Mensagem em edição", energia: 0.55, ritmo: 1.1 };
   if (escuta.tipo === "esperando") return { tom: "normal", texto: "Diga “Cortana”", energia: 0.4, ritmo: 1 };
@@ -42,6 +43,14 @@ function LinhaDoDia({ dia }: { dia?: Dia }) {
   return texto ? <p className="dia" title={texto}>{texto}</p> : null;
 }
 
+const VISTOS = "cortana-avisos-vistos";
+function lerVistos(): string[] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(VISTOS) ?? "[]");
+    return Array.isArray(v) ? v.map(String) : [];
+  } catch { return []; }
+}
+
 export function App() {
   const cortana = usarCortana();
   const [editando, setEditando] = useState(false);
@@ -51,14 +60,34 @@ export function App() {
   const escuta = usarEscuta();
   const notificacoes = usarNotificacoes(cortana.conversa);
   const { conexao } = cortana;
-  const s = situacaoAtual(cortana, editando, voz, fala.estado, escuta.estado);
+
+  // E-mail aparece só no sino. Ela não fala sem ser chamada: sinaliza, e você pergunta ou clica. O sinal some
+  // depois de ouvir ou de abrir o sino; o aviso continua no sino até ser respondido.
+  const { avisos } = cortana.conversa;
+  const [sino, setSino] = useState(false);
+  const [vistos, setVistos] = useState<string[]>(lerVistos);
+  const sinalizando = avisos.some((a) => a.tipo !== "email" && !vistos.includes(a.id));
+  const verAvisos = useCallback(() => setVistos((antes) => {
+    const agora = avisos.map((a) => a.id);
+    if (agora.length === antes.length && agora.every((id) => antes.includes(id))) return antes;
+    localStorage.setItem(VISTOS, JSON.stringify(agora));
+    return agora;
+  }), [avisos]);
+  useEffect(() => { if (sino) verAvisos(); }, [sino, verAvisos]);
+  const contar = () => {
+    if (!fala.ligada) return setSino(true);
+    fala.preparar();
+    fala.falar("avisos");
+    verAvisos();
+  };
+  const s = situacaoAtual(cortana, editando, voz, fala.estado, escuta.estado, sinalizando);
 
   if (conexao === "entrar") return <Entrada aoEntrar={cortana.entrar} />;
   return (
     <div className={`app ${s.tom}`}>
       <header className="topo">
         <h1>CORTANA</h1>
-        <Sino cortana={cortana} notificacoes={notificacoes} />
+        <Sino cortana={cortana} notificacoes={notificacoes} aberto={sino} setAberto={setSino} />
         <button type="button" className="discreto chave" aria-pressed={escuta.ligada} title="Ouvir o microfone até você dizer “Cortana”"
           onClick={() => { if (!escuta.ligada) fala.preparar(); escuta.alternar(); }}>{escuta.ligada ? "Escuta ligada" : "Escuta desligada"}</button>
         <button type="button" className="discreto chave" aria-pressed={fala.ligada} onClick={fala.alternar}>{fala.ligada ? "Voz ligada" : "Voz desligada"}</button>
@@ -68,15 +97,16 @@ export function App() {
       <Atalhos aberto={modulo} aoAbrir={setModulo} />
 
       <main className="centro">
-        <Esfera energia={s.energia} ritmo={s.ritmo} apagada={s.tom === "apagado"} />
+        <Esfera energia={s.energia} ritmo={s.ritmo} apagada={s.tom === "apagado"} chamando={sinalizando} />
         <div className="estado">
           <p className="situacao" role="status">{s.texto}</p>
           {conexao === "conectada" && <LinhaDoDia dia={cortana.conversa.dia} />}
         </div>
+        {sinalizando && s.tom === "normal" && <button type="button" className="discreto contar" onClick={contar}>{fala.ligada ? "Ouvir" : "Ver"}</button>}
         {modulo && <Detalhe key={modulo} modulo={modulo} cortana={cortana} aoFechar={() => setModulo(undefined)} />}
       </main>
 
-      <Conversa cortana={cortana} fala={fala} escuta={escuta} aoEditar={setEditando} aoMudarVoz={setVoz} />
+      <Conversa cortana={cortana} fala={fala} escuta={escuta} aoEditar={setEditando} aoMudarVoz={setVoz} sinalizando={sinalizando} contar={contar} />
     </div>
   );
 }

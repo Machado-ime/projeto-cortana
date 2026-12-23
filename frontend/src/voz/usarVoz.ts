@@ -2,17 +2,22 @@
 // Quem envia à Cortana é a tela, pelo mesmo caminho das mensagens digitadas.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { tirarChamado } from "./chamado";
+import { encerraConversa, tirarChamado } from "./chamado";
 import { gravar, motivoDaFalha, type Gravacao } from "./gravador";
+import { anotar } from "./usarEscuta";
 
 export type EstadoVoz =
   | { tipo: "inativo" }
   | { tipo: "permissao" }
   | { tipo: "gravando"; inicio: number }
   | { tipo: "transcrevendo" }
+  | { tipo: "duvida"; texto: string } // ouviu uma chamada, mas o nome não veio na transcrição
   | { tipo: "erro"; motivo: string };
 
 export const LIMITE = 120_000;
+const DUVIDA = 12_000; // some sozinha: pode ser conversa de outra pessoa
+
+type Filtro = (texto: string) => { pergunta: string } | { duvida: string } | undefined;
 
 async function transcrever(wav: Blob, sinal: AbortSignal): Promise<string> {
   const resposta = await fetch("/voz/transcrever", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: wav, signal: sinal })
@@ -59,18 +64,18 @@ export function usarVoz(entregar: (texto: string) => void) {
     }
   }, [falhar]);
 
-  const processar = useCallback(async (wav: Blob, filtrar: (texto: string) => string | undefined) => {
+  const processar = useCallback(async (wav: Blob, filtrar: Filtro) => {
     const minha = vez.current;
     const controle = (pedido.current = new AbortController());
     setEstado({ tipo: "transcrevendo" });
     try {
       const texto = await transcrever(wav, controle.signal);
       if (vez.current !== minha) return;
-      const pergunta = filtrar(texto.trim());
-      if (pergunta === "") return falhar("Não ouvi nenhuma fala. Nada foi enviado.");
+      const r = filtrar(texto.trim());
+      if (r && "pergunta" in r && !r.pergunta) return falhar("Não ouvi nenhuma fala. Nada foi enviado.");
       largar();
-      setEstado({ tipo: "inativo" });
-      if (pergunta) destino.current(pergunta);
+      setEstado(r && "duvida" in r ? { tipo: "duvida", texto: r.duvida } : { tipo: "inativo" });
+      if (r && "pergunta" in r) destino.current(r.pergunta);
     } catch (erro) {
       if (vez.current === minha) falhar(erro instanceof Error ? erro.message : "A transcrição falhou.");
     }
@@ -80,15 +85,27 @@ export function usarVoz(entregar: (texto: string) => void) {
     const atual = gravacao.current;
     if (!atual) return;
     gravacao.current = undefined;
-    await processar(atual.terminar(), (texto) => texto);
+    await processar(atual.terminar(), (texto) => ({ pergunta: texto }));
   }, [processar]);
 
-  /** Som já gravado pela escuta. Se o nome não estiver nele, nada é enviado. */
-  const receber = useCallback((wav: Blob) => {
+  /**
+   * Som já gravado pela escuta. Sem o nome, nada é enviado: a tela mostra o que
+   * ouviu e você decide. Na sequência de uma conversa, o nome não é exigido.
+   */
+  const receber = useCallback((wav: Blob, continua: boolean) => {
     if (ocupada.current) return;
     ocupada.current = true;
     vez.current++;
-    void processar(wav, tirarChamado);
+    const comecou = Date.now();
+    void processar(wav, (texto) => {
+      const semNome = tirarChamado(texto), segundos = +((Date.now() - comecou) / 1000).toFixed(1);
+      anotar("transcrita", { continua, nome: semNome !== undefined, vazia: !texto, segundos });
+      if (continua) {
+        const pergunta = semNome ?? texto;
+        return pergunta && !encerraConversa(pergunta) ? { pergunta } : undefined;
+      }
+      return semNome !== undefined ? { pergunta: semNome } : texto ? { duvida: texto } : undefined;
+    });
   }, [processar]);
 
   const gravando = estado.tipo === "gravando";
@@ -98,10 +115,23 @@ export function usarVoz(entregar: (texto: string) => void) {
     return () => clearTimeout(alarme);
   }, [gravando, terminar]);
 
+  const emDuvida = estado.tipo === "duvida";
+  useEffect(() => {
+    if (!emDuvida) return;
+    const alarme = setTimeout(() => setEstado((e) => (e.tipo === "duvida" ? { tipo: "inativo" } : e)), DUVIDA);
+    return () => clearTimeout(alarme);
+  }, [emDuvida]);
+  /** O que ela ouviu era mesmo para ela. */
+  const confirmar = useCallback(() => {
+    if (estado.tipo !== "duvida") return;
+    setEstado({ tipo: "inativo" });
+    destino.current(estado.texto);
+  }, [estado]);
+
   useEffect(() => largar, [largar]); // fechou a tela, solta o microfone
 
   const refazer = useCallback(() => { largar(); void iniciar(); }, [largar, iniciar]);
-  return { estado, iniciar, terminar, cancelar, refazer, receber };
+  return { estado, iniciar, terminar, cancelar, refazer, receber, confirmar };
 }
 
 export type Voz = ReturnType<typeof usarVoz>;

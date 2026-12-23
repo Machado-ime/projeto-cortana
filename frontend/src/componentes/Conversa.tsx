@@ -4,6 +4,7 @@ import { comandoBarrado, nomeDaAtividade, paraRepetir, type Extras } from "../mo
 import type { Cortana } from "../usarCortana";
 import type { Escuta } from "../voz/usarEscuta";
 import type { Fala } from "../voz/usarFala";
+import { pedeAvisos } from "../voz/chamado";
 import { usarVoz, type EstadoVoz } from "../voz/usarVoz";
 import { Aprovacao } from "./Aprovacao";
 import { Clipe, NomeDoAnexo, PainelAnexo } from "./Anexo";
@@ -13,9 +14,9 @@ import { Texto } from "./Texto";
 
 const hora = (ms?: number) => ms ? new Date(ms).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 
-type Props = { cortana: Cortana; fala: Fala; escuta: Escuta; aoEditar: (editando: boolean) => void; aoMudarVoz: (estado: EstadoVoz) => void };
+type Props = { cortana: Cortana; fala: Fala; escuta: Escuta; aoEditar: (editando: boolean) => void; aoMudarVoz: (estado: EstadoVoz) => void; sinalizando: boolean; contar: () => void };
 
-export function Conversa({ cortana, fala, escuta, aoEditar, aoMudarVoz }: Props) {
+export function Conversa({ cortana, fala, escuta, aoEditar, aoMudarVoz, sinalizando, contar }: Props) {
   const { conversa, conexao, ativa, falha } = cortana;
   const [texto, setTexto] = useState("");
   const [aviso, setAviso] = useState<string>();
@@ -82,7 +83,7 @@ export function Conversa({ cortana, fala, escuta, aoEditar, aoMudarVoz }: Props)
   // Abriu outra conversa: ela não continua falando o que saiu da tela.
   const falada = "id" in fala.estado ? fala.estado.id : undefined;
   useEffect(() => {
-    if (falada && conversa.carregada && !conversa.mensagens.some((m) => m.id === falada)) calar();
+    if (falada && falada !== "avisos" && conversa.carregada && !conversa.mensagens.some((m) => m.id === falada)) calar();
   }, [falada, conversa, calar]);
   useEffect(() => {
     if (!pergunta.current || ativa) return;
@@ -99,13 +100,19 @@ export function Conversa({ cortana, fala, escuta, aoEditar, aoMudarVoz }: Props)
       setAviso("Esse comando não existe. Funcionam: /google_calendar, /tarefas, /noticias, /pesquisa_com_fontes e /resumo_da_manha.");
       return;
     }
+    seguida.current = false;
     mandarNova(texto.trim());
     setTexto("");
   };
 
   // O que foi falado segue o caminho do que é digitado. Se não puder ser enviado
   // agora, vai para o campo de texto em vez de se perder.
+  const seguida = useRef(false); // a última pergunta foi falada: depois da resposta, ela ouve mais uma
   const voz = usarVoz((falado) => {
+    if (conversa.avisos.length && pedeAvisos(falado, sinalizando)) {
+      seguida.current = true;
+      return contar();
+    }
     const barrado = comandoBarrado(falado);
     if (!conectada || !conversa.carregada || ativa || barrado) {
       setTexto((t) => (t.trim() ? `${t.trim()} ${falado}` : falado));
@@ -113,6 +120,7 @@ export function Conversa({ cortana, fala, escuta, aoEditar, aoMudarVoz }: Props)
       return;
     }
     setAviso(undefined);
+    seguida.current = true;
     mandarNova(falado);
   });
   useEffect(() => aoMudarVoz(voz.estado), [voz.estado, aoMudarVoz]);
@@ -122,11 +130,19 @@ export function Conversa({ cortana, fala, escuta, aoEditar, aoMudarVoz }: Props)
 
   // A escuta para enquanto ela pensa, fala ou o microfone tem outro uso. Assim,
   // a voz da própria Cortana não a chama.
-  const { pausar, entregarPara } = escuta;
-  const emUso = !["inativo", "erro"].includes(voz.estado.tipo) || ["preparando", "falando"].includes(fala.estado.tipo);
+  const { pausar, entregarPara, seguir } = escuta;
+  const emUso = !["inativo", "erro", "duvida"].includes(voz.estado.tipo) || ["preparando", "falando"].includes(fala.estado.tipo);
   const livre = conectada && conversa.carregada && !ativa && !conversa.pendentes.some((p) => !p.erro) && !emUso;
   useEffect(() => pausar(!livre), [livre, pausar]);
   useEffect(() => entregarPara(voz.receber), [voz.receber, entregarPara]);
+
+  // Terminou de responder a uma pergunta falada: ouve a próxima sem exigir o nome.
+  // A espera curta deixa o fim da voz dela sair das caixas de som.
+  useEffect(() => {
+    if (!livre || !seguida.current || pergunta.current) return;
+    const espera = setTimeout(() => { seguida.current = false; seguir(); }, 400);
+    return () => clearTimeout(espera);
+  }, [livre, conversa, fala.estado, seguir]);
 
   // Só a última resposta oferece o botão: nas antigas, a pergunta já passou.
   const ultima = conversa.mensagens.findLast((m) => m.de !== "aviso");

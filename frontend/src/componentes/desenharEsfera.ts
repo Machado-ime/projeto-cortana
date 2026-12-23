@@ -24,7 +24,7 @@ const ANEIS = [[0.74, 0.5, 0.22], [0.58, -0.75, 0.3], [0.43, 1.0, 0.38]] as cons
 
 const cor = (r: number, g: number, b: number, a: number) => `rgba(${r},${g},${b},${Math.max(0, Math.min(1, a))})`;
 
-export function desenharEsfera(c: CanvasRenderingContext2D, largura: number, altura: number, tempo: number, e: number): void {
+export function desenharEsfera(c: CanvasRenderingContext2D, largura: number, altura: number, tempo: number, e: number, quente = 0): void {
   const base = Math.min(largura, altura, 680) * 0.295;
   c.clearRect(0, 0, largura, altura);
   if (base < 8) return;
@@ -41,6 +41,18 @@ export function desenharEsfera(c: CanvasRenderingContext2D, largura: number, alt
   g.addColorStop(0.55, cor(24, 100, 230, 0.1 + e * 0.07));
   g.addColorStop(1, cor(10, 50, 160, 0));
   c.fillStyle = g; disco(R * 1.68); c.fill();
+
+  // o sinal de que ela tem algo a dizer: um halo âmbar que respira devagar
+  if (quente > 0.01) {
+    const respira = quente * (0.6 + 0.4 * Math.sin(tempo * 2));
+    g = c.createRadialGradient(0, 0, R * 0.7, 0, 0, R * 1.6);
+    g.addColorStop(0, cor(255, 160, 60, 0));
+    g.addColorStop(0.32, cor(255, 176, 84, 0.5 * respira));
+    g.addColorStop(1, cor(255, 140, 40, 0));
+    c.fillStyle = g; disco(R * 1.6); c.fill();
+    c.strokeStyle = cor(255, 201, 138, 0.8 * respira);
+    c.lineWidth = 2; disco(R * 1.03); c.stroke();
+  }
 
   // ondas que se afastam do centro
   for (let i = 0; i < 3; i++) {

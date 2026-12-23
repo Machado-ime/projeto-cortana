@@ -24,8 +24,7 @@ function Item({ aviso, cortana }: { aviso: Aviso; cortana: Cortana }) {
 }
 
 /** Os avisos ainda sem resposta. Dispensar só tira daqui: a tarefa continua na lista. */
-export function Sino({ cortana, notificacoes }: { cortana: Cortana; notificacoes: Notificacoes }) {
-  const [aberto, setAberto] = useState(false);
+export function Sino({ cortana, notificacoes, aberto, setAberto }: { cortana: Cortana; notificacoes: Notificacoes; aberto: boolean; setAberto: (sim: boolean) => void }) {
   const sino = useRef<HTMLButtonElement>(null);
   const { avisos } = cortana.conversa;
   const n = avisos.length;
@@ -39,7 +38,7 @@ export function Sino({ cortana, notificacoes }: { cortana: Cortana; notificacoes
     const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") { setAberto(false); sino.current?.focus(); } };
     document.addEventListener("keydown", tecla);
     return () => document.removeEventListener("keydown", tecla);
-  }, [aberto]);
+  }, [aberto, setAberto]);
 
   return (
     <div className="sino">

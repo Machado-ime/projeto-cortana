@@ -84,6 +84,7 @@ a.modulo { color: inherit; text-decoration: none; }
 .alerta .situacao { color: var(--aviso); }
 .estado { min-width: 0; text-align: center; }
 .dia { overflow: hidden; padding-bottom: 4px; color: var(--texto-fraco); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.centro .contar { align-self: center; margin-top: 4px; border-color: var(--aviso); color: var(--aviso); }
 .detalhe {
   position: absolute; left: 50%; bottom: 44px; translate: -50% 0; width: min(430px, 100%); padding: 14px 16px 16px;
   border: 1px solid var(--linha-forte); border-radius: 4px; background: rgba(4, 15, 33, 0.94);
@@ -195,6 +196,10 @@ pre code { padding: 0; background: none; }
 .topo .ligacao { margin-left: 18px; }
 .topo .chave[aria-pressed="false"] { color: var(--texto-fraco); border-color: var(--linha); }
 .voz .ponto { display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: var(--aviso); animation: pulsar 1.2s ease-in-out infinite; }
+.voz .nivel { flex: none; width: 64px; height: 8px; border: 0; border-radius: 4px; background: rgba(95, 180, 255, 0.16); }
+.voz .nivel::-webkit-meter-bar { border: 0; border-radius: 4px; background: rgba(95, 180, 255, 0.16); }
+.voz .nivel::-webkit-meter-optimum-value { border-radius: 4px; background: var(--ciano); }
+.voz .nivel::-moz-meter-bar { border-radius: 4px; background: var(--ciano); }
 .voz .ponto.calmo { background: var(--ciano); animation-duration: 3s; }
 .discreto { align-self: flex-start; padding: 5px 12px; border: 1px solid var(--linha-forte); border-radius: 3px; background: transparent; cursor: pointer; font-size: 13px; }
 .discreto:hover:not(:disabled) { background: rgba(95, 180, 255, 0.14); }
@@ -250,6 +255,7 @@ a.discreto.aprovar:hover { background: #a5f0ff; }
   .estado { text-align: left; }
   .situacao { padding: 0; text-align: left; }
   .dia { padding: 0; }
+  .centro .contar { flex: none; margin: 0; }
   .detalhe { max-height: 65dvh; overflow-y: auto; background: #040f21; }
   .mensagens { padding: 12px; }
   .barra { gap: 4px; }
