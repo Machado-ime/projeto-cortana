@@ -12,6 +12,7 @@ const AGENDA_BOA = `import sys, time\ntime.sleep(0.1)\nprint("QUA 23/12 (hoje)\\
 script("agenda", AGENDA_BOA);
 script("tarefas", `print("SEM PRAZO\\n  [2] Comprar parafusos")`);
 script("vencimentos", `print("[1] Seguro (dom 14/03/2027): faltam 81 dias")`);
+const { OpenProject } = await import("../openproject.ts");
 const { criarMotor } = await import("../servidor.ts");
 const { reconhecerArquivo } = await import("../anexos.ts");
 const { arrumar, reconhecer } = await import("../instantaneas.ts");
@@ -67,7 +68,7 @@ const falso = ((p: any) => (async function* () {
   yield { type: "result", subtype: "success", is_error: false, num_turns: 1, duration_ms: 1, total_cost_usd: 0, result: "resposta do Claude" };
 })()) as any;
 const P = 5197;
-const m = criarMotor({ portas: [P], dados: `${pasta}/dados/`, motor: falso, site: `${pasta}/`, whisper: { transcrever: async () => "" } });
+const m = criarMotor({ portas: [P], dados: `${pasta}/dados/`, motor: falso, site: `${pasta}/`, whisper: { transcrever: async () => "" }, openproject: new OpenProject({ arquivo: "/nao-existe" }) });
 await m.ligar();
 after(() => m.desligar());
 const guardados = () => readdirSync(`${pasta}/dados/anexos`).length;

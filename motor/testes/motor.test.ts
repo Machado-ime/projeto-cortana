@@ -7,6 +7,7 @@ import { after, beforeEach, test } from "node:test";
 import { Aprovacoes } from "../aprovacoes.ts";
 import { acharEfeito, criarAcoes, criarGuardaDoMealPlanner, descrever, limpar, prazoPorExtenso } from "../ferramentas.ts";
 import { Memoria } from "../memoria.ts";
+import { OpenProject } from "../openproject.ts";
 import { enderecoPublico, pesquisar } from "../pesquisa.ts";
 import { arrumarSemana, Despertador, SEMANA } from "../resumo.ts";
 import { contexto, criarMotor, traduzirComando } from "../servidor.ts";
@@ -151,7 +152,13 @@ const falso = ((p: any) => (async function* () {
 const site = `${pasta}/dist/`;
 mkdirSync(site); writeFileSync(`${site}index.html`, "<p>HUD"); writeFileSync(`${pasta}/segredo.json`, "x");
 const [P1, P2] = [5199, 5198];
-const m = criarMotor({ portas: [P1, P2], dados: `${pasta}/dados/`, motor: falso, site, whisper: { transcrever: async () => "fala" } });
+let ligado = "active";
+const openproject = new OpenProject({ endereco: "http://127.0.0.1:9", arquivo: `${pasta}/chave`, controlar: async (acao) => {
+  if (acao !== "is-active") ligado = acao === "start" ? "active" : "inactive";
+  return { certo: true, texto: ligado };
+} });
+writeFileSync(`${pasta}/chave`, "x");
+const m = criarMotor({ portas: [P1, P2], dados: `${pasta}/dados/`, motor: falso, site, whisper: { transcrever: async () => "fala" }, openproject });
 await m.ligar();
 after(() => m.desligar());
 
@@ -280,4 +287,12 @@ test("Parar interrompe na hora, cancela o pedido aberto e libera a próxima", as
   soltar(); await terminar();
   assert.match(m.estado().mensagens.at(-1)!.texto, /^Resposta interrompida/);
   assert.equal(m.aprovacoes.semUsuario, false);
+});
+
+test("OpenProject liga e desliga pela tela", async () => {
+  assert.equal(await codigo("/motor/openproject", { acao: "apagar" }), 400);
+  assert.equal(await codigo("/motor/openproject", { acao: "desligar" }), 200);
+  assert.equal(m.estado().openproject, "desligado");
+  assert.equal(await codigo("/motor/openproject", { acao: "ligar" }), 200);
+  assert.equal(m.estado().openproject, "ligando"); // a porta 9 não responde
 });

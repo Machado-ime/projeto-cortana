@@ -19,6 +19,7 @@ import { ambiente, criarGuardaDoMealPlanner, criarServidorDeFerramentas, GUIAS, 
 import { reconhecer, responderDireto, type Instantanea } from "./instantaneas.ts";
 import { ATIVIDADES, ferramentasDeLembretes } from "./lembretes.ts";
 import { Memoria } from "./memoria.ts";
+import { ATIVIDADES_DO_OPENPROJECT, ferramentasDoOpenProject, OpenProject, type Situacao } from "./openproject.ts";
 import { pesquisar } from "./pesquisa.ts";
 import { arrumarSemana, Despertador, SEMANA, temFalha } from "./resumo.ts";
 
@@ -65,7 +66,7 @@ export function semOClaude(mensagens: Mensagem[]): string {
 export function criarMotor({
   portas = [5173, 5190], dados = join(process.env.CORTANA_DADOS || join(homedir(), ".local/share/cortana"), "/"),
   motor = query, mealPlanner = `${RAIZ}meal-planner`, whisper = new Whisper() as Pick<Whisper, "transcrever"> & Partial<Whisper>, site = `${RAIZ}frontend/dist/`,
-  fala = new Fala() as Pick<Fala, "sintetizar"> & Partial<Fala>,
+  fala = new Fala() as Pick<Fala, "sintetizar"> & Partial<Fala>, openproject = new OpenProject(),
 } = {}) {
   const arquivo = `${dados}conversa.json`;
   const area = `${dados}area/`; // pasta vazia onde o Claude abre
@@ -77,7 +78,7 @@ export function criarMotor({
   let atual: AbortController | undefined;
   let relogioParcial: ReturnType<typeof setTimeout> | undefined;
 
-  const estado = () => ({ mensagens: conversa.mensagens.slice(-300), execucao: atual ? { id: execucao, texto: parcial, atividade } : null, pedidos: aprovacoes.lista(), avisos: avisos.naoLidos(), modelo: MODELO });
+  const estado = () => ({ mensagens: conversa.mensagens.slice(-300), execucao: atual ? { id: execucao, texto: parcial, atividade } : null, pedidos: aprovacoes.lista(), avisos: avisos.naoLidos(), modelo: MODELO, openproject: projetos });
   const mandar = (tipo: string, d: unknown) => { for (const t of telas) t.write(`event: ${tipo}\ndata: ${JSON.stringify(d)}\n\n`); };
   const avisar = () => mandar("estado", estado());
   // O texto chega em pedacinhos; a tela recebe no máximo uns 12 avisos por segundo.
@@ -87,6 +88,16 @@ export function criarMotor({
       if (atual) mandar("parcial", { id: execucao, texto: parcial, atividade });
     }, 80);
   };
+  let projetos: Situacao = "ausente";
+  let relogioProjetos: ReturnType<typeof setTimeout> | undefined;
+  /** Vê se o OpenProject está ligado. Enquanto ele liga, confere a cada 3 s. */
+  async function conferirProjetos(): Promise<void> {
+    clearTimeout(relogioProjetos);
+    const nova = await openproject.situacao();
+    if (nova !== projetos) { projetos = nova; avisar(); }
+    clearTimeout(relogioProjetos);
+    if (nova === "ligando") relogioProjetos = setTimeout(() => void conferirProjetos(), 3_000).unref();
+  }
   const aprovacoes = new Aprovacoes(avisar);
   const memoria = new Memoria(`${dados}perfil.md`, aprovacoes);
   const anexos = new Anexos(`${dados}anexos/`);
@@ -136,6 +147,7 @@ export function criarMotor({
       mcpServers: {
         cortana: criarServidorDeFerramentas(aprovacoes, memoria, investigar, (responder) => [
           ...ferramentasDeLembretes(aprovacoes)(responder),
+          ...ferramentasDoOpenProject(openproject, aprovacoes, () => void conferirProjetos())(responder),
           ...ferramentasDeCompromissos((compromisso) => {
             if (!controle.signal.aborted) guardar({ de: "cortana", texto: emTexto(compromisso), compromisso });
           })(responder),
@@ -190,7 +202,7 @@ export function criarMotor({
           if (e.type === "content_block_delta" && e.delta.type === "text_delta") { parcial += e.delta.text; atividade = ""; avisarParcial(); }
           if (e.type === "content_block_start" && e.content_block.type === "tool_use") {
             atividade = e.content_block.name.replace(/^mcp__(cortana|meal-planner)__/, "");
-            atividade = ATIVIDADES[atividade] ?? atividade;
+            atividade = ATIVIDADES[atividade] ?? ATIVIDADES_DO_OPENPROJECT[atividade] ?? atividade;
             if (parcial) parcial = `${parcial.trimEnd()}\n\n`;
             avisarParcial();
           }
@@ -365,6 +377,12 @@ export function criarMotor({
         avisar();
         return fim(200);
       }
+      case "/motor/openproject": {
+        if (d.acao !== "ligar" && d.acao !== "desligar") return fim(400, "Pedido inválido.");
+        try { await openproject.mudar(d.acao); } catch (erro) { return fim(409, (erro as Error).message); }
+        await conferirProjetos();
+        return fim(200);
+      }
       case "/motor/parar":
         if (atual) {
           aprovacoes.semUsuario = true; // nada novo é pedido enquanto ela fecha
@@ -394,7 +412,8 @@ export function criarMotor({
     estado, anexos, aprovacoes, avisos, memoria, conferirResumo, conferirSemana, receber,
     /** Abre as portas. Porta ocupada não derruba o motor: ele tenta de novo a cada 5 s. */
     ligar() {
-      relogio = setInterval(() => { void conferirResumo(); void conferirSemana(); void avisos.conferir(); anexos.limpar(new Date()); }, 30_000);
+      void conferirProjetos();
+      relogio = setInterval(() => { void conferirProjetos(); void conferirResumo(); void conferirSemana(); void avisos.conferir(); anexos.limpar(new Date()); }, 30_000);
       return Promise.all(servidores.map((s, i) => new Promise<void>((ok) => {
         const abrir = () => s.listen(portas[i], "127.0.0.1");
         let avisei = false;
@@ -411,6 +430,7 @@ export function criarMotor({
     },
     desligar() {
       clearInterval(relogio);
+      clearTimeout(relogioProjetos);
       atual?.abort();
       whisper.desligar?.();
       fala.desligar?.();

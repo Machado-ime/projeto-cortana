@@ -8,7 +8,7 @@ export type Execucao = { id: string; texto: string; atividade: string };
 export type Pedido = { id: string; titulo: string; detalhe: string; expira: number };
 /** Lembrete que chegou, vencimento próximo ou falha ao conferir, ainda sem resposta. */
 export type Aviso = { id: string; tipo: "tarefa" | "vencimento" | "falha"; numero?: number; texto: string; hora: number };
-export type EstadoDoMotor = { mensagens: Mensagem[]; execucao: Execucao | null; pedidos: Pedido[]; avisos: Aviso[]; modelo: string };
+export type EstadoDoMotor = { mensagens: Mensagem[]; execucao: Execucao | null; pedidos: Pedido[]; avisos: Aviso[]; modelo: string; openproject?: "ausente" | "desligado" | "ligando" | "ligado" };
 /** O que vai além do texto: um arquivo, ou o pedido para o Claude responder mesmo que o código saiba. */
 export type Extras = { anexo?: { nome: string; dados: string }; direto?: false };
 export type Pendente = { chave: string; texto: string; hora: number; erro?: string; extras?: Extras };

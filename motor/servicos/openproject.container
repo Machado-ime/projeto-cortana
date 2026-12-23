@@ -1,0 +1,17 @@
+# OpenProject (http://localhost:5200). Só liga quando pedido: não há [Install].
+[Unit]
+Description=OpenProject em http://localhost:5200
+
+[Container]
+Image=docker.io/openproject/openproject:18.0.3
+ContainerName=openproject
+EnvironmentFile=%h/openproject/openproject.env
+PublishPort=127.0.0.1:5200:80
+Volume=openproject-pgdata:/var/openproject/pgdata
+Volume=openproject-assets:/var/openproject/assets
+PodmanArgs=--memory=4g --memory-swap=5g --shm-size=128m
+
+[Service]
+Restart=no
+TimeoutStartSec=300
+TimeoutStopSec=60

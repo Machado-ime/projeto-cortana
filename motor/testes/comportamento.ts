@@ -24,6 +24,7 @@ Object.assign(process.env, {
   CORTANA_SCRIPTS: scripts, CORTANA_TAREFAS: `${pasta}/tarefas.json`, CORTANA_VENCIMENTOS: `${pasta}/vencimentos.json`, CORTANA_AGENDA: `${pasta}/agenda.json`,
   CORTANA_NOTICIAS: `${pasta}/noticias`, CORTANA_CIDADE: `${pasta}/cidade.json`,
 });
+const { OpenProject } = await import("../openproject.ts");
 const { criarMotor } = await import("../servidor.ts"); // só depois de trocar os caminhos
 const { query } = await import("@anthropic-ai/claude-agent-sdk");
 
@@ -115,7 +116,7 @@ async function rodar(caso: Caso, n: number) {
       yield m;
     }
   })()) as unknown as typeof query;
-  const motor = criarMotor({ portas: [], dados, motor: observado, mealPlanner: `${pasta}/nao-existe`, whisper: { transcrever: async () => "" } });
+  const motor = criarMotor({ portas: [], dados, motor: observado, mealPlanner: `${pasta}/nao-existe`, whisper: { transcrever: async () => "" }, openproject: new OpenProject({ arquivo: "/nao-existe" }) });
   const dedo = setInterval(() => { for (const p of motor.aprovacoes.lista()) motor.aprovacoes.encerrar(p.id, caso.aprovar ? "aprovado" : "negado"); }, 100);
   try {
     await motor.receber(`caso-${n}-teste`, caso.pergunta, undefined, caso.arquivo && motor.anexos.guardar(caso.arquivo[0], Buffer.from(caso.arquivo[1], "latin1")));

@@ -163,8 +163,9 @@ pre code { padding: 0; background: none; }
 /* ---------- compromisso para salvar ---------- */
 .compromisso { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px 14px 14px; border: 1px solid var(--linha-forte); border-radius: 4px; background: var(--vidro); overflow-wrap: anywhere; }
 .compromisso h2 { font-size: 16px; font-weight: 400; color: #fff; }
-.compromisso a { margin-top: 6px; text-decoration: none; }
-.compromisso a.discreto.aprovar:hover { background: #a5f0ff; }
+.compromisso a { margin-top: 6px; }
+a.discreto { text-decoration: none; }
+a.discreto.aprovar:hover { background: #a5f0ff; }
 .compromisso small, .compromisso .fraco { color: var(--texto-fraco); }
 .compromisso ul { padding-left: 21px; }
 

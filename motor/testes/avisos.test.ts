@@ -8,6 +8,7 @@ import { Aprovacoes } from "../aprovacoes.ts";
 import { Avisos } from "../avisos.ts";
 import { criarAcoes, momentoPorExtenso, rodar } from "../ferramentas.ts";
 import { criarAcoesDeLembretes } from "../lembretes.ts";
+import { OpenProject } from "../openproject.ts";
 import { criarMotor } from "../servidor.ts";
 
 const pasta = mkdtempSync(`${tmpdir()}/avisos-`);
@@ -129,7 +130,7 @@ test("falha repetida aparece uma vez e não impede a outra fonte", async () => {
 
 test("no motor: o aviso entra na conversa uma vez, e o clique responde", async () => {
   writeFileSync(process.env.CORTANA_TAREFAS!, JSON.stringify([tarefa(1, ha(1))]));
-  const m = criarMotor({ portas: [5197], dados: `${pasta}/dados/`, motor: (() => { throw new Error("não deveria chamar o Claude"); }) as never, whisper: { transcrever: async () => "" } });
+  const m = criarMotor({ portas: [5197], dados: `${pasta}/dados/`, motor: (() => { throw new Error("não deveria chamar o Claude"); }) as never, whisper: { transcrever: async () => "" }, openproject: new OpenProject({ arquivo: "/nao-existe" }) });
   await m.ligar();
   try {
     await m.avisos.conferir(); await m.avisos.conferir();

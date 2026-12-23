@@ -3,3 +3,6 @@
 
 /** O Meal Planner é outra aplicação, com dados próprios. O HUD só abre a porta. */
 export const MEAL_PLANNER = "http://localhost:5180";
+
+/** O OpenProject também é outra aplicação. Só ocupa memória enquanto está ligado. */
+export const OPENPROJECT = "http://localhost:5200";
