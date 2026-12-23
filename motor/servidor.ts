@@ -22,6 +22,7 @@ import { Memoria } from "./memoria.ts";
 import { ATIVIDADES_DO_OPENPROJECT, ferramentasDoOpenProject, OpenProject, type Situacao } from "./openproject.ts";
 import { pesquisar } from "./pesquisa.ts";
 import { arrumarSemana, Despertador, SEMANA, temFalha } from "./resumo.ts";
+import { Sistema } from "./sistema.ts";
 
 const AQUI = fileURLToPath(new URL(".", import.meta.url));
 const MODELO = process.env.CORTANA_MODELO || "claude-sonnet-5-5";
@@ -66,7 +67,7 @@ export function semOClaude(mensagens: Mensagem[]): string {
 export function criarMotor({
   portas = [5173, 5190], dados = join(process.env.CORTANA_DADOS || join(homedir(), ".local/share/cortana"), "/"),
   motor = query, mealPlanner = `${RAIZ}meal-planner`, whisper = new Whisper() as Pick<Whisper, "transcrever"> & Partial<Whisper>, site = `${RAIZ}frontend/dist/`,
-  fala = new Fala() as Pick<Fala, "sintetizar"> & Partial<Fala>, openproject = new OpenProject(),
+  fala = new Fala() as Pick<Fala, "sintetizar"> & Partial<Fala>, openproject = new OpenProject(), sistema = new Sistema(),
 } = {}) {
   const arquivo = `${dados}conversa.json`;
   const area = `${dados}area/`; // pasta vazia onde o Claude abre
@@ -338,6 +339,12 @@ export function criarMotor({
       whisper.ligar?.().then(() => whisper.descansar?.()).catch((e: Error) => console.warn(`Voz: ${e.message}`));
       return;
     }
+    if (req.method === "GET" && caminho === "/motor/sistema") {
+      res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
+      const parar = sistema.assistir((n) => res.write(`data: ${JSON.stringify(n)}\n\n`));
+      req.on("close", parar);
+      return;
+    }
     if (req.method === "GET") return pagina(caminho, res);
     if (req.method !== "POST" || !origin || req.headers["content-type"] !== "application/json") return fim(404, "Pedido recusado.");
     const comArquivo = caminho === "/motor/anexo"; // a única rota que aceita um corpo grande
@@ -434,6 +441,7 @@ export function criarMotor({
       atual?.abort();
       whisper.desligar?.();
       fala.desligar?.();
+      sistema.desligar();
       for (const s of servidores) { s.closeAllConnections(); s.close(); }
     },
   };

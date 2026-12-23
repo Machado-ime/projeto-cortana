@@ -14,6 +14,7 @@ A tela da Cortana. Quem a serve é o motor (`motor/`), que fica sempre ligado: n
 - **Direto dos seus dados:** perguntas simples, como "o que eu tenho hoje?", "agenda de amanhã", "minhas tarefas" ou "meus vencimentos", são respondidas na hora, sem gastar o plano. **Perguntar à Cortana** manda a mesma pergunta para ela pensar.
 - **Parar** interrompe a resposta; leva uns 2 segundos.
 - **Comandos com `/`:** `/google_calendar`, `/tarefas`, `/noticias`, `/pesquisa_com_fontes`, `/resumo_da_manha` e as variações da agenda. Texto comum também funciona.
+- **Menu:** Projetos liga e abre o OpenProject. Agenda abre a Google Agenda em outra aba, na conta em uso no navegador. Sistema mostra os dados do Windows (processador, memória, armazenamento, bateria, rede), enquanto estiver aberto.
 - **Nova conversa:** em Configurações. A atual fica guardada no computador.
 
 ## Falar com ela
@@ -67,7 +68,7 @@ npm run dev    # modo de edição, em http://localhost:5174
 
 ## O que ela ainda não faz
 
-- Projetos e Arquivos são atalhos reservados. Agenda e Tarefas funcionam pela conversa, sem painel próprio.
+- Tarefas funciona pela conversa, sem painel próprio.
 - Não abre Word nem planilha: salve em PDF antes de anexar.
 
 ## Problemas comuns

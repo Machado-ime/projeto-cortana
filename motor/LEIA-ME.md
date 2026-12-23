@@ -64,6 +64,12 @@ O motor confere os lembretes a cada 30 segundos e os vencimentos a cada 10 minut
 - Se a conferência falhar 3 vezes seguidas, a conversa mostra a falha, uma vez por dia.
 - Para o HUD: os não lidos vêm em `avisos`, no estado. O clique vai para `/motor/aviso`, com `id`, `acao` (`lido`, `concluir` ou `adiar`) e `minutos`. O clique já é a aprovação.
 
+## Painel Sistema
+
+O motor roda no Ubuntu, que só enxerga a própria fatia do computador. Por isso, quem mede é o PowerShell do Windows: processador, memória, armazenamento, bateria, rede e os programas que mais ocupam memória. Só lê, a cada 3 segundos, e só com o painel aberto e a aba visível; ao fechar, o PowerShell termina. Os números ficam neste computador e não vão para o Claude. Temperatura e placa de vídeo não aparecem: a primeira costuma exigir administrador, e a segunda pesaria mais.
+
+O que mostrar segue o [Ward](https://github.com/Rudolf-Barbu/Ward) (Java, MIT), sem código copiado.
+
 ## Onde ficam seus dados
 
 Em `~/.local/share/cortana/`, fora do projeto e do GitHub:
@@ -87,6 +93,7 @@ O Claude Code também guarda uma cópia das conversas em `~/.claude/projects/`, 
 | `lembretes.ts`, `avisos.ts` | Lembretes e vencimentos pela conversa; os avisos na hora certa |
 | `compromissos.ts` | Compromisso novo: confere conflitos e monta o link da Google Agenda |
 | `anexos.ts`, `instantaneas.ts` | Arquivos anexados; perguntas respondidas sem o Claude |
+| `sistema.ts` | Dados do computador para o painel Sistema |
 | `openproject.ts` | Liga e desliga o OpenProject; lê, cria e muda tarefas nele |
 | `aprovacoes.ts` | Os pedidos com Aprovar e Negar |
 | `memoria.ts`, `pesquisa.ts`, `resumo.ts` | Perfil, pesquisa isolada, horário dos resumos |

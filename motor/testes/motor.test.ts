@@ -11,6 +11,7 @@ import { OpenProject } from "../openproject.ts";
 import { enderecoPublico, pesquisar } from "../pesquisa.ts";
 import { arrumarSemana, Despertador, SEMANA } from "../resumo.ts";
 import { contexto, criarMotor, traduzirComando } from "../servidor.ts";
+import { Sistema } from "../sistema.ts";
 
 const pasta = mkdtempSync(`${tmpdir()}/motor-`);
 process.env.CORTANA_TAREFAS = `${pasta}/tarefas.json`;
@@ -158,7 +159,8 @@ const openproject = new OpenProject({ endereco: "http://127.0.0.1:9", arquivo: `
   return { certo: true, texto: ligado };
 } });
 writeFileSync(`${pasta}/chave`, "x");
-const m = criarMotor({ portas: [P1, P2], dados: `${pasta}/dados/`, motor: falso, site, whisper: { transcrever: async () => "fala" }, openproject });
+const sistema = new Sistema({ comando: ["sh", "-c", "echo '{\"cpu\":7}'; sleep 9"], descanso: 1 });
+const m = criarMotor({ portas: [P1, P2], dados: `${pasta}/dados/`, motor: falso, site, whisper: { transcrever: async () => "fala" }, openproject, sistema });
 await m.ligar();
 after(() => m.desligar());
 
@@ -295,4 +297,12 @@ test("OpenProject liga e desliga pela tela", async () => {
   assert.equal(m.estado().openproject, "desligado");
   assert.equal(await codigo("/motor/openproject", { acao: "ligar" }), 200);
   assert.equal(m.estado().openproject, "ligando"); // a porta 9 não responde
+});
+
+test("os dados do computador só vão para a própria tela", async () => {
+  const endereco = `http://localhost:${P1}/motor/sistema`;
+  assert.equal((await fetch(endereco, { headers: { origin: "http://malvado.com" } })).status, 403);
+  const leitor = (await fetch(endereco)).body!.getReader();
+  assert.match(new TextDecoder().decode((await leitor.read()).value), /^data: \{"leitura":\{"cpu":7/);
+  await leitor.cancel();
 });

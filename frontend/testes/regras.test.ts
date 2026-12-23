@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { motivoDaRecusa } from "../src/motor/anexo";
 import { abreAGoogleAgenda, avancar, comandoBarrado, conversaVazia, nomeDaAtividade, ultimaFalhou, type EstadoDoMotor } from "../src/motor/conversa";
+import { duracao, nomeDoPrograma, tamanho, uso, velocidade } from "../src/motor/sistema";
 
 const estado = (e: Partial<EstadoDoMotor> = {}): EstadoDoMotor => ({ mensagens: [], execucao: null, pedidos: [], avisos: [], modelo: "m", ...e });
 
@@ -60,5 +61,15 @@ describe("conversa", () => {
   });
   it("diz em português o que está fazendo", () => {
     expect(["", "ler_agenda", "get_week_plan", "Pesquisando na web: x"].map(nomeDaAtividade)).toEqual(["Pensando", "Lendo a agenda", "Consultando o Meal Planner", "Pesquisando na web: x"]);
+  });
+});
+
+describe("sistema", () => {
+  it("mostra os números do computador do jeito que se lê", () => {
+    expect([510220636160, 1149005820, 410955776].map(tamanho)).toEqual(["475 GB", "1,1 GB", "392 MB"]);
+    expect([1130, 3 * 1024 ** 2].map(velocidade)).toEqual(["1 KB/s", "3 MB/s"]);
+    expect([1066197, 90000, 5400, 59].map(duracao)).toEqual(["12 dias e 8 h", "1 dia e 1 h", "1 h 30 min", "0 min"]);
+    expect([uso({ total: 200, livre: 50 }), uso({ total: 0, livre: 0 })]).toEqual([75, 0]);
+    expect(["vmmemWSL", "Notion"].map(nomeDoPrograma)).toEqual(["Ubuntu, com a Cortana", "Notion"]);
   });
 });
