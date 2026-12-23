@@ -1,6 +1,6 @@
 // Testes sem IA, com lista, perfil e conversa inventados em pasta temporária.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { after, beforeEach, test } from "node:test";
@@ -34,6 +34,12 @@ test("tarefas: negar, expirar e tarefa automática não gravam nada", async () =
   const auto = new Aprovacoes(); auto.semUsuario = true;
   assert.match(await criarAcoes(auto).adicionar("Estudar"), /automática/);
   assert.deepEqual(lista(), []);
+});
+
+test("tarefas: depois de um Negar, o Claude recebe a lista como ela está", async () => {
+  await criarAcoes(quem("aprovado").a).adicionar("Entregar relatório");
+  const r = await criarAcoes(quem("negado").a).concluir(1);
+  assert.match(r, /NADA FOI ALTERADO[\s\S]*A lista continua assim:[\s\S]*\[1\] Entregar relatório/);
 });
 
 test("tarefas: grava exatamente o que a tela mostrou, sem executar o texto", async () => {
@@ -145,12 +151,14 @@ test("comandos com / e contexto da conversa", () => {
 let pedidos: any[] = [];
 let ferramentas = ["mcp__cortana__listar_tarefas"];
 let espera: Promise<void> = Promise.resolve();
+let quebra: any[] = []; // o que o Claude manda no lugar da resposta, uma vez
+const resultado = { type: "result", subtype: "success", is_error: false, session_id: "s1", num_turns: 1, duration_ms: 1, total_cost_usd: 0, result: "oi" };
 const falso = ((p: any) => (async function* () {
   pedidos.push(p);
   yield { type: "system", subtype: "init", session_id: "s1", tools: ferramentas, mcp_servers: [], apiKeySource: "none" };
   await espera;
   yield { type: "rate_limit_event", rate_limit_info: { unifiedWindows: { seven_day: { utilization: 0.42, resetsAt: 4102444800 } } } };
-  yield { type: "result", subtype: "success", is_error: false, session_id: "s1", num_turns: 1, duration_ms: 1, total_cost_usd: 0, result: "oi" };
+  yield* quebra.length ? quebra.splice(0) : [resultado];
 })()) as any;
 const site = `${pasta}/dist/`;
 mkdirSync(site); writeFileSync(`${site}index.html`, "<p>HUD"); writeFileSync(`${pasta}/segredo.json`, "x");
@@ -277,9 +285,89 @@ test("para se aparecer uma ferramenta que não é nossa", async () => {
   ferramentas = [];
 });
 
-test("conversa nova guarda a antiga", async () => {
+const texto = (t: string) => ({ type: "stream_event", parent_tool_use_id: null, event: { type: "content_block_delta", delta: { type: "text_delta", text: t } } });
+const doClaude = (error: string, result: string) => [{ type: "assistant", error, message: { content: [] } }, { ...resultado, is_error: true, result }];
+const ultimas = (n: number) => m.estado().mensagens.slice(-n).map((x) => x.texto);
+
+test("sem internet, desiste logo e deixa tentar de novo sem repetir a pergunta", async () => {
+  const semRede = (attempt: number) => ({ type: "system", subtype: "api_retry", attempt, max_retries: 10, retry_delay_ms: 500, error_status: null, error: "unknown" });
+  quebra = [texto("Come"), ...[1, 2, 3, 4, 5, 6, 7].map(semRede), resultado];
+  await chamar("/motor/mensagem", msg(30, "explica torque")); await terminar();
+  assert.deepEqual(ultimas(3), ["explica torque", "Come", "Não consegui responder: estou sem internet. Enquanto isso, só as tarefas e os vencimentos funcionam."]);
+  assert.equal(await codigo("/motor/repetir", { id: "mensagem-1" }), 410); // não é a última
+  const antes = m.estado().mensagens.length;
+  assert.equal(await codigo("/motor/repetir", { id: "mensagem-30" }), 202); await terminar();
+  assert.deepEqual([ultimas(2), m.estado().mensagens.length], [["explica torque", "oi"], antes - 1]);
+  assert.match(pedidos.at(-1).prompt, /explica torque$/);
+  assert.equal(await codigo("/motor/repetir", { id: "mensagem-30" }), 410); // já respondida
+});
+
+test("a falha diz o motivo em português", async () => {
+  const volta = new Date(); volta.setHours(23, 30, 0, 0);
+  const casos: [any[], RegExp][] = [
+    [[{ type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt: volta.getTime() / 1000 } }, ...doClaude("rate_limit", "You've hit your limit")], /limite do seu plano do Claude acabou por agora\. Volta às 23:30\.$/],
+    [doClaude("authentication_failed", "Invalid API key"), /rode: claude auth login$/],
+    [doClaude("overloaded", "API Error: 529"), /servidores do Claude estão cheios/],
+    [doClaude("unknown", "API Error: Can't reach the API server (EAI_AGAIN)"), /estou sem internet/],
+    [doClaude("unknown", "API Error: coisa nova"), /: coisa nova$/],
+  ];
+  for (const [saida, esperado] of casos) {
+    quebra = saida;
+    await chamar("/motor/mensagem", { id: crypto.randomUUID(), texto: "oi?" }); await terminar();
+    assert.match(m.estado().mensagens.at(-1)!.texto, esperado);
+  }
+});
+
+test("o arquivo só é largado quando a culpa pode ser dele", async () => {
+  const anexar = (id: string) => chamar("/motor/anexo", { id, texto: "resume", nome: "a.txt", dados: Buffer.from("texto do arquivo").toString("base64") });
+  const comArquivo = async () => { let c: any; for await (const x of pedidos.at(-1).prompt) c = x.message.content; return c[0].source.data; };
+  quebra = doClaude("overloaded", "API Error: 529");
+  await anexar("com-arquivo-1"); await terminar();
+  assert.doesNotMatch(m.estado().mensagens.at(-1)!.texto, /outra vez/);
+  await chamar("/motor/repetir", { id: "com-arquivo-1" }); await terminar();
+  assert.equal(await comArquivo(), "texto do arquivo");
+  quebra = doClaude("invalid_request", "API Error: 400 The PDF specified was not valid.");
+  await anexar("com-arquivo-2"); await terminar();
+  assert.match(m.estado().mensagens.at(-1)!.texto, /Para perguntar de novo sobre "a\.txt", anexe o arquivo outra vez/);
+});
+
+test("conversas: guarda, procura, volta a uma antiga e apaga", async () => {
+  const lista = async (busca = "") => JSON.parse((await chamar(`/motor/conversas?busca=${encodeURIComponent(busca)}`)).texto);
+  const primeira = m.estado().mensagens[0].id;
   assert.equal(await codigo("/motor/nova", {}), 200);
   assert.equal(m.estado().mensagens.length, 0);
+  assert.equal(await codigo("/motor/nova", {}), 200); // vazia: não vira uma antiga
+  await chamar("/motor/mensagem", msg(40, "Qual a cotação do dólar?")); await terminar();
+  await chamar("/motor/nova", {});
+  const todas = await lista();
+  assert.deepEqual(todas.map((c: any) => c.titulo), ["Qual a cotação do dólar?", "olá"]);
+  assert.deepEqual((await lista("COTACAO")).map((c: any) => [c.titulo, c.trecho]), [["Qual a cotação do dólar?", "Qual a cotação do dólar?"]]);
+  assert.deepEqual(await lista("nada disso"), []);
+  await chamar("/motor/mensagem", msg(41, "conversa do meio")); await terminar();
+  assert.equal(await codigo("/motor/conversas/abrir", { id: todas[1].id }), 200);
+  assert.equal(m.estado().mensagens[0].id, primeira);
+  assert.deepEqual((await lista()).map((c: any) => c.titulo), ["conversa do meio", "Qual a cotação do dólar?"]);
+  assert.equal(await codigo("/motor/conversas/apagar", { id: todas[0].id }), 200);
+  assert.deepEqual((await lista()).map((c: any) => c.titulo), ["conversa do meio"]);
+  for (const id of [todas[0].id, "../perfil", ""]) assert.equal(await codigo("/motor/conversas/apagar", { id }), 410);
+  assert.equal(await codigo("/motor/conversas", undefined, { host: "malvado.com" }), 403);
+});
+
+test("uma conversa danificada é posta de lado, e uma pergunta interrompida pode ser repetida", () => {
+  const nova = (nome: string, conteudo: string) => {
+    const dados = `${pasta}/${nome}/`;
+    mkdirSync(dados); writeFileSync(`${dados}conversa.json`, conteudo);
+    return { dados, mensagens: criarMotor({ portas: [], dados, motor: falso, openproject, sistema }).estado().mensagens };
+  };
+  for (const ruim of ["", "{\"mensagens\": [{", "[]"]) {
+    const { dados, mensagens } = nova(`danificada-${ruim.length}`, ruim);
+    assert.match(mensagens[0].texto, /estava danificado/);
+    assert.equal(readdirSync(dados).filter((f) => f.startsWith("danificada-")).length, 1);
+  }
+  const pergunta = { id: "p", de: "voce", texto: "o que tenho hoje?", hora: 1 };
+  const lembrete = { id: "tarefa-1-x", de: "aviso", texto: "Lembrete", hora: 2 };
+  assert.deepEqual(nova("orfa", JSON.stringify({ sessao: "s", mensagens: [pergunta, lembrete] })).mensagens.map((x) => x.falha), [undefined, undefined, "leitura"]);
+  assert.equal(nova("respondida", JSON.stringify({ mensagens: [pergunta, { id: "r", de: "cortana", texto: "nada", hora: 2 }, lembrete] })).mensagens.length, 3);
 });
 
 test("Parar interrompe na hora, cancela o pedido aberto e libera a próxima", async () => {

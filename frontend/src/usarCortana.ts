@@ -3,7 +3,7 @@
 // A tela só usa o que esta função devolve.
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import { avancar, conversaVazia, type Extras } from "./motor/conversa";
+import { avancar, conversaVazia, type Antiga, type Extras } from "./motor/conversa";
 
 export type EstadoConexao = "conectando" | "conectada" | "reconectando" | "entrar";
 
@@ -16,6 +16,13 @@ export async function pedir(caminho: string, dados: object = {}): Promise<void> 
   const { erro } = await resposta.json().catch(() => ({})) as { erro?: string };
   throw new Error(erro ?? "A Cortana recusou o pedido.");
 }
+
+export async function buscar<T>(caminho: string): Promise<T> {
+  const resposta = await fetch(`/motor/${caminho}`).catch(() => { throw new Error("A Cortana não respondeu. Ela pode estar reiniciando."); });
+  if (!resposta.ok) throw new Error("A Cortana recusou o pedido.");
+  return resposta.json();
+}
+export const buscarConversas = (busca: string) => buscar<Antiga[]>(`conversas?busca=${encodeURIComponent(busca)}`);
 
 export function usarCortana() {
   const [conexao, setConexao] = useState<EstadoConexao>("conectando");
@@ -89,7 +96,9 @@ export function usarCortana() {
     entrar: async (codigo: string, nome: string) => { await pedir("entrar", { codigo, nome }); setConexao("conectando"); setVez((v) => v + 1); },
     sair: () => tentar("sair"), // o motor fecha a conexão, e a tela volta para a entrada
     parar: () => tentar("parar"),
+    repetir: (id: string) => tentar("repetir", { id }),
     novaConversa: () => tentar("nova"),
+    abrirConversa: (id: string) => tentar("conversas/abrir", { id }),
     descartar: (chave: string) => acontecer({ tipo: "descartar", chave }),
   };
 }

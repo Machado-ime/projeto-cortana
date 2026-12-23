@@ -25,14 +25,17 @@ Se a opção não aparecer, a conta não permite. É comum em contas de empresa 
 cd ~/projeto_cortana/agenda && python3 agenda.py semana
 ```
 
-Também existem `hoje`, `amanha` e `mes` (hoje e os próximos 30 dias).
+Também existem `hoje`, `amanha` e `mes` (hoje e os próximos 30 dias). Com `--json` no fim, a mesma leitura sai em um formato para outro programa; o motor usa `mes --json` para conferir conflitos.
+
+O que tem hora e está marcado como livre no Google sai com `(livre)` no fim da linha. Um dia inteiro que ocupa o dia sai com `(ocupado)`. O contrário é o normal e não ganha marca.
 
 ## Como funciona
 
 1. `baixar` busca um arquivo de calendário no endereço secreto.
 2. `ler_eventos` separa os compromissos.
 3. `repeticoes` calcula os que se repetem, como uma aula toda segunda.
-4. `montar_texto` organiza por dia.
+4. `juntar` tira o convite repetido em duas agendas.
+5. `montar_texto` organiza por dia.
 
 Testes, com compromissos inventados:
 
@@ -43,5 +46,5 @@ cd ~/projeto_cortana && python3 -m unittest discover agenda
 ## Limites
 
 - Uma mudança feita na agenda pode demorar a aparecer aqui.
-- Convites que você recusou podem continuar aparecendo.
+- Convites que você recusou não aparecem. O script sabe quem é você pelo endereço da agenda; se o convite foi para outro e-mail seu, ele continua aparecendo.
 - A Cortana lê a agenda pelo motor, sem pedir aprovação, e segue os guias `google-calendar*` (ver `COMO_TESTAR.md`).

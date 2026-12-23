@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { prepararAnexo } from "../motor/anexo";
-import { comandoBarrado, nomeDaAtividade, type Extras } from "../motor/conversa";
+import { comandoBarrado, nomeDaAtividade, paraRepetir, type Extras } from "../motor/conversa";
 import type { Cortana } from "../usarCortana";
 import type { Escuta } from "../voz/usarEscuta";
 import type { Fala } from "../voz/usarFala";
@@ -61,6 +61,13 @@ export function Conversa({ cortana, fala, escuta, aoEditar, aoMudarVoz }: Props)
     fala.preparar();
     void cortana.enviar(mensagem, chave, extras);
   };
+  /** A última resposta falhou: o motor troca a tentativa que deu errado por outra. */
+  const repetir = (id: string) => {
+    noFim.current = true;
+    pergunta.current = id;
+    fala.preparar();
+    void cortana.repetir(id);
+  };
   /** Uma mensagem nova leva o arquivo escolhido, se houver. */
   const mandarNova = (mensagem: string) => {
     noFim.current = true;
@@ -71,7 +78,12 @@ export function Conversa({ cortana, fala, escuta, aoEditar, aoMudarVoz }: Props)
     setAviso(undefined);
     prepararAnexo(arquivo).then((a) => { setAnexo(a); campo.current?.focus(); }, (e: Error) => setAviso(e.message));
   };
-  const { falar } = fala;
+  const { falar, calar } = fala;
+  // Abriu outra conversa: ela não continua falando o que saiu da tela.
+  const falada = "id" in fala.estado ? fala.estado.id : undefined;
+  useEffect(() => {
+    if (falada && conversa.carregada && !conversa.mensagens.some((m) => m.id === falada)) calar();
+  }, [falada, conversa, calar]);
   useEffect(() => {
     if (!pergunta.current || ativa) return;
     const depois = conversa.mensagens.slice(conversa.mensagens.findIndex((m) => m.id === pergunta.current) + 1);
@@ -119,6 +131,7 @@ export function Conversa({ cortana, fala, escuta, aoEditar, aoMudarVoz }: Props)
   // Só a última resposta oferece o botão: nas antigas, a pergunta já passou.
   const ultima = conversa.mensagens.findLast((m) => m.de !== "aviso");
   const vazia = conversa.carregada && !conversa.mensagens.length && !conversa.pendentes.length && !ativa;
+  const falhou = ativa || conversa.pendentes.length ? undefined : paraRepetir(conversa.mensagens);
 
   return (
     <section className="conversa" aria-label="Conversa com a Cortana">
@@ -141,6 +154,8 @@ export function Conversa({ cortana, fala, escuta, aoEditar, aoMudarVoz }: Props)
             )}
           </article>
         ))}
+
+        {falhou && <button type="button" className="discreto repetir" disabled={!conectada} onClick={() => repetir(falhou)}>Tentar de novo</button>}
 
         {conversa.pendentes.map((p) => (
           <article key={p.chave} className="mensagem voce">

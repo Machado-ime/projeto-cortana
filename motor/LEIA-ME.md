@@ -45,7 +45,7 @@ Perguntas simples sobre agenda (hoje, amanhã, semana), tarefas abertas e vencim
 
 ## Arquivos anexados
 
-PDF, PNG, JPG, TXT e MD, até 10 MB, um por mensagem. O tipo é conferido pelo conteúdo. Se a sessão do Claude recomeçar (4 horas sem uso, 30 pedidos ou Parar), o arquivo vai de novo enquanto estiver entre as 10 últimas mensagens. Se a resposta falhar com ele, a cópia é apagada, para não derrubar as próximas.
+PDF, PNG, JPG, TXT e MD, até 10 MB, um por mensagem. O tipo é conferido pelo conteúdo. Se a sessão do Claude recomeçar (4 horas sem uso, 30 pedidos ou Parar), o arquivo vai de novo enquanto estiver entre as 10 últimas mensagens. Se for ele que derruba a resposta, a cópia é apagada, para não derrubar as próximas; em uma falha da internet ou do plano, ele fica.
 
 ## Resumo das 6h15
 
@@ -86,7 +86,9 @@ Em `~/.local/share/cortana/`, fora do projeto e do GitHub:
 
 | Arquivo | O que é |
 |---|---|
-| `conversa.json` | A conversa da tela. "Nova conversa" guarda a antiga com a data no nome |
+| `conversa.json` | A conversa da tela |
+| `conversa-*.json` | As anteriores. Dá para procurar, abrir e apagar em Configurações |
+| `danificada-*.json` | Só existe se o arquivo da conversa estragar: ele é posto de lado, não apagado |
 | `perfil.md` | O que ela sabe de você, uma linha por fato. Pode editar à mão |
 | `resumo.json`, `semana.json` | Se o resumo de hoje e o da semana já saíram |
 | `anexos/` | Cópia dos arquivos anexados. Some na conversa nova ou depois de 7 dias |
@@ -94,7 +96,7 @@ Em `~/.local/share/cortana/`, fora do projeto e do GitHub:
 | `remoto.json` | O endereço do uso pelo celular. Não existe enquanto ele está desligado |
 | `avisos.json` | Os últimos 200 avisos e quais foram lidos |
 
-O Claude Code também guarda uma cópia das conversas em `~/.claude/projects/`, inclusive o conteúdo dos arquivos anexados. Pela documentação, ele apaga as que passam de 30 dias; a conversa nova não apaga essa cópia. O que você escreve e o que ela lê (agenda, tarefas) vai para a Anthropic, para gerar a resposta.
+O Claude Code também guarda uma cópia das conversas em `~/.claude/projects/`, inclusive o conteúdo dos arquivos anexados. Pela documentação, ele apaga as que passam de 30 dias; apagar uma conversa em Configurações apaga também a cópia dela. O que você escreve e o que ela lê (agenda, tarefas) vai para a Anthropic, para gerar a resposta.
 
 ## Arquivos
 
@@ -104,6 +106,7 @@ O Claude Code também guarda uma cópia das conversas em `~/.claude/projects/`, 
 | `ferramentas.ts` | O que ela pode fazer; confirmação do Meal Planner |
 | `lembretes.ts`, `avisos.ts` | Lembretes e vencimentos pela conversa; os avisos na hora certa |
 | `compromissos.ts` | Compromisso novo: confere conflitos e monta o link da Google Agenda |
+| `conversas.ts`, `falhas.ts` | As conversas guardadas; os erros do Claude em português |
 | `anexos.ts`, `instantaneas.ts` | Arquivos anexados; perguntas respondidas sem o Claude |
 | `sistema.ts` | Dados do computador para o painel Sistema |
 | `openproject.ts` | Liga e desliga o OpenProject; lê, cria e muda tarefas nele |
@@ -161,7 +164,9 @@ cd ../frontend && npm install && npm start
 | "Conexão perdida. Tentando de novo" | Veja `systemctl --user status cortana`. A tela volta sozinha |
 | A página não abre | O WSL está fechado: abra um terminal do Ubuntu. Para ele não fechar sozinho, veja "Ubuntu sempre ligado" |
 | 5173 não responde certo, mas 5190 sim | Outro programa usa a porta 5173. Feche-o; a Cortana assume em 5 segundos |
-| "Não consegui responder" com aviso de login ou limite | Rode `claude` no terminal e veja se ele pede login ou avisa do limite do plano |
+| "Não consegui responder: estou sem internet" | Ela desiste em uns 10 segundos. Tarefas e vencimentos continuam funcionando. Quando a rede voltar, use **Tentar de novo** |
+| "Não consegui responder: o login do Claude venceu" | No terminal do Ubuntu, rode `claude auth login` |
+| "Não consegui responder: o limite do seu plano acabou" | Espere a hora que ela mostra e use **Tentar de novo** |
 
 ## Ubuntu sempre ligado
 

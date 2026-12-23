@@ -148,7 +148,7 @@ export async function nutrientesDaReceita(id, voltar) {
       await api("PUT", `${caminho(i.codigo)}/medidas`, { nome: i.medida, quantidade: q });
       aplicar(await ler(`receitas/${id}/nutrientes`));
     }) }, h("span", { className: "pequeno" }, `1 ${i.medida} pesa`), entrada("peso", "", { inputMode: "decimal", className: "curta", ariaLabel: `Peso de 1 ${i.medida} de ${i.nome} em ${i.unidade}` }), h("span", { className: "pequeno" }, i.unidade), h("button", { className: "leve" }, "Guardar"));
-    caixa.replaceChildren(h("h3", {}, "Nutrientes por porção"),
+    caixa.replaceChildren(...[h("h3", {}, "Nutrientes por porção"),
       h("p", {}, (falta ? "Pelo menos " : "") + resumo(r.por_porcao) + "."),
       problemas.length > 0 && h("p", { className: "aviso pequeno" }, `Ficou de fora da conta: ${problemas.map((i) => i.nome).join(", ")}. Resolva abaixo.`),
       h("details", { open: problemas.length > 0 }, h("summary", {}, "Conferir ingrediente por ingrediente"), h("ul", { className: "linhas" }, r.ingredientes.map((i) => h("li", {}, h("div", { className: "cresce" }, `${i.texto} de ${i.nome}`, h("br"),
@@ -158,7 +158,7 @@ export async function nutrientesDaReceita(id, voltar) {
         const q = lerNum(e.target.elements.gramas.value);
         if (Number.isNaN(q) || q === 0) throw new Error("Informe o peso em números ou deixe em branco.");
         aplicar(await api("PUT", `receitas/${id}/peso`, { gramas: q })); recado(q ? "Agora dá para anotar esta receita em gramas." : "Peso apagado.");
-      }) }, campo("Peso dela pronta, em g (opcional, para anotar em gramas)", entrada("gramas", r.rende_g == null ? "" : num(r.rende_g), { inputMode: "decimal" })), h("button", {}, "Guardar peso")));
+      }) }, campo("Peso dela pronta, em g (opcional, para anotar em gramas)", entrada("gramas", r.rende_g == null ? "" : num(r.rende_g), { inputMode: "decimal" })), h("button", {}, "Guardar peso"))].filter(Boolean));
   };
   aplicar(await ler(`receitas/${id}/nutrientes`));
   return caixa;

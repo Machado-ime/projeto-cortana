@@ -7,14 +7,18 @@ Uso:
   agenda.py amanha
   agenda.py semana         hoje e os próximos 6 dias
   agenda.py mes            hoje e os próximos 30 dias
+
+Com --json no fim, a mesma leitura sai pronta para outro programa.
 """
 
 # Não usa IA. Baixa um arquivo de calendário (formato iCal) e organiza o texto.
 import argparse
 import getpass  # pede um texto sem mostrá-lo na tela
+import json
 import os
 import re
 import sys
+import urllib.parse
 import urllib.request  # baixa páginas da internet
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
@@ -29,6 +33,7 @@ ARQUIVO = Path(
 LIMITE = 20 * 1024 * 1024  # tamanho máximo que aceitamos baixar
 DIAS = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM"]
 QUANTOS_DIAS = {"hoje": 1, "amanha": 1, "semana": 7, "mes": 31}
+CAMPOS = ("dia", "inicio", "fim", "titulo", "lugar", "livre")
 
 
 # ---------- 1. O endereço secreto ----------
@@ -37,6 +42,11 @@ QUANTOS_DIAS = {"hoje": 1, "amanha": 1, "semana": 7, "mes": 31}
 def endereco_valido(url):
     """Só aceita o endereço iCal secreto da própria Google Agenda."""
     return bool(re.fullmatch(r"https://calendar\.google\.com/calendar/ical/[^/\s]+/private-[^/\s]+/basic\.ics", url))
+
+
+def dono(url):
+    """O e-mail de quem é a agenda, que faz parte do endereço. Nunca é mostrado."""
+    return urllib.parse.unquote(url.split("/")[5]).lower()
 
 
 def guardar(enderecos):
@@ -119,6 +129,8 @@ def ler_eventos(texto):
         elif atual is not None and pilha[-1] == "VEVENT":  # ignora os alarmes
             fuso = re.search(r'TZID="?([^;:"]+)', parametros)
             atual.setdefault(nome, []).append((valor, fuso[1] if fuso else None))
+            if nome == "ATTENDEE" and re.search(r";PARTSTAT=DECLINED(;|$)", parametros, re.I):
+                atual.setdefault("RECUSADO POR", []).append(valor.lower().removeprefix("mailto:"))
     return eventos
 
 
@@ -185,8 +197,12 @@ def chave(quando):
     return quando.astimezone(timezone.utc) if isinstance(quando, datetime) else quando
 
 
-def compromissos(texto, primeiro_dia, dias, local):
-    """Lista (dia, hora de início ou None, hora de fim ou None, título, lugar)."""
+def compromissos(texto, primeiro_dia, dias, local, de_quem=""):
+    """Lista (dia, hora de início ou None, hora de fim ou None, título, lugar, livre).
+
+    "livre" é o que a Google Agenda marca como livre: está lá, mas não ocupa o
+    horário. O que você recusou fica de fora, como o que foi cancelado.
+    """
     eventos = [e for e in ler_eventos(texto) if "DTSTART" in e]
     # Uma ocorrência remarcada vem como um evento à parte, com RECURRENCE-ID.
     trocadas = {
@@ -219,16 +235,27 @@ def compromissos(texto, primeiro_dia, dias, local):
         except (ValueError, TypeError):
             print("Aviso: pulei um compromisso que não consegui entender.", file=sys.stderr)
             continue
-        if campo(evento, "STATUS") == "CANCELLED":
+        if campo(evento, "STATUS") == "CANCELLED" or de_quem in evento.get("RECUSADO POR", []):
             continue
+        # Na Google Agenda, o dia inteiro nasce livre, e o que tem hora, ocupado.
+        padrao = "OPAQUE" if isinstance(inicio, datetime) else "TRANSPARENT"
+        livre = (campo(evento, "TRANSP") or padrao) == "TRANSPARENT"
         for i in inicios:
             achados += por_dia(i, duracao, local, primeiro_dia, ultimo_dia,
-                               campo(evento, "SUMMARY") or "(sem título)", campo(evento, "LOCATION"))
-    # Dia inteiro primeiro, depois por horário.
-    return sorted(set(achados), key=lambda a: (a[0], a[1] or "", a[3]))
+                               campo(evento, "SUMMARY") or "(sem título)", campo(evento, "LOCATION"), livre)
+    return juntar(achados)
 
 
-def por_dia(inicio, duracao, local, primeiro_dia, ultimo_dia, titulo, lugar):
+def juntar(achados):
+    """Dia inteiro primeiro, depois por horário. O mesmo convite em duas agendas
+    aparece uma vez, e basta estar ocupado em uma delas."""
+    unicos = {}
+    for *resto, livre in achados:
+        unicos[tuple(resto)] = livre and unicos.get(tuple(resto), True)
+    return sorted(((*a, livre) for a, livre in unicos.items()), key=lambda a: (a[0], a[1] or "", a[3]))
+
+
+def por_dia(inicio, duracao, local, primeiro_dia, ultimo_dia, titulo, lugar, livre):
     """Reparte um compromisso pelos dias pedidos em que ele acontece."""
     if isinstance(inicio, datetime):
         comeca, termina = inicio.astimezone(local), (inicio + duracao).astimezone(local)
@@ -241,10 +268,10 @@ def por_dia(inicio, duracao, local, primeiro_dia, ultimo_dia, titulo, lugar):
     while dia <= min(fim, ultimo_dia):
         if isinstance(inicio, datetime):
             de = f"{comeca:%H:%M}" if dia == comeca.date() else "00:00"
-            ate = f"{termina:%H:%M}" if dia == fim else "24:00"
-            yield (dia, de, ate, titulo, lugar)
+            ate = f"{termina:%H:%M}" if dia == termina.date() else "24:00"
+            yield (dia, de, ate, titulo, lugar, livre)
         else:
-            yield (dia, None, None, titulo, lugar)
+            yield (dia, None, None, titulo, lugar, livre)
         dia += timedelta(days=1)
 
 
@@ -260,9 +287,11 @@ def montar_texto(achados, primeiro_dia, dias, hoje):
             continue
         marca = {0: " (hoje)", 1: " (amanhã)"}.get((dia - hoje).days, "")
         linhas = [f"{DIAS[dia.weekday()]} {dia:%d/%m}{marca}"]
-        for _, de, ate, titulo, lugar in do_dia:
+        for _, de, ate, titulo, lugar, livre in do_dia:
             horario = "dia todo" if de is None else de if de == ate else f"{de}-{ate}"
-            linhas.append(f"  {horario:<11}  {titulo}" + (f"  [{lugar}]" if lugar else ""))
+            # Só ganha a nota o que foge do comum: hora livre ou dia inteiro ocupado.
+            nota = "" if livre == (de is None) else "  (livre)" if livre else "  (ocupado)"
+            linhas.append(f"  {horario:<11}  {titulo}" + (f"  [{lugar}]" if lugar else "") + nota)
         partes.append("\n".join(linhas))
     return "\n\n".join(partes) or "Nenhum compromisso nesse período."
 
@@ -270,7 +299,9 @@ def montar_texto(achados, primeiro_dia, dias, hoje):
 def main():
     leitor = argparse.ArgumentParser(description="Agenda do Cortana (só leitura)")
     leitor.add_argument("comando", choices=["configurar", *QUANTOS_DIAS])
-    comando = leitor.parse_args().comando
+    leitor.add_argument("--json", action="store_true", help="para outro programa ler")
+    pedido = leitor.parse_args()
+    comando = pedido.comando
     if comando == "configurar":
         return configurar()
 
@@ -289,10 +320,13 @@ def main():
         for url in ARQUIVO.read_text().split():
             if not endereco_valido(url):
                 raise ValueError("o endereço guardado é inválido")
-            achados += compromissos(baixar(url), primeiro, dias, local)
+            achados += compromissos(baixar(url), primeiro, dias, local, dono(url))
     except ValueError as erro:
         sys.exit(f"Não deu para ler a agenda: {erro}")
-    achados.sort(key=lambda a: (a[0], a[1] or "", a[3]))
+    achados = juntar(achados)
+    if pedido.json:
+        return print(json.dumps([dict(zip(CAMPOS, (str(dia), *resto))) for dia, *resto in achados],
+                                ensure_ascii=False))
     if comando == "mes":
         # O período passa de um mês para outro, e às vezes de um ano para outro.
         print(f"Período: {primeiro:%d/%m/%Y} a {primeiro + timedelta(days=dias - 1):%d/%m/%Y}\n")

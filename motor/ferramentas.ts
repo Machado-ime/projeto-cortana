@@ -58,8 +58,9 @@ export function momentoPorExtenso(momento: string, agora = new Date()): string {
 }
 
 export async function descricaoDa(numero: number): Promise<string> {
-  const texto = await readFile(process.env.CORTANA_TAREFAS || `${RAIZ}tarefas/dados/tarefas.json`, "utf-8").catch(() => "[]");
-  const tarefa = (JSON.parse(texto) as { numero: number; descricao: string }[]).find((t) => t.numero === numero);
+  const dados = JSON.parse(await readFile(process.env.CORTANA_TAREFAS || `${RAIZ}tarefas/dados/tarefas.json`, "utf-8").catch(() => "[]"));
+  const lista = (dados.tarefas ?? dados) as { numero: number; descricao: string }[];
+  const tarefa = lista.find((t) => t.numero === numero);
   if (!tarefa) throw new Error(`Não existe tarefa com o número ${numero}.`);
   return limpar(tarefa.descricao);
 }
@@ -74,7 +75,9 @@ export function criarAcoes(aprovacoes: Aprovacoes) {
   };
   const mudar = (titulo: string, detalhe: string, argumentos: string[]) => emFila(async () => {
     const r = await aprovacoes.pedir(titulo, detalhe);
-    return r === "aprovado" ? rodar(TAREFAS, argumentos) : recusa(r);
+    if (r === "aprovado") return rodar(TAREFAS, argumentos);
+    // Com a lista à mão, a resposta depois de um "Negar" não descreve o que não aconteceu.
+    return r === "negado" ? `${recusa(r)}\nA lista continua assim:\n${await rodar(TAREFAS, ["listar"])}` : recusa(r);
   });
   return {
     lerAgenda: (periodo: "hoje" | "amanha" | "semana" | "mes") => rodar("agenda/agenda.py", [periodo]),

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { DE_FORA, GOOGLE_AGENDA, MEAL_PLANNER, OPENPROJECT } from "../configuracao";
 import type { Cortana } from "../usarCortana";
 import { Aparelhos } from "./Aparelhos";
+import { ConversasAnteriores } from "./Conversas";
 import { Sistema } from "./Sistema";
 
 export type NomeModulo = "projetos" | "tarefas" | "sistema" | "configuracoes";
@@ -74,7 +75,6 @@ function Projetos({ cortana }: { cortana: Cortana }) {
 }
 
 export function Detalhe({ modulo, cortana, aoFechar }: { modulo: NomeModulo; cortana: Cortana; aoFechar: () => void }) {
-  const [confirmar, setConfirmar] = useState(false);
   const { conexao, ativa } = cortana;
   const m = MODULOS[modulo];
   const conectada = conexao === "conectada";
@@ -86,10 +86,9 @@ export function Detalhe({ modulo, cortana, aoFechar }: { modulo: NomeModulo; cor
       {modulo === "sistema" && <Sistema cortana={cortana} />}
       {modulo === "configuracoes" && (
         <>
-          <p>Começar uma conversa nova limpa esta tela. A atual fica guardada no seu computador, e a memória do seu perfil não muda.</p>
-          {confirmar
-            ? <div className="acoes"><button type="button" className="discreto" onClick={() => { void cortana.novaConversa(); aoFechar(); }}>Sim, começar</button><button type="button" className="discreto" onClick={() => setConfirmar(false)}>Cancelar</button></div>
-            : <button type="button" className="discreto" disabled={!conectada || !!ativa} onClick={() => setConfirmar(true)}>Nova conversa</button>}
+          <p>Uma conversa nova limpa esta tela. A atual vai para a lista abaixo, e a memória do seu perfil não muda.</p>
+          <button type="button" className="discreto" disabled={!conectada || !!ativa} onClick={() => { void cortana.novaConversa(); aoFechar(); }}>Nova conversa</button>
+          <ConversasAnteriores cortana={cortana} aoAbrir={aoFechar} />
           {DE_FORA ? <p><button type="button" className="discreto" disabled={!conectada} onClick={() => void cortana.sair()}>Sair deste aparelho</button></p> : <Aparelhos />}
         </>
       )}

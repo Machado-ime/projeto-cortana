@@ -19,7 +19,7 @@ export function Aparelhos() {
   if (!situacao) return falha ? <p role="alert">{falha}</p> : null;
   const { endereco, codigo, aparelhos } = situacao;
   return (
-    <div className="aparelhos">
+    <div className="guardados">
       <h3>Aparelhos</h3>
       {!endereco && <p>O acesso pelo celular ainda não foi ligado.</p>}
       {codigo && (

@@ -113,14 +113,17 @@ a.modulo { color: inherit; text-decoration: none; }
 .programas div { display: flex; justify-content: space-between; gap: 16px; }
 .programas dd { flex: none; }
 
-/* ---------- aparelhos e entrada ---------- */
-.aparelhos { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--linha); overflow-wrap: anywhere; }
-.aparelhos h3 { margin: 0 0 8px; font-size: 14px; font-weight: 400; color: var(--ciano); }
-.aparelhos .codigo { font-size: 30px; line-height: 1.3; letter-spacing: 0.08em; color: #fff; font-variant-numeric: tabular-nums; }
-.aparelhos ul { margin-top: 10px; padding: 0; list-style: none; }
-.aparelhos li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; }
-.aparelhos li button { flex: none; align-self: center; }
-.aparelhos small { display: block; color: var(--texto-fraco); font-size: 12px; }
+/* ---------- conversas anteriores, aparelhos e entrada ---------- */
+.guardados { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--linha); overflow-wrap: anywhere; }
+.guardados h3 { margin: 0 0 8px; font-size: 14px; font-weight: 400; color: var(--ciano); }
+.guardados .codigo { font-size: 30px; line-height: 1.3; letter-spacing: 0.08em; color: #fff; font-variant-numeric: tabular-nums; }
+.guardados ul { margin-top: 10px; padding: 0; list-style: none; }
+.guardados li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; }
+.guardados li button { flex: none; align-self: center; }
+.guardados li .acoes { flex: none; margin: 0; }
+.guardados input { width: 100%; padding: 7px 11px; border: 1px solid var(--linha); border-radius: 3px; background: rgba(6, 20, 42, 0.85); }
+.guardados input::placeholder { color: var(--texto-fraco); opacity: 1; }
+.guardados small { display: block; color: var(--texto-fraco); font-size: 12px; }
 .detalhe p[role="alert"] { color: var(--aviso); }
 .entrada { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 20px; background: linear-gradient(180deg, var(--fundo-alto), var(--fundo) 60%); }
 .entrada h1 { font-size: 24px; font-weight: 400; letter-spacing: 0.22em; }
@@ -146,9 +149,14 @@ a.modulo { color: inherit; text-decoration: none; }
 .mensagem.voce { align-self: flex-end; max-width: 88%; padding: 9px 13px 11px; border: 1px solid var(--linha); border-radius: 4px; background: rgba(24, 72, 132, 0.36); }
 .mensagem.voce header { color: var(--texto-fraco); }
 .mensagem.aviso header, .mensagem.aviso { color: var(--aviso); }
-.mensagem > * + p, .mensagem > p + *, .mensagem > ul + *, .mensagem > ol + *, .mensagem > pre + * { margin-top: 9px; }
+.mensagem > * + p, .mensagem > p + *, .mensagem > ul + *, .mensagem > ol + *, .mensagem > pre + *, .mensagem > * + .tabela, .mensagem > .tabela + * { margin-top: 9px; }
 .mensagem > header + * { margin-top: 0; }
 .mensagem ul, .mensagem ol { padding-left: 21px; }
+.mensagem hr { margin: 14px 0; border: 0; border-top: 1px solid var(--linha); }
+.tabela { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--linha-forte) transparent; }
+.tabela table { border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.tabela th, .tabela td { padding: 5px 14px 5px 0; border-bottom: 1px solid var(--linha); text-align: left; vertical-align: top; overflow-wrap: normal; }
+.tabela th { font-weight: 400; color: var(--texto-fraco); font-size: 13px; }
 .mensagem .titulo { font-size: 16px; color: #fff; }
 code { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: 0.88em; padding: 1px 5px; border-radius: 3px; background: rgba(95, 180, 255, 0.14); }
 pre { overflow-x: auto; padding: 10px 12px; border: 1px solid var(--linha); border-radius: 3px; background: rgba(0, 4, 12, 0.7); }

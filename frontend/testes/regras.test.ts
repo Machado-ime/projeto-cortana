@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { motivoDaRecusa } from "../src/motor/anexo";
-import { abreAGoogleAgenda, avancar, comandoBarrado, conversaVazia, nomeDaAtividade, ultimaFalhou, type EstadoDoMotor } from "../src/motor/conversa";
+import { abreAGoogleAgenda, avancar, comandoBarrado, conversaVazia, nomeDaAtividade, paraRepetir, ultimaFalhou, type EstadoDoMotor } from "../src/motor/conversa";
 import { duracao, nomeDoPrograma, tamanho, uso, velocidade } from "../src/motor/sistema";
 
 const estado = (e: Partial<EstadoDoMotor> = {}): EstadoDoMotor => ({ mensagens: [], execucao: null, pedidos: [], avisos: [], modelo: "m", ...e });
@@ -52,6 +52,12 @@ describe("conversa", () => {
     const m = (id: string, de: "cortana" | "aviso") => ({ id, de, texto: "", hora: 1 });
     const lembrete = m("tarefa-1-2026-12-22T15:00", "aviso");
     expect([[], [m("a", "cortana"), lembrete], [m("b", "aviso")], [m("b", "aviso"), lembrete]].map(ultimaFalhou)).toEqual([false, false, true, true]);
+  });
+  it("só a última pergunta que falhou pode ser repetida", () => {
+    const m = (id: string, de: "voce" | "cortana" | "aviso", falha?: string) => ({ id, de, texto: "", hora: 1, falha });
+    expect(paraRepetir([m("p", "voce"), m("c", "cortana", "claude"), m("a", "aviso", "claude")])).toBe("p");
+    expect(paraRepetir([m("p", "voce"), m("a", "aviso", "claude"), m("tarefa-1-2026-12-22T15:00", "aviso")])).toBe("p");
+    for (const nao of [[], [m("p", "voce"), m("c", "cortana")], [m("p", "voce"), m("a", "aviso", "claude"), m("q", "voce")], [m("a", "aviso")]]) expect(paraRepetir(nao)).toBeUndefined();
   });
   it("o botão do compromisso só abre a Google Agenda", () => {
     expect(abreAGoogleAgenda("https://calendar.google.com/calendar/render?action=TEMPLATE")).toBe(true);
