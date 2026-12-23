@@ -38,7 +38,7 @@ O limite: um programa malicioso já rodando no seu usuário teria o mesmo acesso
 
 ## Resumo das 6h15
 
-De segunda a sexta, a partir das 6h15, aparece sozinho na conversa. Se o computador estava desligado, sai quando ligar, até o meio-dia. Uma vez por dia; se falhar, tenta até 3 vezes, com 10 minutos de intervalo. O horário está em `resumo.ts`.
+De segunda a sexta, a partir das 6h15, aparece sozinho na conversa. Se o computador estava desligado ou suspenso, sai quando ele voltar, até o meio-dia. Uma vez por dia; se falhar, tenta até 3 vezes, com 10 minutos de intervalo. O horário está em `resumo.ts`.
 
 ## Avisos de lembretes e vencimentos
 
@@ -102,6 +102,15 @@ cd ../frontend && npm install && npm start
 | Aparece | O que fazer |
 |---|---|
 | "Conexão perdida. Tentando de novo" | Veja `systemctl --user status cortana`. A tela volta sozinha |
-| A página não abre | O WSL está fechado: abra um terminal do Ubuntu |
+| A página não abre | O WSL está fechado: abra um terminal do Ubuntu. Para ele não fechar sozinho, veja "Ubuntu sempre ligado" |
 | 5173 não responde certo, mas 5190 sim | Outro programa usa a porta 5173. Feche-o; a Cortana assume em 5 segundos |
 | "Não consegui responder" com aviso de login ou limite | Rode `claude` no terminal e veja se ele pede login ou avisa do limite do plano |
+
+## Ubuntu sempre ligado
+
+O WSL fecha o Ubuntu segundos depois que o último terminal é fechado, e a Cortana para junto. Duas coisas no Windows evitam isso:
+
+- **Atalho na pasta Inicializar** (`Win+R`, `shell:startup`), "Ubuntu em segundo plano (Cortana)". Ao entrar no Windows, roda sem janela `conhost.exe --headless wsl.exe -d Ubuntu-24.04 --exec sleep infinity`, que mantém o Ubuntu aberto.
+- **`.wslconfig`**, na pasta do usuário do Windows: `instanceIdleTimeout=-1` em `[general]` e `vmIdleTimeout=-1` em `[wsl2]`. Só vale depois que o WSL inteiro reinicia.
+
+Para desfazer, apague o atalho e essas duas linhas. Nada disso impede o notebook de suspender.
