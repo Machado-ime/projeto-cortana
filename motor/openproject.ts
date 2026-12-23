@@ -1,5 +1,9 @@
 // O OPENPROJECT é outro programa, neste computador: a Cortana só o liga, desliga
-// e fala com ele pela API. Ler é livre; criar espera o "Aprovar" da tela.
+// e fala com ele pela API. Ler é livre; o que grava espera o "Aprovar" da tela.
+// Antes de pedir a aprovação, o próprio OpenProject confere a mudança (os "form"
+// da API), e a tela mostra o antes e o depois. Nada aqui apaga.
+// Por que não o MCP dele: são 25 ferramentas, que pesariam em toda mensagem, e a
+// tela mostraria códigos internos em vez de nomes. A API faz o mesmo e mais.
 // O código dele não entra neste projeto. Instalar: ver LEIA-ME.md.
 
 import { execFile } from "node:child_process";
@@ -14,7 +18,9 @@ export type Situacao = "ausente" | "desligado" | "ligando" | "ligado";
 
 export const ATIVIDADES_DO_OPENPROJECT: Record<string, string> = {
   listar_projetos: "Lendo o OpenProject", listar_tarefas_do_projeto: "Lendo o OpenProject",
-  criar_tarefa_no_projeto: "Preparando a tarefa do projeto", ligar_openproject: "Ligando o OpenProject",
+  ver_tarefa_do_projeto: "Lendo o OpenProject", criar_tarefa_no_projeto: "Preparando a tarefa do projeto", mudar_tarefa_do_projeto: "Preparando a mudança no projeto",
+  relacionar_tarefas_do_projeto: "Preparando a relação entre tarefas", comentar_tarefa_do_projeto: "Preparando o comentário",
+  registrar_horas_no_projeto: "Preparando o registro de horas", criar_projeto: "Preparando o projeto", ligar_openproject: "Ligando o OpenProject",
 };
 
 const systemctl = (...argumentos: string[]) => new Promise<{ certo: boolean; texto: string }>((ok) => {
@@ -23,6 +29,14 @@ const systemctl = (...argumentos: string[]) => new Promise<{ certo: boolean; tex
 
 type Item = Record<string, any>;
 const data = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "");
+const simples = (t: string) => limpar(t).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const horas = (iso: string | null) => {
+  const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?.*)?$/.exec(iso ?? "");
+  return m ? `${Number(m[1] ?? 0) * 24 + Number(m[2] ?? 0)}h${(m[3] ?? "0").padStart(2, "0")}` : "0h00";
+};
+export const RELACOES = { depois_de: ["follows", "só começa depois de"], antes_de: ["precedes", "termina antes de começar"], bloqueia: ["blocks", "bloqueia"],
+  exige: ["requires", "exige"], duplica: ["duplicates", "duplica"], relacionada: ["relates", "tem relação com"] } as const;
+type Campos = { titulo?: string; descricao?: string; tipo?: string; estado?: string; prioridade?: string; inicio?: string; prazo?: string; progresso?: number; pai?: number };
 const paraIso = (d: string) => { prazoPorExtenso(d); return d.split("/").reverse().join("-"); };
 
 export class OpenProject {
@@ -54,15 +68,16 @@ export class OpenProject {
     if (!r.certo) throw new Error(`Não consegui ${acao} o OpenProject.`);
   }
 
-  private async pedir(caminho: string, corpo?: object): Promise<Item> {
+  private async pedir(caminho: string, corpo?: object, metodo = corpo ? "POST" : "GET"): Promise<Item> {
     const s = await this.situacao();
     if (s === "ausente") throw new Error("O OpenProject não está instalado neste computador.");
     if (s !== "ligado") throw new Error(s === "ligando" ? "O OpenProject ainda está ligando. Leva cerca de dois minutos." : "O OpenProject está desligado. Dá para ligar em Projetos, no HUD, ou com ligar_openproject.");
     const r = await fetch(`${this.endereco}/api/v3/${caminho}`, {
-      method: corpo ? "POST" : "GET", redirect: "error", signal: AbortSignal.timeout(30_000), body: corpo && JSON.stringify(corpo),
+      method: metodo, redirect: "error", signal: AbortSignal.timeout(30_000), body: corpo && JSON.stringify(corpo),
       headers: { authorization: `Basic ${Buffer.from(`apikey:${this.chave()}`).toString("base64")}`, ...(corpo && { "content-type": "application/json" }) },
     });
     const d = await r.json().catch(() => ({})) as Item;
+    if (r.status === 409) throw new Error("A tarefa mudou no OpenProject enquanto o pedido esperava. NADA FOI ALTERADO; leia de novo e refaça.");
     if (!r.ok) throw new Error(`O OpenProject recusou: ${limpar(String(d.message ?? `erro ${r.status}`))}`);
     return d;
   }
@@ -72,45 +87,195 @@ export class OpenProject {
     return d._embedded.elements.filter((p: Item) => p.active).map((p: Item) => `[${p.id}] ${limpar(p.name)}`).join("\n") || "Nenhum projeto.";
   }
 
-  async tarefas(projeto?: number): Promise<string> {
-    // Sem filtro, a API já devolve só as abertas.
-    const ordem = encodeURIComponent('[["dueDate","asc"]]');
-    const d = await this.pedir(`${projeto ? `projects/${projeto}/` : ""}work_packages?pageSize=100&sortBy=${ordem}`);
+  async tarefas({ projeto, busca, concluidas }: { projeto?: number; busca?: string; concluidas?: boolean } = {}): Promise<string> {
+    const filtros = [...(concluidas ? [] : [{ status: { operator: "o", values: null } }]), ...(busca ? [{ subjectOrId: { operator: "**", values: [limpar(busca)] } }] : [])];
+    const consulta = new URLSearchParams({ pageSize: "100", sortBy: '[["dueDate","asc"]]', filters: JSON.stringify(filtros) });
+    const d = await this.pedir(`${projeto ? `projects/${projeto}/` : ""}work_packages?${consulta}`);
     const linhas = d._embedded.elements.map((t: Item) => {
       const l = t._links;
       const partes = [l.type?.title, l.status?.title, t.dueDate ?? t.date ? `prazo ${data(t.dueDate ?? t.date)}` : "sem prazo", l.assignee?.title && `com ${l.assignee.title}`, !projeto && `projeto ${l.project?.title}`];
       return `#${t.id} ${limpar(t.subject)} (${partes.filter(Boolean).map((p) => limpar(String(p))).join(", ")})`;
     });
     if (d.total > linhas.length) linhas.push(`Mostrando ${linhas.length} de ${d.total}. O resto está em ${this.endereco}.`);
-    return linhas.join("\n") || "Nenhuma tarefa aberta.";
+    return linhas.join("\n") || (concluidas ? "Nenhuma tarefa." : "Nenhuma tarefa aberta.");
   }
 
-  async criar(aprovacoes: Aprovacoes, t: { projeto: number; titulo: string; descricao?: string; inicio?: string; prazo?: string }): Promise<string> {
-    const titulo = limpar(t.titulo), descricao = limpar(t.descricao ?? "");
-    if (!titulo) throw new Error("A tarefa precisa de um título.");
-    const corpo = { subject: titulo, ...(descricao && { description: { raw: descricao } }), ...(t.inicio && { startDate: paraIso(t.inicio) }), ...(t.prazo && { dueDate: paraIso(t.prazo) }) };
-    if (corpo.startDate && corpo.dueDate && corpo.startDate > corpo.dueDate) throw new Error("O início não pode ser depois do prazo.");
-    const { name } = await this.pedir(`projects/${t.projeto}`);
-    const r = await aprovacoes.pedir("Criar tarefa no OpenProject", [
-      titulo, `Projeto: ${limpar(name)}`, ...(t.inicio ? [`Início: ${prazoPorExtenso(t.inicio)}`] : []),
-      `Prazo: ${t.prazo ? prazoPorExtenso(t.prazo) : "sem prazo"}`, ...(descricao ? [`Descrição: ${descricao}`] : []),
-    ].join("\n"));
-    if (r !== "aprovado") return recusa(r);
-    const nova = await this.pedir(`projects/${t.projeto}/work_packages`, corpo);
-    return `Criada no OpenProject: #${nova.id} ${limpar(nova.subject)}, em "${limpar(name)}". Link: ${this.endereco}/work_packages/${nova.id}`;
+  async ver(numero: number): Promise<string> {
+    const filtro = encodeURIComponent(JSON.stringify([{ involved: { operator: "=", values: [String(numero)] } }]));
+    const t = await this.pedir(`work_packages/${numero}`);
+    const relacoes = (await this.pedir(`relations?filters=${filtro}&pageSize=100`))._embedded.elements as Item[];
+    const comentarios = ((await this.pedir(`work_packages/${numero}/activities`))._embedded.elements as Item[]).filter((a) => a.comment?.raw).slice(-5);
+    const l = t._links;
+    const id = (link: Item) => String(link?.href ?? "").split("/").pop();
+    return [
+      `#${t.id} ${limpar(t.subject)}`,
+      `Projeto: ${l.project?.title} | Tipo: ${l.type?.title} | Estado: ${l.status?.title} | Prioridade: ${l.priority?.title}`,
+      `Início: ${data(t.startDate ?? t.date) || "sem data"} | Prazo: ${data(t.dueDate ?? t.date) || "sem prazo"} | Progresso: ${t.percentageDone ?? 0}% | Horas registradas: ${horas(t.spentTime)}`,
+      ...(l.parent?.href ? [`Faz parte de: #${id(l.parent)} ${l.parent.title}`] : []),
+      ...(l.children ?? []).map((f: Item) => `Contém: #${id(f)} ${f.title}`),
+      ...(t.description?.raw ? [`Descrição: ${t.description.raw}`] : []),
+      ...relacoes.map((r) => {
+        const frase = Object.values(RELACOES).find(([tipo]) => tipo === r.type)?.[1] ?? r.type;
+        return `Relação: #${id(r._links.from)} ${r._links.from.title} | ${frase} | #${id(r._links.to)} ${r._links.to.title}`;
+      }),
+      ...comentarios.map((c) => `Comentário (${new Date(c.createdAt).toLocaleDateString("pt-BR")}): ${c.comment.raw}`),
+    ].map(limpar).join("\n");
+  }
+
+  /** Um "form" da API confere sem gravar. Os erros vêm antes de incomodar o usuário. */
+  private async conferir(caminho: string, corpo: object): Promise<Item> {
+    const d = (await this.pedir(caminho, corpo))._embedded as Item;
+    const erros = Object.values(d.validationErrors as Record<string, Item>).map((e) => limpar(e.message));
+    if (erros.length) throw new Error(`O OpenProject não aceita: ${erros.join(" ")} NADA FOI ALTERADO.`);
+    return d;
+  }
+
+  /** Troca nomes por códigos, só entre os valores que o OpenProject permite neste caso. */
+  private escolher(form: Item, campo: string, nome: string): Item {
+    const opcoes = (form.schema[campo]?._embedded?.allowedValues ?? []) as Item[];
+    const achada = opcoes.find((o) => simples(o.name) === simples(nome));
+    if (!achada) throw new Error(`"${limpar(nome)}" não serve aqui. Opções: ${opcoes.map((o) => limpar(o.name)).join(", ") || "nenhuma"}.`);
+    return { href: achada._links.self.href };
+  }
+
+  private async montar(form: string, base: object, c: Campos): Promise<{ corpo: Item; antes: Item; depois: Item }> {
+    const vazio = await this.conferir(form, { subject: "-", ...base });
+    const tipo = c.tipo && this.escolher(vazio, "type", c.tipo);
+    // Marco tem um dia só ("date"), e as opções mudam com o tipo.
+    const comTipo = tipo ? await this.conferir(form, { subject: "-", ...base, _links: { type: tipo } }) : vazio;
+    const marco = "date" in comTipo.payload;
+    if (marco && c.inicio && c.prazo && c.inicio !== c.prazo) throw new Error("Um marco tem um dia só: use apenas o prazo.");
+    if (!marco && c.inicio && c.prazo && paraIso(c.inicio) > paraIso(c.prazo)) throw new Error("O início não pode ser depois do prazo.");
+    const titulo = c.titulo === undefined ? undefined : limpar(c.titulo);
+    if (titulo === "") throw new Error("A tarefa precisa de um título.");
+    const dia = c.prazo ?? c.inicio;
+    const corpo: Item = {
+      ...base, ...(titulo && { subject: titulo }), ...(c.descricao !== undefined && { description: { raw: limpar(c.descricao) } }),
+      ...(marco ? dia && { date: paraIso(dia) } : { ...(c.inicio && { startDate: paraIso(c.inicio) }), ...(c.prazo && { dueDate: paraIso(c.prazo) }) }),
+      ...(c.progresso !== undefined && { percentageDone: c.progresso }),
+      _links: {
+        ...(tipo && { type: tipo }), ...(c.estado && { status: this.escolher(comTipo, "status", c.estado) }),
+        ...(c.prioridade && { priority: this.escolher(comTipo, "priority", c.prioridade) }), ...(c.pai && { parent: { href: `/api/v3/work_packages/${c.pai}` } }),
+      },
+    };
+    return { corpo, antes: vazio.payload, depois: (await this.conferir(form, corpo)).payload };
+  }
+
+  private descrever(p: Item): Record<string, string> {
+    const l = p._links;
+    const dia = (iso: string | null) => (iso ? prazoPorExtenso(data(iso)) : "");
+    return Object.fromEntries(Object.entries({
+      Título: p.subject, Tipo: l.type?.title, Estado: l.status?.title, Prioridade: l.priority?.title, "Faz parte de": l.parent?.title,
+      Início: dia(p.startDate), Prazo: dia(p.dueDate ?? p.date), Progresso: p.percentageDone == null ? "" : `${p.percentageDone}%`, Descrição: p.description?.raw,
+    }).map(([k, v]) => [k, limpar(String(v ?? ""))]));
+  }
+
+  private async gravar(aprovacoes: Aprovacoes, titulo: string, linhas: string[], acao: () => Promise<string>): Promise<string> {
+    const r = await aprovacoes.pedir(titulo, linhas.join("\n"));
+    return r === "aprovado" ? acao() : recusa(r);
+  }
+
+  private async nome(numero: number): Promise<string> {
+    const t = await this.pedir(`work_packages/${numero}`);
+    return `#${t.id} ${limpar(t.subject)}`;
+  }
+
+  async criar(aprovacoes: Aprovacoes, { projeto, ...campos }: Campos & { projeto: number; titulo: string }): Promise<string> {
+    const { name } = await this.pedir(`projects/${projeto}`);
+    const { corpo, depois } = await this.montar(`projects/${projeto}/work_packages/form`, {}, campos);
+    const { Título, Prazo, ...resto } = this.descrever(depois);
+    const linhas = [Título, `Projeto: ${limpar(name)}`, `Prazo: ${Prazo || "sem prazo"}`, ...Object.entries(resto).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`)];
+    return this.gravar(aprovacoes, "Criar tarefa no OpenProject", linhas, async () => {
+      const nova = await this.pedir(`projects/${projeto}/work_packages`, corpo);
+      return `Criada no OpenProject: #${nova.id} ${limpar(nova.subject)}, em "${limpar(name)}". Link: ${this.endereco}/work_packages/${nova.id}`;
+    });
+  }
+
+  async mudarTarefa(aprovacoes: Aprovacoes, { numero, ...campos }: Campos & { numero: number }): Promise<string> {
+    const t = await this.pedir(`work_packages/${numero}`);
+    // Com a versão lida agora, uma mudança feita por fora durante a espera é recusada (409).
+    const { corpo, antes, depois } = await this.montar(`work_packages/${numero}/form`, { subject: t.subject, lockVersion: t.lockVersion }, campos);
+    const a = this.descrever(antes), d = this.descrever(depois);
+    const linhas = Object.keys(d).filter((k) => a[k] !== d[k]).map((k) => `${k}: ${a[k] || "vazio"} → ${d[k] || "vazio"}`);
+    if (!linhas.length) return "Nada a mudar: a tarefa já está assim.";
+    return this.gravar(aprovacoes, "Mudar tarefa no OpenProject", [`#${numero} ${limpar(t.subject)}`, ...linhas], async () => {
+      await this.pedir(`work_packages/${numero}`, corpo, "PATCH");
+      return `Mudada no OpenProject: #${numero}. ${linhas.join("; ")}`;
+    });
+  }
+
+  async relacionar(aprovacoes: Aprovacoes, e: { numero: number; relacao: keyof typeof RELACOES; outra: number }): Promise<string> {
+    const [tipo, frase] = RELACOES[e.relacao];
+    const agenda = tipo === "follows" || tipo === "precedes" ? ["O OpenProject pode mover as datas por causa disso."] : [];
+    return this.gravar(aprovacoes, "Relacionar tarefas no OpenProject", [await this.nome(e.numero), frase, await this.nome(e.outra), ...agenda], async () => {
+      await this.pedir(`work_packages/${e.numero}/relations`, { type: tipo, _links: { to: { href: `/api/v3/work_packages/${e.outra}` } } });
+      const datas = agenda.length ? await Promise.all([e.numero, e.outra].map(async (n) => {
+        const t = await this.pedir(`work_packages/${n}`);
+        return `#${n} agora: ${data(t.startDate ?? t.date) || "sem início"} a ${data(t.dueDate ?? t.date) || "sem prazo"}`;
+      })) : [];
+      return [`Relação criada: #${e.numero} ${frase} #${e.outra}.`, ...datas].join("\n");
+    });
+  }
+
+  async comentar(aprovacoes: Aprovacoes, e: { numero: number; texto: string }): Promise<string> {
+    const texto = limpar(e.texto);
+    if (!texto) throw new Error("O comentário está vazio.");
+    return this.gravar(aprovacoes, "Comentar no OpenProject", [await this.nome(e.numero), `Comentário: ${texto}`], async () => {
+      await this.pedir(`work_packages/${e.numero}/activities`, { comment: { raw: texto } });
+      return `Comentário gravado em #${e.numero}.`;
+    });
+  }
+
+  async registrarHoras(aprovacoes: Aprovacoes, e: { numero: number; minutos: number; dia: string; atividade?: string; comentario?: string }): Promise<string> {
+    const comentario = limpar(e.comentario ?? "");
+    const base = { hours: `PT${Math.floor(e.minutos / 60)}H${e.minutos % 60}M`, spentOn: paraIso(e.dia), ...(comentario && { comment: { raw: comentario } }) };
+    const entity = { href: `/api/v3/work_packages/${e.numero}` };
+    const form = await this.conferir("time_entries/form", { ...base, _links: { entity } });
+    const corpo = { ...base, _links: { entity, ...(e.atividade && { activity: this.escolher(form, "activity", e.atividade) }) } };
+    await this.conferir("time_entries/form", corpo);
+    const linhas = [await this.nome(e.numero), `Tempo: ${horas(base.hours)}`, `Dia: ${prazoPorExtenso(e.dia)}`, ...(e.atividade ? [`Atividade: ${limpar(e.atividade)}`] : []), ...(comentario ? [`Comentário: ${comentario}`] : [])];
+    return this.gravar(aprovacoes, "Registrar horas no OpenProject", linhas, async () => {
+      await this.pedir("time_entries", corpo);
+      return `Registrado: ${horas(base.hours)} em #${e.numero}.`;
+    });
+  }
+
+  async criarProjeto(aprovacoes: Aprovacoes, e: { nome: string; descricao?: string }): Promise<string> {
+    const nome = limpar(e.nome), descricao = limpar(e.descricao ?? "");
+    const corpo = { name: nome, ...(descricao && { description: { raw: descricao } }) };
+    await this.conferir("projects/form", corpo);
+    return this.gravar(aprovacoes, "Criar projeto no OpenProject", [nome, ...(descricao ? [`Descrição: ${descricao}`] : [])], async () => {
+      const p = await this.pedir("projects", corpo);
+      return `Projeto criado: [${p.id}] ${limpar(p.name)}. Link: ${this.endereco}/projects/${p.identifier}`;
+    });
   }
 }
 
 export const ferramentasDoOpenProject = (op: OpenProject, aprovacoes: Aprovacoes, aoLigar: () => void) => (responder: Responder) => {
   const leitura = { annotations: { readOnlyHint: true } };
   const dia = z.string().optional().describe("dd/mm/aaaa. Omitir se o usuário não disse.");
+  const numero = z.number().int().positive();
+  const campos = { descricao: z.string().max(2000).optional(), tipo: z.string().optional().describe("Ex.: Tarefa, Marco."), prioridade: z.string().optional(),
+    inicio: dia, prazo: dia, pai: numero.optional().describe("Número da tarefa maior de que esta faz parte.") };
   return [
     tool("listar_projetos", "Projetos do OpenProject, com o número de cada um.", {}, () => responder(() => op.projetos()), leitura),
-    tool("listar_tarefas_do_projeto", "Tarefas abertas no OpenProject, por prazo. Sem `projeto`, de todos.",
-      { projeto: z.number().int().positive().optional() }, (e) => responder(() => op.tarefas(e.projeto)), leitura),
-    tool("criar_tarefa_no_projeto", "Cria uma tarefa em um projeto do OpenProject. O usuário aprova na tela.",
-      { projeto: z.number().int().positive().describe("Número visto em listar_projetos."), titulo: z.string().min(1).max(255), descricao: z.string().max(2000).optional(), inicio: dia, prazo: dia },
-      (e) => responder(() => op.criar(aprovacoes, e))),
+    tool("listar_tarefas_do_projeto", "Tarefas do OpenProject, por prazo: as abertas, ou todas com `concluidas`. Sem `projeto`, de todos. `busca` procura no título.",
+      { projeto: numero.optional(), busca: z.string().max(100).optional(), concluidas: z.boolean().optional() }, (e) => responder(() => op.tarefas(e)), leitura),
+    tool("ver_tarefa_do_projeto", "Uma tarefa do OpenProject por inteiro: descrição, datas, progresso, horas, relações e últimos comentários.", { numero }, (e) => responder(() => op.ver(e.numero)), leitura),
+    tool("criar_tarefa_no_projeto", "Cria tarefa, marco ou outro tipo em um projeto do OpenProject. O usuário aprova na tela.",
+      { projeto: numero.describe("Número visto em listar_projetos."), titulo: z.string().min(1).max(255), ...campos }, (e) => responder(() => op.criar(aprovacoes, e))),
+    tool("mudar_tarefa_do_projeto", "Muda uma tarefa do OpenProject, inclusive concluir (pelo estado). Envie só o que muda; `descricao` substitui a atual. A tela mostra o antes e o depois, e o usuário aprova.",
+      { numero, titulo: z.string().min(1).max(255).optional(), estado: z.string().optional().describe("Nome do estado. Se não servir, a resposta traz as opções."), progresso: z.number().int().min(0).max(100).optional(), ...campos },
+      (e) => responder(() => op.mudarTarefa(aprovacoes, e))),
+    tool("relacionar_tarefas_do_projeto", "Cria dependência ou relação: `numero` [relacao] `outra`. O usuário aprova na tela.",
+      { numero, relacao: z.enum(Object.keys(RELACOES) as [keyof typeof RELACOES]), outra: numero }, (e) => responder(() => op.relacionar(aprovacoes, e))),
+    tool("comentar_tarefa_do_projeto", "Escreve um comentário em uma tarefa do OpenProject. O usuário aprova na tela.",
+      { numero, texto: z.string().min(1).max(2000) }, (e) => responder(() => op.comentar(aprovacoes, e))),
+    tool("registrar_horas_no_projeto", "Registra tempo trabalhado em uma tarefa do OpenProject. O usuário aprova na tela.",
+      { numero, minutos: z.number().int().min(1).max(1440), dia: z.string().describe("dd/mm/aaaa"), atividade: z.string().optional().describe("Só se o usuário disser."), comentario: z.string().max(500).optional() },
+      (e) => responder(() => op.registrarHoras(aprovacoes, e))),
+    tool("criar_projeto", "Cria um projeto no OpenProject. O usuário aprova na tela.",
+      { nome: z.string().min(1).max(255), descricao: z.string().max(2000).optional() }, (e) => responder(() => op.criarProjeto(aprovacoes, e))),
     tool("ligar_openproject", "Liga o OpenProject, que fica desligado para poupar memória. Leva cerca de dois minutos; não espere nem repita, avise o usuário.", {},
       () => responder(async () => { await op.mudar("ligar"); aoLigar(); return "Ligando. Fica pronto em cerca de dois minutos."; })),
   ];

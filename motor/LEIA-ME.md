@@ -24,7 +24,7 @@ journalctl --user -u cortana -n 50   # mensagens, se algo falhar
 | Adicionar, concluir e reabrir tarefa; marcar, adiar e tirar lembrete; adicionar e remover vencimento; guardar e esquecer memória | sim, depois de **Aprovar** |
 | Meal Planner | mudanças importantes, depois de **Aprovar** |
 | OpenProject: ler projetos e tarefas, ligar | não |
-| OpenProject: criar tarefa | sim, depois de **Aprovar** |
+| OpenProject: criar e mudar tarefa, relacionar, comentar, registrar horas, criar projeto | sim, depois de **Aprovar** |
 
 Ela não tem terminal, navegador nem acesso livre aos arquivos.
 
@@ -87,7 +87,7 @@ O Claude Code também guarda uma cópia das conversas em `~/.claude/projects/`, 
 | `lembretes.ts`, `avisos.ts` | Lembretes e vencimentos pela conversa; os avisos na hora certa |
 | `compromissos.ts` | Compromisso novo: confere conflitos e monta o link da Google Agenda |
 | `anexos.ts`, `instantaneas.ts` | Arquivos anexados; perguntas respondidas sem o Claude |
-| `openproject.ts` | Liga, desliga, lê e cria tarefas no OpenProject |
+| `openproject.ts` | Liga e desliga o OpenProject; lê, cria e muda tarefas nele |
 | `aprovacoes.ts` | Os pedidos com Aprovar e Negar |
 | `memoria.ts`, `pesquisa.ts`, `resumo.ts` | Perfil, pesquisa isolada, horário dos resumos |
 | `instrucoes.md` | As regras que o Claude recebe |
@@ -107,7 +107,9 @@ systemctl --user stop openproject     # desligar; os dados ficam
 podman logs --tail 50 openproject     # mensagens, se algo falhar
 ```
 
-- **Senhas:** `~/openproject/`, fora do GitHub, tem `openproject.env` (configuração e segredo) e `token` (a chave com que a Cortana entra, com os poderes da sua conta; o código só lê e cria tarefas). Para cortar o acesso dela, apague a chave "Cortana" na sua conta do OpenProject.
+- **Senhas:** `~/openproject/`, fora do GitHub, tem `openproject.env` (configuração e segredo) e `token` (a chave com que a Cortana entra, com os poderes da sua conta; o código não tem nenhuma função de apagar). Para cortar o acesso dela, apague a chave "Cortana" na sua conta do OpenProject.
+- **Antes de aprovar:** o próprio OpenProject confere a mudança, e a tela mostra o antes e o depois. Se a tarefa mudar por fora enquanto você decide, nada é gravado.
+- **MCP:** o OpenProject tem um servidor MCP, também na edição gratuita. A Cortana usa a API: são 25 ferramentas no MCP, que pesariam em toda mensagem, e ele não cria projetos.
 - **Dados:** nos volumes `openproject-pgdata` e `openproject-assets` do Podman. Não os apague: não há cópia.
 - **Instalar de novo:** `sudo apt install podman uidmap slirp4netns`; crie `~/openproject/openproject.env` com `SECRET_KEY_BASE` (`openssl rand -hex 64`), `OPENPROJECT_HOST__NAME=localhost:5200`, `OPENPROJECT_HTTPS=false`, `OPENPROJECT_DEFAULT__LANGUAGE=pt-BR` e `OPENPROJECT_WEB_WORKERS=0`; copie `servicos/openproject.container` para `~/.config/containers/systemd/`, rode `systemctl --user daemon-reload`, ligue, crie uma chave de API na sua conta e salve em `~/openproject/token` (`chmod 600`).
 - **Versão:** fixa em `openproject.container`. Antes de trocar, leia as notas da versão nova.

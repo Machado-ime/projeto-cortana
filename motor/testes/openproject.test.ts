@@ -10,14 +10,29 @@ import { OpenProject } from "../openproject.ts";
 
 const pasta = mkdtempSync(`${tmpdir()}/openproject-`);
 writeFileSync(`${pasta}/token`, "segredo\n");
-let criadas: any[] = [], comandos: string[][] = [], ativo = "active", pronto = true;
+let criadas: any[] = [], versao = 5, comandos: string[][] = [], ativo = "active", pronto = true;
 const servidor = createServer(async (req, res) => {
   const fim = (codigo: number, d: unknown) => res.writeHead(codigo, { "content-type": "application/json" }).end(JSON.stringify(d));
   if (req.url === "/health_checks/default") return fim(pronto ? 200 : 502, {});
   if (req.headers.authorization !== `Basic ${Buffer.from("apikey:segredo").toString("base64")}`) return fim(401, { message: "sem acesso" });
   let corpo = "";
   for await (const p of req) corpo += p;
-  if (req.method === "POST") { criadas.push(JSON.parse(corpo)); return fim(201, { id: 9, subject: JSON.parse(corpo).subject }); }
+  const d = corpo && JSON.parse(corpo);
+  const opcoes = (...nomes: string[]) => ({ _embedded: { allowedValues: nomes.map((name, i) => ({ name, _links: { self: { href: `/${name}/${i + 1}` } } })) } });
+  if (req.url!.endsWith("/form")) {
+    const titulo = (link: any) => ({ title: link?.href.split("/")[1] });
+    return fim(200, { _embedded: {
+      validationErrors: d.percentageDone === 100 ? { p: { message: "Progresso inválido." } } : {},
+      schema: { status: opcoes("Novo", "Em execução"), type: opcoes("Tarefa"), priority: opcoes("Alta") },
+      payload: { subject: d.subject, startDate: d.startDate ?? null, dueDate: d.dueDate ?? null, description: d.description, _links: { status: titulo(d._links?.status ?? { href: "/Novo/1" }) } },
+    } });
+  }
+  if (req.method === "PATCH") {
+    if (d.lockVersion !== versao) return fim(409, { message: "conflito" });
+    criadas.push(d); return fim(200, {});
+  }
+  if (req.url === "/api/v3/work_packages/3") return fim(200, { id: 3, subject: "Montar", lockVersion: 5 });
+  if (req.method === "POST") { criadas.push(d); return fim(201, { id: 9, subject: d.subject, name: d.name }); }
   if (req.url === "/api/v3/projects/1") return fim(200, { name: "Robô" });
   if (req.url!.startsWith("/api/v3/projects?")) return fim(200, { _embedded: { elements: [{ id: 1, name: "Robô", active: true }, { id: 2, name: "Velho", active: false }] } });
   if (req.url!.includes("work_packages?")) return fim(200, { total: 2, _embedded: { elements: [{ id: 3, subject: "Montar\nbase", dueDate: "2027-01-04", _links: { type: { title: "Tarefa" }, status: { title: "Novo" }, project: { title: "Robô" } } }] } });
@@ -25,7 +40,7 @@ const servidor = createServer(async (req, res) => {
 });
 await new Promise<void>((ok) => servidor.listen(0, "127.0.0.1", ok));
 after(() => { servidor.closeAllConnections(); servidor.close(); });
-beforeEach(() => { criadas = []; comandos = []; ativo = "active"; pronto = true; });
+beforeEach(() => { versao = 5; criadas = []; comandos = []; ativo = "active"; pronto = true; });
 
 const novo = (arquivo = `${pasta}/token`) => new OpenProject({
   endereco: `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`, arquivo,
@@ -55,7 +70,7 @@ test("situação: ausente, desligado, ligando e ligado", async () => {
 test("lê projetos ativos e tarefas, uma por linha", async () => {
   assert.equal(await novo().projetos(), "[1] Robô");
   assert.equal(await novo().tarefas(), "#3 Montar base (Tarefa, Novo, prazo 04/01/2027, projeto Robô)\nMostrando 1 de 2. O resto está em " + `http://127.0.0.1:${(servidor.address() as AddressInfo).port}.`);
-  await assert.rejects(novo().tarefas(7).then(() => novo().criar(quem("aprovado").a, { projeto: 7, titulo: "x" })), /não achei/);
+  await assert.rejects(novo().tarefas({ projeto: 7 }).then(() => novo().criar(quem("aprovado").a, { projeto: 7, titulo: "x" })), /não achei/);
 });
 
 test("criar: só com aprovação, e grava o que a tela mostrou", async () => {
@@ -65,8 +80,35 @@ test("criar: só com aprovação, e grava o que a tela mostrou", async () => {
   assert.equal(criadas.length, 0);
   const { a, vistos } = quem("aprovado");
   assert.match(await novo().criar(a, { projeto: 1, titulo: "Soldar\nplaca", descricao: "com\u202e cuidado", inicio: "01/01/2027", prazo: "04/01/2027" }), /#9 Soldar placa/);
-  assert.equal(vistos[0], "Soldar placa\nProjeto: Robô\nInício: sex 01/01/2027\nPrazo: seg 04/01/2027\nDescrição: com cuidado");
-  assert.deepEqual(criadas, [{ subject: "Soldar placa", description: { raw: "com cuidado" }, startDate: "2027-01-01", dueDate: "2027-01-04" }]);
+  assert.equal(vistos[0], "Soldar placa\nProjeto: Robô\nPrazo: seg 04/01/2027\nEstado: Novo\nInício: sex 01/01/2027\nDescrição: com cuidado");
+  assert.deepEqual(criadas, [{ subject: "Soldar placa", description: { raw: "com cuidado" }, startDate: "2027-01-01", dueDate: "2027-01-04", _links: {} }]);
   await assert.rejects(novo().criar(a, { projeto: 1, titulo: "x", prazo: "31/02/2027" }), /não é uma data/);
   await assert.rejects(novo().criar(a, { projeto: 1, titulo: "x", inicio: "05/01/2027", prazo: "04/01/2027" }), /depois do prazo/);
+});
+
+test("mudar: a tela mostra antes e depois, e nada é gravado sem o sim, com erro ou se a tarefa mudou", async () => {
+  assert.match(await novo().mudarTarefa(quem("negado").a, { numero: 3, estado: "em execucao" }), /NADA FOI ALTERADO/);
+  const { a, vistos } = quem("aprovado");
+  await assert.rejects(novo().mudarTarefa(a, { numero: 3, estado: "Feito" }), /Opções: Novo, Em execução/);
+  await assert.rejects(novo().mudarTarefa(a, { numero: 3, progresso: 100 }), /Progresso inválido/);
+  assert.match(await novo().mudarTarefa(a, { numero: 3, estado: "novo" }), /já está assim/);
+  assert.deepEqual([vistos, criadas], [[], []]);
+  await novo().mudarTarefa(a, { numero: 3, estado: "em execucao", prazo: "04/01/2027" });
+  assert.equal(vistos[0], "#3 Montar\nEstado: Novo → Em execução\nPrazo: vazio → seg 04/01/2027");
+  assert.deepEqual(criadas, [{ subject: "Montar", lockVersion: 5, dueDate: "2027-01-04", _links: { status: { href: "/Em execução/2" } } }]);
+  versao = 6;
+  await assert.rejects(novo().mudarTarefa(a, { numero: 3, titulo: "Outro" }), /mudou no OpenProject/);
+});
+
+test("comentar, relacionar, registrar horas e criar projeto esperam o Aprovar", async () => {
+  const acoes = (a: Aprovacoes) => [
+    novo().comentar(a, { numero: 3, texto: "oi" }), novo().relacionar(a, { numero: 3, relacao: "bloqueia", outra: 3 }),
+    novo().registrarHoras(a, { numero: 3, minutos: 90, dia: "04/01/2027" }), novo().criarProjeto(a, { nome: "Drone" }),
+  ];
+  for (const r of await Promise.all(acoes(quem("negado").a))) assert.match(r, /NADA FOI ALTERADO/);
+  assert.equal(criadas.length, 0);
+  const { a, vistos } = quem("aprovado");
+  await Promise.all(acoes(a));
+  assert.equal(criadas.length, 4);
+  assert.ok(vistos.includes("#3 Montar\nTempo: 1h30\nDia: seg 04/01/2027") && criadas.some((c) => c.hours === "PT1H30M"));
 });
