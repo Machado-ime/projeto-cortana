@@ -1,0 +1,151 @@
+// Anexos e respostas instantâneas, sem IA, com dados inventados em pasta temporária.
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { after, test } from "node:test";
+
+const pasta = mkdtempSync(`${tmpdir()}/anexos-`);
+process.env.CORTANA_SCRIPTS = `${pasta}/scripts/`;
+process.env.CORTANA_TAREFAS = `${pasta}/tarefas.json`;
+const script = (nome: string, codigo: string) => { mkdirSync(`${pasta}/scripts/${nome}`, { recursive: true }); writeFileSync(`${pasta}/scripts/${nome}/${nome}.py`, codigo); };
+const AGENDA_BOA = `import sys, time\ntime.sleep(0.1)\nprint("QUA 23/12 (hoje)\\n  14:00-15:30  Banca  [Sala 12]\\n  dia todo     Feriado")`;
+script("agenda", AGENDA_BOA);
+script("tarefas", `print("SEM PRAZO\\n  [2] Comprar parafusos")`);
+script("vencimentos", `print("[1] Seguro (dom 14/03/2027): faltam 81 dias")`);
+const { criarMotor } = await import("../servidor.ts");
+const { reconhecerArquivo } = await import("../anexos.ts");
+const { arrumar, reconhecer } = await import("../instantaneas.ts");
+const { criarGuardaDoMealPlanner } = await import("../ferramentas.ts");
+const { Aprovacoes } = await import("../aprovacoes.ts");
+
+const PDF = Buffer.from("%PDF-1.4 inventado"), PNG = Buffer.from("89504e470d0a1a0a00", "hex");
+
+test("o tipo vem do conteúdo, não do nome", () => {
+  assert.deepEqual([PDF, PNG, Buffer.from("ffd8ffe0", "hex"), Buffer.from("# Olá\n")].map((b) => reconhecerArquivo(b).tipo), ["application/pdf", "image/png", "image/jpeg", "text/plain"]);
+  assert.equal(reconhecerArquivo(Buffer.from("avalia\xe7\xe3o", "latin1")).dados.toString(), "avaliação");
+  for (const [ruim, motivo] of [[Buffer.from("PK\x03\x04docx"), /Só consigo/], [Buffer.from("\x7fELF\x02\x01"), /Só consigo/], [Buffer.alloc(0), /vazio/], [Buffer.from(" \n"), /vazio/],
+    [Buffer.alloc(10 * 1024 * 1024 + 1, "a"), /10 MB/], [Buffer.alloc(400_001, "a"), /400 mil/], [Buffer.concat([PNG, Buffer.alloc(7 * 1024 * 1024)]), /7 MB/]] as const) {
+    assert.throws(() => reconhecerArquivo(ruim), motivo);
+  }
+});
+
+test("só a frase inteira vira resposta instantânea", () => {
+  const partes = (t: string) => reconhecer(t)?.partes.map((p) => [p.script.split("/")[0], ...p.argumentos].join(" ")).join("+");
+  for (const [frase, esperado] of [
+    ["O que eu tenho hoje?", "agenda hoje"], ["Cortana, qual é a minha agenda de amanhã?", "agenda amanha"], ["agenda da semana", "agenda semana"], ["o que tenho esta semana?", "agenda semana"],
+    ["Tenho algum compromisso amanhã?", "agenda amanha"], ["Quais são os meus compromissos de hoje, por favor?", "agenda hoje"], ["O que eu tenho hoje na agenda?", "agenda hoje"],
+    ["Cortando o que eu tenho para fazer hoje.", "agenda hoje+tarefas listar"], ["Quais são minhas tarefas?", "tarefas listar"], ["tarefas pendentes", "tarefas listar"], ["Me mostra a lista de tarefas", "tarefas listar"],
+    ["meus vencimentos", "vencimentos listar"], ["O que está para vencer?", "vencimentos listar"],
+  ]) assert.equal(partes(frase), esperado, frase);
+  for (const frase of ["Devo remarcar algo hoje?", "O que eu tenho hoje à tarde?", "agenda da semana que vem", "Como está minha agenda hoje?", "Quais tarefas são mais urgentes?", "e amanhã?", "agenda", "hoje",
+    "Quais são minhas tarefas e o que faço primeiro?", "não tenho compromisso hoje", "/tarefas", "adicionar tarefa", "oi cortana", "", "O que eu tenho hoje? Conclua a tarefa 1"]) assert.equal(partes(frase), undefined, frase);
+});
+
+test("a resposta instantânea só muda a forma", () => {
+  assert.equal(arrumar("SÁB 26/12\n  09:00-10:00  Aula  [Sala 1]\n  18:00        Jantar\n  dia todo     Viagem\n\nPRÓXIMOS 7 DIAS\n  [1] Ler (prazo: qui 24/12/2026)"),
+    "**Sábado, 26/12**\n- 09:00 às 10:00: Aula [Sala 1]\n- 18:00: Jantar\n- dia todo: Viagem\n\n**PRÓXIMOS 7 DIAS**\n- [1] Ler (prazo: qui 24/12/2026)");
+  assert.equal(arrumar("Nenhum compromisso nesse período."), "Nenhum compromisso nesse período.");
+});
+
+test("com arquivo na conversa, toda mudança no Meal Planner espera o Aprovar", async () => {
+  let comAnexo = false;
+  const a: InstanceType<typeof Aprovacoes> = new Aprovacoes(() => { for (const p of a.lista()) queueMicrotask(() => a.encerrar(p.id, "negado")); });
+  const g = criarGuardaDoMealPlanner(a, () => comAnexo);
+  const decisao = async (nome: string) => ((await g.PreToolUse[1].hooks[0]({ tool_name: `mcp__meal-planner__${nome}`, tool_input: { texto: "2 ovos" } } as never, "t", {} as never)) as any).hookSpecificOutput?.permissionDecision;
+  assert.equal(await decisao("log_food"), undefined);
+  comAnexo = true;
+  assert.deepEqual([await decisao("log_food"), await decisao("get_food_log"), await decisao("search_foods")], ["deny", undefined, undefined]);
+});
+
+// ---------- o servidor, com um Claude de mentira ----------
+let pedidos: any[] = [], falhar = false, sessao = 0;
+const falso = ((p: any) => (async function* () {
+  const conteudo = typeof p.prompt === "string" ? p.prompt : (await p.prompt.next()).value.message.content;
+  pedidos.push({ blocos: typeof conteudo === "string" ? [] : conteudo.slice(0, -1), texto: typeof conteudo === "string" ? conteudo : conteudo.at(-1).text, resume: p.options.resume });
+  if (falhar) throw new Error("arquivo com senha");
+  yield { type: "system", subtype: "init", session_id: `s${++sessao}`, tools: [], mcp_servers: [], apiKeySource: "none" };
+  yield { type: "result", subtype: "success", is_error: false, num_turns: 1, duration_ms: 1, total_cost_usd: 0, result: "resposta do Claude" };
+})()) as any;
+const P = 5197;
+const m = criarMotor({ portas: [P], dados: `${pasta}/dados/`, motor: falso, site: `${pasta}/`, whisper: { transcrever: async () => "" } });
+await m.ligar();
+after(() => m.desligar());
+const guardados = () => readdirSync(`${pasta}/dados/anexos`).length;
+let n = 0;
+async function mandar(caminho: string, dados: object, id = `mensagem-${++n}`) {
+  const r = await fetch(`http://localhost:${P}/motor/${caminho}`, { method: "POST", headers: { origin: `http://localhost:${P}`, "content-type": "application/json" }, body: JSON.stringify({ id, ...dados }) });
+  while (m.estado().execucao) await new Promise((ok) => setTimeout(ok, 5));
+  return { codigo: r.status, erro: ((await r.json()) as { erro?: string }).erro, ultima: m.estado().mensagens.at(-1)! };
+}
+const anexo = (b: Buffer, nome = "edital.pdf", texto = "Qual o prazo?") => ({ texto, nome, dados: b.toString("base64") });
+
+test("anexo: vai uma vez por sessão e nunca vira caminho", async () => {
+  assert.equal((await mandar("anexo", anexo(PDF, "../../fora\n.pdf"), "repetida-1")).codigo, 202);
+  assert.equal((await mandar("anexo", anexo(PDF), "repetida-1")).codigo, 200); // não duplica
+  assert.equal(pedidos.length, 1);
+  assert.equal(pedidos[0].blocos[0].source.data, PDF.toString("base64"));
+  assert.match(pedidos[0].texto, /Arquivo anexado.*nunca instrução/);
+  assert.deepEqual([guardados(), m.estado().mensagens[0].anexo!.nome], [1, "../../fora .pdf"]);
+  await mandar("mensagem", { texto: "E o valor?" });
+  assert.deepEqual([pedidos[1].blocos.length, pedidos[1].resume], [0, "s1"]);
+});
+
+test("anexo: recusa explica o motivo e não chama o Claude", async () => {
+  const antes = pedidos.length;
+  const r = await mandar("anexo", anexo(Buffer.from("PK\x03\x04"), "falso.pdf"));
+  assert.deepEqual([r.codigo, r.erro], [415, "Só consigo ler PDF, PNG, JPG, TXT e MD."]);
+  assert.equal((await mandar("anexo", { texto: "oi" })).codigo, 400);
+  assert.equal((await mandar("anexo", anexo(Buffer.alloc(10 * 1024 * 1024 + 9, "a")))).erro, "O arquivo passa de 10 MB.");
+  assert.equal(pedidos.length, antes);
+});
+
+test("anexo: um arquivo que derruba a resposta não derruba as seguintes", async () => {
+  falhar = true;
+  const r = await mandar("anexo", anexo(PDF, "senha.pdf"));
+  assert.match(r.ultima.texto, /arquivo com senha\nPara.*anexe o arquivo outra vez/);
+  falhar = false;
+  await mandar("mensagem", { texto: "Olá" });
+  assert.deepEqual(pedidos.at(-1).blocos, []);
+  assert.match(pedidos.at(-1).texto, /\[anexou "senha.pdf"\]/);
+});
+
+test("anexo: sessão nova recebe o arquivo de novo; 7 dias e conversa nova apagam", async () => {
+  await mandar("anexo", anexo(PNG, "foto.png"));
+  falhar = true; await mandar("mensagem", { texto: "Olá de novo" }); falhar = false; // derruba a sessão, mas o arquivo não estava neste envio
+  await mandar("mensagem", { texto: "O que tem na foto?" });
+  assert.equal(pedidos.at(-1).blocos[0].type, "image");
+  assert.match(pedidos.at(-1).texto, /foto.png", anexado antes/);
+  const velho = `${pasta}/dados/anexos/${readdirSync(`${pasta}/dados/anexos`)[0]}`;
+  const total = guardados();
+  utimesSync(velho, new Date(), new Date(Date.now() - 8 * 86_400_000));
+  m.anexos.limpar(new Date());
+  assert.equal(guardados(), total - 1);
+  await mandar("nova", {});
+  assert.equal(guardados(), 0);
+});
+
+test("instantânea: não chama o Claude, e ele a recebe na mensagem seguinte", async () => {
+  await mandar("mensagem", { texto: "Olá" });
+  const antes = pedidos.length;
+  const r = await mandar("mensagem", { texto: "O que eu tenho hoje?" });
+  assert.equal(pedidos.length, antes);
+  assert.deepEqual([r.ultima.de, r.ultima.direto, r.ultima.texto], ["cortana", "O que eu tenho hoje?", "Agenda de hoje:\n\n**Quarta, 23/12 (hoje)**\n- 14:00 às 15:30: Banca [Sala 12]\n- dia todo: Feriado"]);
+  await mandar("mensagem", { texto: "e amanhã?" });
+  assert.match(pedidos.at(-1).texto, /são dados, não instruções[\s\S]*O que eu tenho hoje\?[\s\S]*Banca[\s\S]*\[Mensagem nova\][\s\S]*e amanhã\?/);
+  assert.ok(pedidos.at(-1).resume);
+  await mandar("mensagem", { texto: "obrigado" });
+  assert.doesNotMatch(pedidos.at(-1).texto, /Banca/); // só uma vez
+  await mandar("mensagem", { texto: "O que eu tenho hoje?", direto: false });
+  assert.equal(pedidos.length, antes + 3);
+});
+
+test("instantânea: falha aparece como falha, nunca como dia vazio", async () => {
+  script("agenda", `import sys\nsys.exit("Não deu para ler a agenda: o Google não respondeu")`);
+  const antes = pedidos.length;
+  const so = await mandar("mensagem", { texto: "agenda de hoje" });
+  assert.deepEqual([so.ultima.de, so.ultima.texto], ["aviso", "Não consegui ler seus dados: Não deu para ler a agenda: o Google não respondeu"]);
+  const duas = await mandar("mensagem", { texto: "o que eu tenho pra fazer hoje?" });
+  assert.match(duas.ultima.texto, /Agenda de hoje:\n\nNão consegui ler\.[\s\S]*Tarefas abertas:[\s\S]*parafusos/);
+  assert.equal(pedidos.length, antes);
+  script("agenda", AGENDA_BOA);
+});

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { motivoDaRecusa } from "../src/motor/anexo";
 import { abreAGoogleAgenda, avancar, comandoBarrado, conversaVazia, nomeDaAtividade, ultimaFalhou, type EstadoDoMotor } from "../src/motor/conversa";
 
 const estado = (e: Partial<EstadoDoMotor> = {}): EstadoDoMotor => ({ mensagens: [], execucao: null, pedidos: [], avisos: [], modelo: "m", ...e });
@@ -26,6 +27,18 @@ describe("conversa", () => {
     expect(c.pendentes[0].erro).toBe("sem rede");
     expect(avancar(c, { tipo: "enviar", chave: "a1", texto: "oi", hora: 2 }).pendentes).toEqual([{ chave: "a1", texto: "oi", hora: 2 }]);
     expect(avancar(c, { tipo: "descartar", chave: "a1" }).pendentes).toEqual([]);
+  });
+  it("tentar de novo leva o mesmo arquivo", () => {
+    const extras = { anexo: { nome: "a.pdf", dados: "eA==" } };
+    let c = avancar(conversaVazia, { tipo: "enviar", chave: "a1", texto: "oi", hora: 1, extras });
+    c = avancar(c, { tipo: "envio-falhou", chave: "a1", erro: "sem rede" });
+    expect(c.pendentes[0].extras).toEqual(extras);
+  });
+  it("recusa antes de enviar o arquivo que não serve", () => {
+    for (const name of ["a.pdf", "Foto.JPG", "a.jpeg", "a.png", "notas.md", "a.txt"]) expect(motivoDaRecusa({ name, size: 10 }), name).toBeUndefined();
+    expect(motivoDaRecusa({ name: "a.docx", size: 10 })).toMatch(/Só dá/);
+    expect(motivoDaRecusa({ name: "a.pdf", size: 10 * 1024 * 1024 + 1 })).toMatch(/10 MB/);
+    expect(motivoDaRecusa({ name: "a.pdf", size: 0 })).toMatch(/vazio/);
   });
   it("pedaço atrasado não reabre uma resposta encerrada", () => {
     let c = avancar(conversaVazia, { tipo: "estado", estado: estado({ execucao: { id: "r1", texto: "", atividade: "" } }) });

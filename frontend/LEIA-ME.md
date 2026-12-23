@@ -10,6 +10,8 @@ A tela da Cortana. Quem a serve é o motor (`motor/`), que fica sempre ligado: n
 
 - **Aprovar e Negar:** toda mudança aparece acima do campo de texto, com o conteúdo exato. Nada é gravado sem o clique em Aprovar. O pedido vale 10 minutos.
 - **Sino**, no topo: lembretes que chegaram e vencimentos próximos, ainda sem resposta. **Concluir** marca a tarefa como feita, **Adiar** muda a hora do lembrete, e **Dispensar** só tira o aviso dali. Nesses botões, o clique já é a aprovação. O aviso também fica na conversa.
+- **Clipe**, à esquerda do campo: anexa um PDF, uma imagem (PNG ou JPG) ou um texto (TXT ou MD), um por mensagem, até 10 MB. Escreva ou fale a pergunta e envie. O arquivo continua valendo nas perguntas seguintes. O conteúdo vai para a Anthropic, e arquivo longo gasta mais do plano.
+- **Direto dos seus dados:** perguntas simples, como "o que eu tenho hoje?", "agenda de amanhã", "minhas tarefas" ou "meus vencimentos", são respondidas na hora, sem gastar o plano. **Perguntar à Cortana** manda a mesma pergunta para ela pensar.
 - **Parar** interrompe a resposta; leva uns 2 segundos.
 - **Comandos com `/`:** `/google_calendar`, `/tarefas`, `/noticias`, `/pesquisa_com_fontes`, `/resumo_da_manha` e as variações da agenda. Texto comum também funciona.
 - **Nova conversa:** em Configurações. A atual fica guardada no computador.
@@ -47,6 +49,7 @@ tela  <->  conversa  <-- HTTP -->  motor  ->  Claude
 |---|---|
 | `src/usarCortana.ts` | Liga a tela ao motor: avisos em `/motor/eventos`, pedidos por POST |
 | `src/motor/conversa.ts` | Regras da conversa, sem tela e sem rede: não duplicar, saber o que está em andamento |
+| `src/motor/anexo.ts` | Recusar cedo o arquivo que não serve e reduzir foto grande |
 | `src/voz/` | Gravar o microfone, pedir a transcrição e tocar a fala |
 | `servidor/transcricao.ts` | Receber o áudio e devolver o texto com o whisper.cpp. Roda dentro do motor |
 | `src/componentes/` | O que você vê: esfera, conversa, aprovações, microfone e módulos |
@@ -65,7 +68,7 @@ npm run dev    # modo de edição, em http://localhost:5174
 ## O que ela ainda não faz
 
 - Projetos e Arquivos são atalhos reservados. Agenda e Tarefas funcionam pela conversa, sem painel próprio.
-- Não envia imagens nem arquivos.
+- Não abre Word nem planilha: salve em PDF antes de anexar.
 
 ## Problemas comuns
 

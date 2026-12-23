@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { comandoBarrado, nomeDaAtividade } from "../motor/conversa";
+import { prepararAnexo } from "../motor/anexo";
+import { comandoBarrado, nomeDaAtividade, type Extras } from "../motor/conversa";
 import type { Cortana } from "../usarCortana";
 import type { Fala } from "../voz/usarFala";
 import { usarVoz, type EstadoVoz } from "../voz/usarVoz";
 import { Aprovacao } from "./Aprovacao";
+import { Clipe, NomeDoAnexo, PainelAnexo } from "./Anexo";
 import { CartaoCompromisso } from "./CartaoCompromisso";
 import { Microfone, PainelFala, PainelVoz } from "./Voz";
 import { Texto } from "./Texto";
@@ -16,6 +18,7 @@ export function Conversa({ cortana, fala, aoEditar, aoMudarVoz }: Props) {
   const { conversa, conexao, ativa, falha } = cortana;
   const [texto, setTexto] = useState("");
   const [aviso, setAviso] = useState<string>();
+  const [anexo, setAnexo] = useState<Extras["anexo"]>();
   const lista = useRef<HTMLDivElement>(null);
   const campo = useRef<HTMLTextAreaElement>(null);
   const noFim = useRef(true);
@@ -51,10 +54,20 @@ export function Conversa({ cortana, fala, aoEditar, aoMudarVoz }: Props) {
   // Só fala a resposta do que foi enviado desta tela, quando ela termina. Assim,
   // duas abas não falam juntas e o resumo da manhã não assusta ninguém.
   const pergunta = useRef<string>(undefined);
-  const mandar = (mensagem: string, chave: string = crypto.randomUUID()) => {
+  const mandar = (mensagem: string, chave: string = crypto.randomUUID(), extras?: Extras) => {
     pergunta.current = chave;
     fala.preparar();
-    void cortana.enviar(mensagem, chave);
+    void cortana.enviar(mensagem, chave, extras);
+  };
+  /** Uma mensagem nova leva o arquivo escolhido, se houver. */
+  const mandarNova = (mensagem: string) => {
+    noFim.current = true;
+    mandar(mensagem, undefined, anexo && { anexo });
+    setAnexo(undefined);
+  };
+  const escolher = (arquivo: File) => {
+    setAviso(undefined);
+    prepararAnexo(arquivo).then((a) => { setAnexo(a); campo.current?.focus(); }, (e: Error) => setAviso(e.message));
   };
   const { falar } = fala;
   useEffect(() => {
@@ -72,8 +85,7 @@ export function Conversa({ cortana, fala, aoEditar, aoMudarVoz }: Props) {
       setAviso("Esse comando não existe. Funcionam: /google_calendar, /tarefas, /noticias, /pesquisa_com_fontes e /resumo_da_manha.");
       return;
     }
-    noFim.current = true;
-    mandar(texto.trim());
+    mandarNova(texto.trim());
     setTexto("");
   };
 
@@ -87,11 +99,12 @@ export function Conversa({ cortana, fala, aoEditar, aoMudarVoz }: Props) {
       return;
     }
     setAviso(undefined);
-    noFim.current = true;
-    mandar(falado);
+    mandarNova(falado);
   });
   useEffect(() => aoMudarVoz(voz.estado), [voz.estado, aoMudarVoz]);
 
+  // Só a última resposta oferece o botão: nas antigas, a pergunta já passou.
+  const ultima = conversa.mensagens.findLast((m) => m.de !== "aviso");
   const vazia = conversa.carregada && !conversa.mensagens.length && !conversa.pendentes.length && !ativa;
 
   return (
@@ -107,20 +120,25 @@ export function Conversa({ cortana, fala, aoEditar, aoMudarVoz }: Props) {
 
         {conversa.mensagens.map((m) => (
           <article key={m.id} className={`mensagem ${m.de}`}>
-            <header>{m.de === "voce" ? "Você" : m.de === "cortana" ? "Cortana" : "Aviso"}<time>{hora(m.hora)}</time></header>
+            <header>{m.de === "voce" ? "Você" : m.de === "cortana" ? "Cortana" : "Aviso"}{m.direto && <span className="direto">Direto dos seus dados</span>}<time>{hora(m.hora)}</time></header>
+            {m.anexo && <NomeDoAnexo nome={m.anexo.nome} />}
             {m.compromisso ? <CartaoCompromisso compromisso={m.compromisso} /> : <Texto>{m.texto}</Texto>}
+            {m.direto && m === ultima && !ativa && !conversa.pendentes.length && (
+              <button type="button" className="discreto" disabled={!conectada} onClick={() => { noFim.current = true; mandar(m.direto!, undefined, { direto: false }); }}>Perguntar à Cortana</button>
+            )}
           </article>
         ))}
 
         {conversa.pendentes.map((p) => (
           <article key={p.chave} className="mensagem voce">
             <header>Você<time>{p.erro ? "não enviada" : hora(p.hora)}</time></header>
+            {p.extras?.anexo && <NomeDoAnexo nome={p.extras.anexo.nome} />}
             <Texto>{p.texto}</Texto>
             {p.erro && (
               <div className="alerta" role="alert">
                 {p.erro}
                 <div className="acoes">
-                  <button type="button" className="discreto" disabled={!conectada} onClick={() => mandar(p.texto, p.chave)}>Tentar de novo</button>
+                  <button type="button" className="discreto" disabled={!conectada} onClick={() => mandar(p.texto, p.chave, p.extras)}>Tentar de novo</button>
                   <button type="button" className="discreto" onClick={() => cortana.descartar(p.chave)}>Descartar</button>
                 </div>
               </div>
@@ -140,11 +158,13 @@ export function Conversa({ cortana, fala, aoEditar, aoMudarVoz }: Props) {
       {conversa.pedidos.map((p) => <Aprovacao key={p.id} pedido={p} ligada={conectada} aoDecidir={(sim) => cortana.decidir(p.id, sim)} />)}
 
       {(falha || aviso) && <p className="alerta" role="alert">{falha ?? aviso}</p>}
+      {anexo && <PainelAnexo nome={anexo.nome} aoTirar={() => setAnexo(undefined)} />}
       <PainelVoz voz={voz} />
       <PainelFala fala={fala} />
       <div className="barra">
+        <Clipe aoEscolher={escolher} desligado={!conectada} />
         <textarea ref={campo} rows={1} value={texto} maxLength={20_000} disabled={!conectada}
-          aria-label="Mensagem para a Cortana" placeholder={conectada ? "Escreva para a Cortana" : "Sem conexão"}
+          aria-label="Mensagem para a Cortana" placeholder={conectada ? (anexo ? "Pergunte sobre ele" : "Escreva para a Cortana") : "Sem conexão"}
           onChange={(e) => { setTexto(e.target.value); setAviso(undefined); }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (!e.repeat) enviar(); }

@@ -3,13 +3,15 @@
 
 /** Um compromisso novo, que só existe depois que o usuário salva na Google Agenda. */
 export type Compromisso = { titulo: string; quando: string; local: string; conflitos: string[]; conferido: boolean; motivo?: string; link: string };
-export type Mensagem = { id: string; de: "voce" | "cortana" | "aviso"; texto: string; hora: number; compromisso?: Compromisso };
+export type Mensagem = { id: string; de: "voce" | "cortana" | "aviso"; texto: string; hora: number; compromisso?: Compromisso; anexo?: { nome: string }; direto?: string };
 export type Execucao = { id: string; texto: string; atividade: string };
 export type Pedido = { id: string; titulo: string; detalhe: string; expira: number };
 /** Lembrete que chegou, vencimento próximo ou falha ao conferir, ainda sem resposta. */
 export type Aviso = { id: string; tipo: "tarefa" | "vencimento" | "falha"; numero?: number; texto: string; hora: number };
 export type EstadoDoMotor = { mensagens: Mensagem[]; execucao: Execucao | null; pedidos: Pedido[]; avisos: Aviso[]; modelo: string };
-export type Pendente = { chave: string; texto: string; hora: number; erro?: string };
+/** O que vai além do texto: um arquivo, ou o pedido para o Claude responder mesmo que o código saiba. */
+export type Extras = { anexo?: { nome: string; dados: string }; direto?: false };
+export type Pendente = { chave: string; texto: string; hora: number; erro?: string; extras?: Extras };
 export type Conversa = EstadoDoMotor & { carregada: boolean; pendentes: Pendente[] };
 
 export const conversaVazia: Conversa = { carregada: false, mensagens: [], execucao: null, pedidos: [], avisos: [], modelo: "", pendentes: [] };
@@ -17,7 +19,7 @@ export const conversaVazia: Conversa = { carregada: false, mensagens: [], execuc
 export type Acontecimento =
   | { tipo: "estado"; estado: EstadoDoMotor }
   | { tipo: "parcial"; execucao: Execucao }
-  | { tipo: "enviar"; chave: string; texto: string; hora: number }
+  | { tipo: "enviar"; chave: string; texto: string; hora: number; extras?: Extras }
   | { tipo: "envio-falhou"; chave: string; erro: string }
   | { tipo: "descartar"; chave: string };
 
@@ -29,7 +31,7 @@ export function avancar(c: Conversa, a: Acontecimento): Conversa {
       return c.execucao?.id === a.execucao.id ? { ...c, execucao: a.execucao } : c;
     case "enviar":
       if (c.mensagens.some((m) => m.id === a.chave)) return c;
-      return { ...c, pendentes: [...c.pendentes.filter((p) => p.chave !== a.chave), { chave: a.chave, texto: a.texto, hora: a.hora }] };
+      return { ...c, pendentes: [...c.pendentes.filter((p) => p.chave !== a.chave), { chave: a.chave, texto: a.texto, hora: a.hora, ...(a.extras && { extras: a.extras }) }] };
     case "envio-falhou":
       return { ...c, pendentes: c.pendentes.map((p) => (p.chave === a.chave ? { ...p, erro: a.erro } : p)) };
     case "descartar": return { ...c, pendentes: c.pendentes.filter((p) => p.chave !== a.chave) };

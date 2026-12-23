@@ -3,7 +3,7 @@
 // A tela só usa o que esta função devolve.
 
 import { useCallback, useEffect, useReducer, useState } from "react";
-import { avancar, conversaVazia } from "./motor/conversa";
+import { avancar, conversaVazia, type Extras } from "./motor/conversa";
 
 export type EstadoConexao = "conectando" | "conectada" | "reconectando";
 
@@ -38,10 +38,11 @@ export function usarCortana() {
   }, []);
 
   // A chave identifica o envio: repetir com a mesma chave nunca duplica a mensagem.
-  const enviar = useCallback(async (texto: string, chave: string = crypto.randomUUID()) => {
+  const enviar = useCallback(async (texto: string, chave: string = crypto.randomUUID(), extras?: Extras) => {
     setFalha(undefined);
-    acontecer({ tipo: "enviar", chave, texto, hora: Date.now() });
-    await pedir("mensagem", { id: chave, texto }).catch((e: Error) => acontecer({ tipo: "envio-falhou", chave, erro: e.message }));
+    acontecer({ tipo: "enviar", chave, texto, hora: Date.now(), extras });
+    const { anexo, direto } = extras ?? {};
+    await pedir(anexo ? "anexo" : "mensagem", { id: chave, texto, direto, ...anexo }).catch((e: Error) => acontecer({ tipo: "envio-falhou", chave, erro: e.message }));
   }, []);
 
   const tentar = useCallback((caminho: string, dados?: object) => {

@@ -177,7 +177,9 @@ export function descrever(v: unknown, recuo = ""): string {
   }).join("\n");
 }
 
-export function criarGuardaDoMealPlanner(aprovacoes: Aprovacoes) {
+/** `comAnexo`: há um arquivo na conversa, então toda mudança espera o Aprovar, não só as importantes. */
+export function criarGuardaDoMealPlanner(aprovacoes: Aprovacoes, comAnexo = () => false) {
+  const negar = (motivo: string) => ({ hookSpecificOutput: { hookEventName: "PreToolUse" as const, permissionDecision: "deny" as const, permissionDecisionReason: motivo } });
   const efeitos = new Map<string, unknown>();
   const anotar: HookCallback = async (entrada) => {
     const achado = acharEfeito((entrada as { tool_response?: unknown }).tool_response);
@@ -186,15 +188,22 @@ export function criarGuardaDoMealPlanner(aprovacoes: Aprovacoes) {
   };
   const segurar: HookCallback = async (entrada) => {
     const codigo = String((entrada as { tool_input?: { codigo?: unknown } }).tool_input?.codigo);
-    const negar = (motivo: string) => ({ hookSpecificOutput: { hookEventName: "PreToolUse" as const, permissionDecision: "deny" as const, permissionDecisionReason: motivo } });
     if (!efeitos.has(codigo)) return negar("Não conheço esse código. Refaça o pedido no Meal Planner.");
     const r = await aprovacoes.pedir("Mudar o Meal Planner", descrever(efeitos.get(codigo)));
     if (r !== "aprovado") return negar(recusa(r));
     efeitos.delete(codigo);
     return {};
   };
+  const desconfiar: HookCallback = async (entrada) => {
+    const e = entrada as { tool_name: string; tool_input: unknown };
+    const nome = e.tool_name.slice(MEAL.length);
+    if (!comAnexo() || /^(get_|search_|confirm_change$)/.test(nome)) return {};
+    const r = await aprovacoes.pedir("Usar o Meal Planner", `Há um arquivo nesta conversa, então confirme:\n${nome.replaceAll("_", " ")}\n${descrever(e.tool_input)}`);
+    return r === "aprovado" ? {} : negar(recusa(r));
+  };
   return {
-    PreToolUse: [{ matcher: `${MEAL}confirm_change`, hooks: [segurar], timeout: 15 * 60, onFailure: "block" as const }],
+    PreToolUse: [{ matcher: `${MEAL}confirm_change`, hooks: [segurar], timeout: 15 * 60, onFailure: "block" as const },
+      { matcher: `${MEAL}.*`, hooks: [desconfiar], timeout: 15 * 60, onFailure: "block" as const }],
     PostToolUse: [{ matcher: `${MEAL}.*`, hooks: [anotar] }],
   };
 }

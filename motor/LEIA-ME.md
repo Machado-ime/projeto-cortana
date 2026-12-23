@@ -31,10 +31,19 @@ Ela não tem terminal, navegador nem acesso livre aos arquivos.
 - **Aprovação:** quem segura a mudança é este código, não o modelo. A tela mostra o texto exato que vai ser gravado. Sem resposta em 10 minutos, vale "não".
 - **Resumo automático:** só pode ler. Qualquer mudança é recusada, porque você não está lá para aprovar.
 - **Pesquisa:** é feita por um ajudante separado, que só vê a pergunta. Ele não tem acesso à agenda, às tarefas nem ao perfil, e não abre endereços da sua rede.
+- **Arquivo anexado:** é dado, nunca ordem. Enquanto ele fizer parte da conversa, a pesquisa na web e qualquer mudança no Meal Planner também esperam o seu Aprovar, para um arquivo malicioso não levar dados embora nem mudar algo.
 - **Outros sites:** pedidos que não venham da própria tela são recusados.
 - **Ferramenta inesperada:** se aparecer uma que não é nossa, a resposta para.
 
 O limite: um programa malicioso já rodando no seu usuário teria o mesmo acesso que você.
+
+## Respostas instantâneas
+
+Perguntas simples sobre agenda (hoje, amanhã, semana), tarefas abertas e vencimentos são lidas pelo código e mostradas na hora, sem o Claude. Só vale se a frase inteira for reconhecida; qualquer palavra a mais vai para o Claude, que recebe essas respostas junto com a mensagem seguinte. Se a leitura falhar, aparece a falha. As frases estão em `instantaneas.ts`.
+
+## Arquivos anexados
+
+PDF, PNG, JPG, TXT e MD, até 10 MB, um por mensagem. O tipo é conferido pelo conteúdo. Se a sessão do Claude recomeçar (4 horas sem uso, 30 pedidos ou Parar), o arquivo vai de novo enquanto estiver entre as 10 últimas mensagens. Se a resposta falhar com ele, a cópia é apagada, para não derrubar as próximas.
 
 ## Resumo das 6h15
 
@@ -58,9 +67,10 @@ Em `~/.local/share/cortana/`, fora do projeto e do GitHub:
 | `conversa.json` | A conversa da tela. "Nova conversa" guarda a antiga com a data no nome |
 | `perfil.md` | O que ela sabe de você, uma linha por fato. Pode editar à mão |
 | `resumo.json` | Se o resumo de hoje já saiu |
+| `anexos/` | Cópia dos arquivos anexados. Some na conversa nova ou depois de 7 dias |
 | `avisos.json` | Os últimos 200 avisos e quais foram lidos |
 
-O Claude Code também guarda uma cópia das conversas em `~/.claude/projects/`. O que você escreve e o que ela lê (agenda, tarefas) vai para a Anthropic, para gerar a resposta.
+O Claude Code também guarda uma cópia das conversas em `~/.claude/projects/`, inclusive o conteúdo dos arquivos anexados. Pela documentação, ele apaga as que passam de 30 dias; a conversa nova não apaga essa cópia. O que você escreve e o que ela lê (agenda, tarefas) vai para a Anthropic, para gerar a resposta.
 
 ## Arquivos
 
@@ -70,6 +80,7 @@ O Claude Code também guarda uma cópia das conversas em `~/.claude/projects/`. 
 | `ferramentas.ts` | O que ela pode fazer; confirmação do Meal Planner |
 | `lembretes.ts`, `avisos.ts` | Lembretes e vencimentos pela conversa; os avisos na hora certa |
 | `compromissos.ts` | Compromisso novo: confere conflitos e monta o link da Google Agenda |
+| `anexos.ts`, `instantaneas.ts` | Arquivos anexados; perguntas respondidas sem o Claude |
 | `aprovacoes.ts` | Os pedidos com Aprovar e Negar |
 | `memoria.ts`, `pesquisa.ts`, `resumo.ts` | Perfil, pesquisa isolada, horário do resumo |
 | `instrucoes.md` | As regras que o Claude recebe |
@@ -82,11 +93,11 @@ Mudou um `.ts`? Reinicie o serviço. `instrucoes.md` e `skills/` valem na mensag
 ```bash
 cd ~/projeto_cortana/motor
 npm test                        # sem IA, dados inventados
-npm run comportamento           # 14 perguntas ao Claude, dados inventados; gasta um pouco do plano
+npm run comportamento           # 16 perguntas ao Claude, dados inventados; gasta um pouco do plano
 npm run comportamento -- 4 11   # só os casos 4 e 11
 ```
 
-Rode `comportamento` só depois de mudar o modelo, as instruções, os guias ou as ferramentas. Referência de 22/12/2026: 12 de 12, o equivalente a US$ 0,10 em preço de API, dentro do plano.
+Rode `comportamento` só depois de mudar o modelo, as instruções, os guias ou as ferramentas. Referência de 23/12/2026: 16 de 16, o equivalente a US$ 0,17 em preço de API, dentro do plano.
 
 ## Instalar de novo
 
