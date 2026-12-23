@@ -33,19 +33,21 @@ Há duas barreiras: a nota do modelo e o Whisper, que descarta o trecho se o nom
 
 ## Medidas
 
-Com vozes e gravações que não entraram no treino, nota mínima 0,5:
+Com vozes e gravações que não entraram no treino, nota mínima 0,5. A versão 1 ficou no ar por cerca de uma hora; a 2 acrescenta "Ei, Cortana", "Oi, Cortana" e fala emendada ao treino:
 
-| | Resultado |
-|---|---|
-| Frases completas com o nome, 3 vozes sintéticas | 57 de 72 percebidas |
-| Frases com palavras parecidas | 0 disparos em 24 |
-| Fala brasileira real, lida sem parar | 2 disparos em 3,2 h |
-| Barulhos reais de casa, rua e animais | nenhum em 2,7 h |
-| Conversa, música e TV em inglês | 32 disparos em 10,7 h |
+| | Versão 1 | Versão 2, em uso |
+|---|---|---|
+| Frases completas com o nome, 3 vozes sintéticas | 57 de 72 percebidas | **64 de 72 percebidas** |
+| Frases com palavras parecidas | 0 disparos em 24 | 0 disparos em 24 |
+| Fala brasileira real, lida sem parar | 2 disparos em 3,2 h | 9 disparos em 3,2 h |
+| Barulhos reais de casa, rua e animais | nenhum em 2,7 h | nenhum em 2,7 h |
+| Conversa, música e TV em inglês | 32 disparos em 10,7 h | 44 disparos em 10,7 h |
 
 Esses disparos são os da primeira barreira. Na segunda, medida à parte, o Whisper descartou os 60 trechos de fala real sem o nome. Frases com "cortina" e "cortando" passavam no começo e agora são barradas por uma lista de palavras.
 
-**Conclusão até aqui:** "Cortana" sozinha é viável. Ela vai melhor no começo da frase; "Ei, Cortana" falhou mais, então não compensa trocar.
+A versão 2 dispara mais à toa, mas esse erro custa pouco: o Whisper descarta o trecho e nada é enviado. Uma chamada perdida incomoda mais.
+
+**Conclusão:** "Cortana" sozinha é viável, e não compensa trocar por "Ei, Cortana". As duas formas funcionam.
 
 O detector gasta cerca de 5 ms para cada 80 ms de som.
 

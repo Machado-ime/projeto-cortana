@@ -86,6 +86,6 @@ npm run dev    # modo de edição, em http://localhost:5174
 |---|---|
 | "Conexão perdida. Tentando de novo" | A Cortana está reiniciando ou parada: `systemctl --user status cortana` |
 | "A transcrição não está instalada" ou "A voz não está instalada" | Rode `voz/instalar.sh` |
-| Ela não atende pelo nome | Veja se a faixa diz "Microfone ligado". Fale "Cortana" sem pressa e sem emendar no "Ei" |
+| Ela não atende pelo nome | Veja se a faixa diz "Microfone ligado". Fale "Cortana" sem pressa |
 | "O navegador não liberou o microfone" | Clique no ícone ao lado do endereço e permita o microfone |
 | A transcrição ou a fala demora muito | Outro programa pesado, como o Ollama, está usando o processador |
