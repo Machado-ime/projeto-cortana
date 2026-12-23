@@ -16,6 +16,7 @@ A tela da Cortana. Quem a serve é o motor (`motor/`), que fica sempre ligado: n
 - **Comandos com `/`:** `/google_calendar`, `/tarefas`, `/noticias`, `/pesquisa_com_fontes`, `/resumo_da_manha` e as variações da agenda. Texto comum também funciona.
 - **Menu:** Projetos liga e abre o OpenProject. Agenda abre a Google Agenda em outra aba, na conta em uso no navegador. Sistema mostra os dados do Windows (processador, memória, armazenamento, bateria, rede), enquanto estiver aberto.
 - **Nova conversa:** em Configurações. A atual fica guardada no computador.
+- **Aparelhos:** em Configurações, para usar a Cortana pelo celular. Vem desligado; veja [motor/LEIA-ME.md](../motor/LEIA-ME.md#uso-pelo-celular).
 
 ## Falar com ela
 

@@ -147,7 +147,8 @@ async function ler(req: IncomingMessage): Promise<Buffer> {
   return Buffer.concat(partes);
 }
 
-export function atender(whisper: Pick<Whisper, "transcrever">): Connect.NextHandleFunction {
+/** O motor atende também de fora e confere a origem antes; ele passa a própria regra. */
+export function atender(whisper: Pick<Whisper, "transcrever">, daPagina: (h: IncomingMessage["headers"], porta: number) => boolean = pedidoDaPagina): Connect.NextHandleFunction {
   return (req, res: ServerResponse, seguir) => {
     if (req.url?.split("?")[0] !== CAMINHO) return seguir();
     const responder = (codigo: number, dados: object) => {
@@ -156,7 +157,7 @@ export function atender(whisper: Pick<Whisper, "transcrever">): Connect.NextHand
       res.end(JSON.stringify(dados));
     };
     if (req.method !== "POST") return responder(405, { erro: "Use POST." });
-    if (!pedidoDaPagina(req.headers, req.socket.localPort ?? 0)) return responder(403, { erro: "Pedido recusado." });
+    if (!daPagina(req.headers, req.socket.localPort ?? 0)) return responder(403, { erro: "Pedido recusado." });
     const desistencia = new AbortController();
     res.on("close", () => desistencia.abort());
     ler(req).then(async (wav) => {

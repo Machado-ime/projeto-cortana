@@ -1,6 +1,6 @@
 # O motor da Cortana
 
-O programa que recebe suas mensagens no HUD, chama o Claude e executa o que a Cortana pode fazer. Usa o Agent SDK do Claude com o login do seu plano Pro, sem chave de API. Só atende neste computador.
+O programa que recebe suas mensagens no HUD, chama o Claude e executa o que a Cortana pode fazer. Usa o Agent SDK do Claude com o login do seu plano Pro, sem chave de API. Só atende neste computador, a menos que você ligue o [uso pelo celular](#uso-pelo-celular).
 
 ## Abrir
 
@@ -70,6 +70,16 @@ O motor roda no Ubuntu, que só enxerga a própria fatia do computador. Por isso
 
 O que mostrar segue o [Ward](https://github.com/Rudolf-Barbu/Ward) (Java, MIT), sem código copiado.
 
+## Uso pelo celular
+
+**Vem desligado.** Sem o arquivo `remoto.json`, o motor não abre a porta de fora nem cria códigos. O caminho previsto é o Tailscale, uma rede privada só dos seus aparelhos; ainda falta configurá-lo e testar em um telefone real.
+
+- **Autorizar:** no HUD do computador, em **Configurações**, escolha **Autorizar aparelho** e digite o código no telefone. Ele vale 5 minutos, uma vez só, e é cancelado depois de 5 erros.
+- **Remover:** na mesma lista. A conexão do aparelho cai na hora. No telefone, **Sair deste aparelho** faz o mesmo. Com 90 dias sem uso, ele precisa de outro código.
+- **O que o telefone pode fazer:** tudo o que o HUD faz, inclusive aprovar mudanças. Só não autoriza nem remove outros aparelhos.
+- **O que é conferido em cada pedido:** o endereço, o usuário do Tailscale e a chave do aparelho. Sem a chave, só aparece a tela do código. Pelo Funnel, que publica na internet, o usuário não vem, e tudo é recusado. Não ligue o Funnel.
+- **`remoto.json`**, na pasta de dados: `{"endereco": "nome.rede.ts.net", "usuario": "sua conta do Tailscale", "porta": 5191}`. O motor continua atendendo só em `127.0.0.1`; quem recebe o telefone é o `tailscale serve`.
+
 ## Onde ficam seus dados
 
 Em `~/.local/share/cortana/`, fora do projeto e do GitHub:
@@ -80,6 +90,8 @@ Em `~/.local/share/cortana/`, fora do projeto e do GitHub:
 | `perfil.md` | O que ela sabe de você, uma linha por fato. Pode editar à mão |
 | `resumo.json`, `semana.json` | Se o resumo de hoje e o da semana já saíram |
 | `anexos/` | Cópia dos arquivos anexados. Some na conversa nova ou depois de 7 dias |
+| `aparelhos.json` | Os aparelhos autorizados. Das chaves, só o resumo (SHA-256) |
+| `remoto.json` | O endereço do uso pelo celular. Não existe enquanto ele está desligado |
 | `avisos.json` | Os últimos 200 avisos e quais foram lidos |
 
 O Claude Code também guarda uma cópia das conversas em `~/.claude/projects/`, inclusive o conteúdo dos arquivos anexados. Pela documentação, ele apaga as que passam de 30 dias; a conversa nova não apaga essa cópia. O que você escreve e o que ela lê (agenda, tarefas) vai para a Anthropic, para gerar a resposta.
@@ -95,6 +107,7 @@ O Claude Code também guarda uma cópia das conversas em `~/.claude/projects/`, 
 | `anexos.ts`, `instantaneas.ts` | Arquivos anexados; perguntas respondidas sem o Claude |
 | `sistema.ts` | Dados do computador para o painel Sistema |
 | `openproject.ts` | Liga e desliga o OpenProject; lê, cria e muda tarefas nele |
+| `aparelhos.ts` | Quem pode usar a Cortana pelo celular |
 | `aprovacoes.ts` | Os pedidos com Aprovar e Negar |
 | `memoria.ts`, `pesquisa.ts`, `resumo.ts` | Perfil, pesquisa isolada, horário dos resumos |
 | `instrucoes.md` | As regras que o Claude recebe |

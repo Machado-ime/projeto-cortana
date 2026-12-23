@@ -37,7 +37,7 @@ export function PainelVoz({ voz }: { voz: Voz }) {
     <div className="voz">
       {estado.tipo === "gravando"
         ? <p><span className="ponto" />Microfone ligado <Relogio inicio={estado.inicio} /></p>
-        : <p>{estado.tipo === "permissao" ? "Permita o microfone no aviso do navegador" : "Transcrevendo neste computador"}</p>}
+        : <p>{estado.tipo === "permissao" ? "Permita o microfone no aviso do navegador" : "Transcrevendo no seu computador"}</p>}
       {estado.tipo === "gravando" && <button type="button" className="discreto" onClick={voz.refazer}>Refazer</button>}
       <button type="button" className="discreto" onClick={voz.cancelar}>{estado.tipo === "gravando" ? "Descartar" : "Cancelar"}</button>
     </div>

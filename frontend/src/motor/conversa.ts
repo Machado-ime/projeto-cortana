@@ -21,7 +21,8 @@ export type Acontecimento =
   | { tipo: "parcial"; execucao: Execucao }
   | { tipo: "enviar"; chave: string; texto: string; hora: number; extras?: Extras }
   | { tipo: "envio-falhou"; chave: string; erro: string }
-  | { tipo: "descartar"; chave: string };
+  | { tipo: "descartar"; chave: string }
+  | { tipo: "sair" };
 
 export function avancar(c: Conversa, a: Acontecimento): Conversa {
   switch (a.tipo) {
@@ -34,6 +35,7 @@ export function avancar(c: Conversa, a: Acontecimento): Conversa {
       return { ...c, pendentes: [...c.pendentes.filter((p) => p.chave !== a.chave), { chave: a.chave, texto: a.texto, hora: a.hora, ...(a.extras && { extras: a.extras }) }] };
     case "envio-falhou":
       return { ...c, pendentes: c.pendentes.map((p) => (p.chave === a.chave ? { ...p, erro: a.erro } : p)) };
+    case "sair": return conversaVazia; // aparelho sem autorização não guarda a conversa na tela
     case "descartar": return { ...c, pendentes: c.pendentes.filter((p) => p.chave !== a.chave) };
   }
 }

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Conversa } from "./componentes/Conversa";
+import { Entrada } from "./componentes/Entrada";
 import { Esfera } from "./componentes/Esfera";
 import { Atalhos, Detalhe, type NomeModulo } from "./componentes/Modulos";
 import { Sino } from "./componentes/Sino";
@@ -38,6 +39,7 @@ export function App() {
   const { conexao } = cortana;
   const s = situacaoAtual(cortana, editando, voz, fala.estado);
 
+  if (conexao === "entrar") return <Entrada aoEntrar={cortana.entrar} />;
   return (
     <div className={`app ${s.tom}`}>
       <header className="topo">

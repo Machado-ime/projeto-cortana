@@ -1,6 +1,7 @@
 // O MOTOR DA CORTANA: serve o HUD, recebe as mensagens, chama o Claude pelo
 // Agent SDK (com o login do plano) e devolve texto, andamento e aprovações.
-// Só atende neste computador. Roda como serviço de usuário ("cortana").
+// Só atende neste computador; de fora, só pela rede privada e com aparelho
+// autorizado (aparelhos.ts). Roda como serviço de usuário ("cortana").
 
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -11,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { query, type Options, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { atender, Whisper } from "../frontend/servidor/transcricao.ts";
 import { Anexos, MAXIMO_BYTES, type Anexo } from "./anexos.ts";
+import { Aparelhos, chaveDoCookie, cookie, lerRemoto, veioPelaRedePrivada } from "./aparelhos.ts";
 import { Aprovacoes, recusa } from "./aprovacoes.ts";
 import { Avisos } from "./avisos.ts";
 import { emTexto, ferramentasDeCompromissos, type Compromisso } from "./compromissos.ts";
@@ -68,6 +70,7 @@ export function criarMotor({
   portas = [5173, 5190], dados = join(process.env.CORTANA_DADOS || join(homedir(), ".local/share/cortana"), "/"),
   motor = query, mealPlanner = `${RAIZ}meal-planner`, whisper = new Whisper() as Pick<Whisper, "transcrever"> & Partial<Whisper>, site = `${RAIZ}frontend/dist/`,
   fala = new Fala() as Pick<Fala, "sintetizar"> & Partial<Fala>, openproject = new OpenProject(), sistema = new Sistema(),
+  remoto = lerRemoto(`${dados}remoto.json`), pulso = 25_000,
 } = {}) {
   const arquivo = `${dados}conversa.json`;
   const area = `${dados}area/`; // pasta vazia onde o Claude abre
@@ -75,6 +78,8 @@ export function criarMotor({
   let conversa: Conversa = existsSync(arquivo) ? JSON.parse(readFileSync(arquivo, "utf-8")) : { mensagens: [] };
 
   const telas = new Set<ServerResponse>();
+  const aparelhos = new Aparelhos(`${dados}aparelhos.json`);
+  const conexoes = new Map<string, Set<ServerResponse>>(); // por aparelho, para cortar na hora ao remover
   let parcial = "", atividade = "", execucao = "";
   let atual: AbortController | undefined;
   let relogioParcial: ReturnType<typeof setTimeout> | undefined;
@@ -82,6 +87,12 @@ export function criarMotor({
   const estado = () => ({ mensagens: conversa.mensagens.slice(-300), execucao: atual ? { id: execucao, texto: parcial, atividade } : null, pedidos: aprovacoes.lista(), avisos: avisos.naoLidos(), modelo: MODELO, openproject: projetos });
   const mandar = (tipo: string, d: unknown) => { for (const t of telas) t.write(`event: ${tipo}\ndata: ${JSON.stringify(d)}\n\n`); };
   const avisar = () => mandar("estado", estado());
+  /** Tira o acesso e fecha o que o aparelho tiver aberto. */
+  function remover(id: string): boolean {
+    const removido = aparelhos.remover(id);
+    for (const r of conexoes.get(id) ?? []) r.destroy();
+    return removido;
+  }
   // O texto chega em pedacinhos; a tela recebe no máximo uns 12 avisos por segundo.
   const avisarParcial = () => {
     relogioParcial ??= setTimeout(() => {
@@ -297,8 +308,9 @@ export function criarMotor({
   }
 
   // ---------- as páginas e os pedidos ----------
-  const TIPOS: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".json": "application/json", ".png": "image/png", ".woff2": "font/woff2", ".wasm": "application/wasm" };
-  const voz = atender(whisper as Whisper);
+  const TIPOS: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".json": "application/json", ".png": "image/png", ".woff2": "font/woff2", ".wasm": "application/wasm", ".webmanifest": "application/manifest+json" };
+  // A origem já foi conferida em pedido(); aqui falta exigir que ela venha.
+  const voz = atender(whisper as Whisper, (h) => !!h.origin && h["content-type"] === "audio/wav");
   const falar = atenderFala(fala, (id) => conversa.mensagens.find((m) => m.id === id && m.de === "cortana")?.texto);
 
   function pagina(caminho: string, res: ServerResponse) {
@@ -308,7 +320,7 @@ export function criarMotor({
     res.writeHead(200, {
       "content-type": TIPOS[extname(alvo)], "cache-control": nome.startsWith("/assets/") ? "max-age=31536000, immutable" : "no-cache",
       "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
-      "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     }).end(readFileSync(alvo));
   }
 
@@ -326,8 +338,35 @@ export function criarMotor({
     // Recusa outros sites: nome de computador trocado e pedidos de outra origem.
     const porta = req.socket.localPort;
     const { host = "", origin } = req.headers;
-    if (![`localhost:${porta}`, `127.0.0.1:${porta}`].includes(host) || (origin && origin !== `http://${host}`)) return fim(403, "Pedido recusado.");
     const caminho = (req.url ?? "/").split("?")[0];
+    const deFora = porta === remoto?.porta;
+    let aparelho: string | undefined;
+    if (deFora) {
+      if (!veioPelaRedePrivada(req.headers, remoto!)) return fim(403, "Pedido recusado.");
+      aparelho = aparelhos.conferir(chaveDoCookie(req.headers));
+      if (req.method === "POST" && caminho === "/motor/entrar") {
+        if (!origin || req.headers["content-type"] !== "application/json") return fim(403, "Pedido recusado.");
+        const { codigo, nome } = await corpo(req, 1_000);
+        const chave = aparelhos.entrar(String(codigo), String(nome ?? ""));
+        if (!chave) return fim(401, "O código não vale. Confira os números ou gere outro no computador.");
+        if (aparelho) remover(aparelho); // entrou de novo: a chave antiga sai
+        res.setHeader("set-cookie", cookie(chave));
+        return fim(200);
+      }
+      // Sem autorização, só a casca da tela, que não tem dado nenhum.
+      if (!aparelho && (req.method !== "GET" || /^\/(motor|voz)(\/|$)/.test(caminho))) return fim(401, "Este aparelho não está autorizado.");
+      if (aparelho) {
+        const minhas = conexoes.get(aparelho) ?? new Set();
+        conexoes.set(aparelho, minhas.add(res));
+        res.on("close", () => minhas.delete(res));
+      }
+    } else if (![`localhost:${porta}`, `127.0.0.1:${porta}`].includes(host) || (origin && origin !== `http://${host}`)) return fim(403, "Pedido recusado.");
+    if (req.method === "GET" && caminho === "/motor/acesso") return fim(200);
+    // Autorizar e remover aparelhos, só daqui.
+    if (caminho.startsWith("/motor/aparelhos") && deFora) return fim(403, "Faça isso na tela do computador.");
+    if (req.method === "GET" && caminho === "/motor/aparelhos") {
+      return void res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify({ endereco: remoto?.endereco ?? null, ...aparelhos.ver() }));
+    }
     if (caminho === "/voz/fala") return falar(req, res);
     if (caminho.startsWith("/voz/")) return void voz(req as never, res, () => fim(404));
     if (req.method === "GET" && caminho === "/motor/eventos") {
@@ -390,6 +429,18 @@ export function criarMotor({
         await conferirProjetos();
         return fim(200);
       }
+      case "/motor/aparelhos/codigo":
+        if (!remoto) return fim(409, "O acesso de fora ainda não foi ligado.");
+        try { if (d.cancelar === true) aparelhos.cancelarCodigo(); else aparelhos.novoCodigo(); } catch (erro) { return fim(409, (erro as Error).message); }
+        return fim(200);
+      case "/motor/aparelhos/remover":
+        return remover(String(d.id)) ? fim(200) : fim(410, "Esse aparelho já foi removido.");
+      case "/motor/sair":
+        if (!aparelho) return fim(404, "Pedido recusado.");
+        conexoes.get(aparelho)?.delete(res); // esta resposta ainda precisa chegar
+        remover(aparelho);
+        res.setHeader("set-cookie", cookie(""));
+        return fim(200);
       case "/motor/parar":
         if (atual) {
           aprovacoes.semUsuario = true; // nada novo é pedido enquanto ela fecha
@@ -410,16 +461,19 @@ export function criarMotor({
     }
   }
 
+  if (remoto) portas = [...portas, remoto.porta];
   const servidores = portas.map(() => createServer((req, res) => {
     pedido(req, res).catch(() => { if (!res.headersSent) res.writeHead(400, { "content-type": "application/json" }).end('{"erro":"Pedido inválido."}'); });
   }));
   let relogio: ReturnType<typeof setInterval> | undefined;
+  let batida: ReturnType<typeof setInterval> | undefined;
 
   return {
-    estado, anexos, aprovacoes, avisos, memoria, conferirResumo, conferirSemana, receber,
+    estado, anexos, aparelhos, aprovacoes, avisos, memoria, conferirResumo, conferirSemana, receber,
     /** Abre as portas. Porta ocupada não derruba o motor: ele tenta de novo a cada 5 s. */
     ligar() {
       void conferirProjetos();
+      batida = setInterval(() => mandar("vivo", 0), pulso); // sem isto, a tela não percebe uma queda silenciosa da rede
       relogio = setInterval(() => { void conferirProjetos(); void conferirResumo(); void conferirSemana(); void avisos.conferir(); anexos.limpar(new Date()); }, 30_000);
       return Promise.all(servidores.map((s, i) => new Promise<void>((ok) => {
         const abrir = () => s.listen(portas[i], "127.0.0.1");
@@ -437,6 +491,7 @@ export function criarMotor({
     },
     desligar() {
       clearInterval(relogio);
+      clearInterval(batida);
       clearTimeout(relogioProjetos);
       atual?.abort();
       whisper.desligar?.();

@@ -107,6 +107,23 @@ a.modulo { color: inherit; text-decoration: none; }
 .programas div { display: flex; justify-content: space-between; gap: 16px; }
 .programas dd { flex: none; }
 
+/* ---------- aparelhos e entrada ---------- */
+.aparelhos { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--linha); overflow-wrap: anywhere; }
+.aparelhos h3 { margin: 0 0 8px; font-size: 14px; font-weight: 400; color: var(--ciano); }
+.aparelhos .codigo { font-size: 30px; line-height: 1.3; letter-spacing: 0.08em; color: #fff; font-variant-numeric: tabular-nums; }
+.aparelhos ul { margin-top: 10px; padding: 0; list-style: none; }
+.aparelhos li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; }
+.aparelhos li button { flex: none; align-self: center; }
+.aparelhos small { display: block; color: var(--texto-fraco); font-size: 12px; }
+.detalhe p[role="alert"] { color: var(--aviso); }
+.entrada { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 20px; background: linear-gradient(180deg, var(--fundo-alto), var(--fundo) 60%); }
+.entrada h1 { font-size: 24px; font-weight: 400; letter-spacing: 0.22em; }
+.entrada form { display: flex; flex-direction: column; gap: 16px; width: min(360px, 100%); }
+.entrada label { display: flex; flex-direction: column; gap: 6px; color: var(--texto-fraco); }
+.entrada input { padding: 10px 12px; border: 1px solid var(--linha-forte); border-radius: 4px; background: rgba(6, 20, 42, 0.85); color: var(--texto); font-size: 18px; }
+.entrada label:first-of-type input { font-size: 26px; letter-spacing: 0.12em; font-variant-numeric: tabular-nums; }
+.entrada button { align-self: stretch; min-height: 46px; font-size: 16px; }
+
 /* ---------- conversa ---------- */
 .conversa { grid-area: lado; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
 .mensagens {
@@ -136,8 +153,8 @@ pre code { padding: 0; background: none; }
 /* ---------- barra de escrita e botões ---------- */
 .barra { display: flex; align-items: flex-end; gap: 8px; padding: 6px; border: 1px solid var(--linha-forte); border-radius: 24px; background: rgba(6, 20, 42, 0.85); transition: border-color 0.25s, box-shadow 0.25s; }
 .barra:focus-within { border-color: var(--ciano); box-shadow: 0 0 22px rgba(60, 170, 255, 0.24); }
-.barra textarea, .barra input { flex: 1; min-width: 0; padding: 7px 0; border: 0; outline: 0; resize: none; background: transparent; font-size: 16px; line-height: 24px; }
-.barra ::placeholder { color: var(--texto-fraco); opacity: 1; }
+.barra textarea, .barra input { overflow-x: hidden; flex: 1; min-width: 0; padding: 7px 0; border: 0; outline: 0; resize: none; background: transparent; font-size: 16px; line-height: 24px; }
+.barra ::placeholder { color: var(--texto-fraco); opacity: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .barra button { flex: none; height: 38px; padding: 0 18px; border: 0; border-radius: 19px; background: var(--ciano); color: #03213a; cursor: pointer; }
 .barra button:hover:not(:disabled) { background: #a5f0ff; }
 .barra button:disabled { background: rgba(95, 227, 255, 0.14); color: var(--texto-fraco); cursor: default; }
@@ -200,11 +217,41 @@ a.discreto.aprovar:hover { background: #a5f0ff; }
   .detalhe { bottom: auto; top: 0; z-index: 1; }
 }
 @media (max-width: 760px) {
-  .modulo { font-size: 13px; }
+  /* No telefone, a conversa vem primeiro: a esfera vira um sinal ao lado do estado. */
+  .app { padding: 10px 12px 12px; gap: 10px; grid-template-rows: auto auto 60px minmax(0, 1fr); }
+  .atalhos { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); }
+  .modulo { flex-direction: column; justify-content: center; gap: 3px; min-height: 50px; padding: 6px 2px; font-size: 11px; text-align: center; }
+  .centro { flex-direction: row; align-items: center; justify-content: center; gap: 10px; }
+  .esfera { flex: none; width: 60px; height: 60px; }
+  .situacao { padding: 0; text-align: left; }
+  .detalhe { max-height: 65dvh; overflow-y: auto; background: #040f21; }
   .mensagens { padding: 12px; }
+  .barra { gap: 4px; }
+  .barra button:not(.clipe, .microfone) { padding: 0 14px; }
+  .topo { align-items: center; }
   .topo h1 { font-size: 16px; }
+  .detalhe .acoes + p, .detalhe button + p { margin-top: 10px; }
   .topo .chave { margin: 0 10px 0 8px; white-space: nowrap; }
-  .avisos { position: fixed; top: 56px; left: 14px; right: 14px; width: auto; }
+  .avisos { position: fixed; top: 64px; left: 12px; right: 12px; width: auto; }
+}
+/* Dedo no lugar do mouse: alvos maiores. */
+@media (pointer: coarse) {
+  .discreto, .sino > button { min-height: 44px; }
+  .sino > button { min-width: 44px; justify-content: center; }
+  a.discreto { display: inline-flex; align-items: center; }
+  .barra button { height: 44px; border-radius: 22px; }
+  .barra button.clipe, .barra button.microfone { width: 44px; }
+  .barra textarea { padding: 10px 0; }
+}
+/* Teclado aberto ou telefone deitado: sobra pouca altura, e ela é da conversa. */
+@media (max-height: 560px) and (max-width: 1020px) {
+  .app { grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "topo" "centro" "lado"; gap: 8px; }
+  .atalhos, .esfera { display: none; }
+}
+/* Deitado, nem o topo cabe com uma aprovação aberta. O estado da conexão continua na linha de situação. */
+@media (max-height: 440px) and (max-width: 1020px) {
+  .app { grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "centro" "lado"; }
+  .topo { display: none; }
 }
 @media (max-height: 560px) and (min-width: 1021px) {
   .modulo small { display: none; }

@@ -73,3 +73,10 @@ describe("sistema", () => {
     expect(["vmmemWSL", "Notion"].map(nomeDoPrograma)).toEqual(["Ubuntu, com a Cortana", "Notion"]);
   });
 });
+
+describe("acesso de fora", () => {
+  it("sem autorização, a conversa sai da tela", () => {
+    const cheia = avancar(conversaVazia, { tipo: "estado", estado: estado({ mensagens: [{ id: "a1", de: "voce", texto: "oi", hora: 1 }] }) });
+    expect(avancar(cheia, { tipo: "sair" })).toEqual(conversaVazia);
+  });
+});

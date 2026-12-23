@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
-import { GOOGLE_AGENDA, MEAL_PLANNER, OPENPROJECT } from "../configuracao";
+import { DE_FORA, GOOGLE_AGENDA, MEAL_PLANNER, OPENPROJECT } from "../configuracao";
 import type { Cortana } from "../usarCortana";
+import { Aparelhos } from "./Aparelhos";
 import { Sistema } from "./Sistema";
 
 export type NomeModulo = "projetos" | "tarefas" | "sistema" | "configuracoes";
@@ -35,12 +36,13 @@ export function Atalhos({ aberto, aoAbrir }: { aberto?: NomeModulo; aoAbrir: (m?
   };
   return (
     <nav className="atalhos" aria-label="Módulos">
-      {atalho("projetos")}
+      {/* Projetos e Nutrição são outras páginas, que só abrem no computador. */}
+      {!DE_FORA && atalho("projetos")}
       <Porta nome="Agenda" situacao="Google Agenda" endereco={GOOGLE_AGENDA}><rect x="2" y="3.5" width="14" height="12" rx="1" /><path d="M2 7.5h14M6 1.5v4M12 1.5v4" /></Porta>
       {atalho("tarefas")}
       {atalho("sistema")}
       {atalho("configuracoes")}
-      <Porta nome="Nutrição" situacao="Abre em nova aba" endereco={MEAL_PLANNER}><path d="M5 1.500v5a2 2 0 0 0 4 0v-5M7 1.500v15M13 16.500v-6M13 10.500c-2 0-2.500-2-2.500-4.500s1-4.500 2.500-4.500z" /></Porta>
+      {!DE_FORA && <Porta nome="Nutrição" situacao="Abre em nova aba" endereco={MEAL_PLANNER}><path d="M5 1.500v5a2 2 0 0 0 4 0v-5M7 1.500v15M13 16.500v-6M13 10.500c-2 0-2.500-2-2.500-4.500s1-4.500 2.500-4.500z" /></Porta>}
     </nav>
   );
 }
@@ -84,10 +86,11 @@ export function Detalhe({ modulo, cortana, aoFechar }: { modulo: NomeModulo; cor
       {modulo === "sistema" && <Sistema cortana={cortana} />}
       {modulo === "configuracoes" && (
         <>
-          <p>Começar uma conversa nova limpa esta tela. A atual fica guardada neste computador, e a memória do seu perfil não muda.</p>
+          <p>Começar uma conversa nova limpa esta tela. A atual fica guardada no seu computador, e a memória do seu perfil não muda.</p>
           {confirmar
             ? <div className="acoes"><button type="button" className="discreto" onClick={() => { void cortana.novaConversa(); aoFechar(); }}>Sim, começar</button><button type="button" className="discreto" onClick={() => setConfirmar(false)}>Cancelar</button></div>
             : <button type="button" className="discreto" disabled={!conectada || !!ativa} onClick={() => setConfirmar(true)}>Nova conversa</button>}
+          {DE_FORA ? <p><button type="button" className="discreto" disabled={!conectada} onClick={() => void cortana.sair()}>Sair deste aparelho</button></p> : <Aparelhos />}
         </>
       )}
     </section>

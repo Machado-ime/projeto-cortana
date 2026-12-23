@@ -5,9 +5,11 @@
 import { useCallback, useEffect, useReducer, useState } from "react";
 import { avancar, conversaVazia, type Extras } from "./motor/conversa";
 
-export type EstadoConexao = "conectando" | "conectada" | "reconectando";
+export type EstadoConexao = "conectando" | "conectada" | "reconectando" | "entrar";
 
-async function pedir(caminho: string, dados: object = {}): Promise<void> {
+const SILENCIO = 60_000; // o motor dá sinal a cada 25 s
+
+export async function pedir(caminho: string, dados: object = {}): Promise<void> {
   const resposta = await fetch(`/motor/${caminho}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(dados) })
     .catch(() => { throw new Error("A Cortana não respondeu. Ela pode estar reiniciando."); });
   if (resposta.ok) return;
@@ -19,23 +21,42 @@ export function usarCortana() {
   const [conexao, setConexao] = useState<EstadoConexao>("conectando");
   const [conversa, acontecer] = useReducer(avancar, conversaVazia);
   const [falha, setFalha] = useState<string>();
+  const [vez, setVez] = useState(0); // muda para ligar de novo depois de entrar
 
   useEffect(() => {
     let linha: EventSource;
     let espera: ReturnType<typeof setTimeout>;
+    let ouvido = Date.now(), fechada = false;
+    /** O navegador não diz por que desistiu: pergunta ao motor se é falta de autorização. */
+    const desistiu = async () => {
+      const r = await fetch("/motor/acesso").catch(() => undefined);
+      if (fechada) return;
+      if (r?.status === 401) { setConexao("entrar"); acontecer({ tipo: "sair" }); }
+      else espera = setTimeout(ligar, 3_000);
+    };
     const ligar = () => {
+      clearTimeout(espera);
+      linha?.close();
+      ouvido = Date.now();
       linha = new EventSource("/motor/eventos");
-      linha.addEventListener("estado", (e) => { setConexao("conectada"); acontecer({ tipo: "estado", estado: JSON.parse(e.data) }); });
+      linha.addEventListener("vivo", () => { ouvido = Date.now(); });
+      linha.addEventListener("estado", (e) => { ouvido = Date.now(); setConexao("conectada"); acontecer({ tipo: "estado", estado: JSON.parse(e.data) }); });
       linha.addEventListener("parcial", (e) => acontecer({ tipo: "parcial", execucao: JSON.parse(e.data) }));
       linha.onerror = () => {
         setConexao("reconectando");
         // O navegador tenta de novo sozinho, menos quando desiste de vez.
-        if (linha.readyState === EventSource.CLOSED) espera = setTimeout(ligar, 3_000);
+        if (linha.readyState === EventSource.CLOSED) void desistiu();
       };
     };
     ligar();
-    return () => { clearTimeout(espera); linha.close(); };
-  }, []);
+    // Rede móvel cai sem avisar, e o telefone congela a página: sem sinal, liga de novo.
+    const conferir = () => {
+      if (document.visibilityState === "visible" && linha.readyState !== EventSource.CLOSED && Date.now() - ouvido > SILENCIO) { setConexao("reconectando"); ligar(); }
+    };
+    const vigia = setInterval(conferir, 10_000);
+    document.addEventListener("visibilitychange", conferir);
+    return () => { fechada = true; clearTimeout(espera); clearInterval(vigia); document.removeEventListener("visibilitychange", conferir); linha.close(); };
+  }, [vez]);
 
   // A chave identifica o envio: repetir com a mesma chave nunca duplica a mensagem.
   const enviar = useCallback(async (texto: string, chave: string = crypto.randomUUID(), extras?: Extras) => {
@@ -57,6 +78,8 @@ export function usarCortana() {
     // Aqui o clique já é a aprovação: os botões dizem o que vai mudar.
     responderAviso: (id: string, acao: "lido" | "concluir" | "adiar", minutos?: number) => tentar("aviso", { id, acao, minutos }),
     openproject: (acao: "ligar" | "desligar") => tentar("openproject", { acao }),
+    entrar: async (codigo: string, nome: string) => { await pedir("entrar", { codigo, nome }); setConexao("conectando"); setVez((v) => v + 1); },
+    sair: () => tentar("sair"), // o motor fecha a conexão, e a tela volta para a entrada
     parar: () => tentar("parar"),
     novaConversa: () => tentar("nova"),
     descartar: (chave: string) => acontecer({ tipo: "descartar", chave }),

@@ -18,9 +18,9 @@ export function montarWav(partes: Float32Array[]): Blob {
 
 export function motivoDaFalha(erro: unknown): string {
   switch ((erro as { name?: string } | undefined)?.name) {
-    case "NotAllowedError": return "O navegador não liberou o microfone. Clique no ícone ao lado do endereço da página e permita o uso.";
-    case "NotFoundError": return "Nenhum microfone foi encontrado neste computador.";
-    case "NotReadableError": return "O microfone está ocupado ou bloqueado pelo Windows.";
+    case "NotAllowedError": return "O microfone não foi liberado. Permita o uso nas permissões desta página ou do aplicativo.";
+    case "NotFoundError": return "Nenhum microfone foi encontrado.";
+    case "NotReadableError": return "O microfone está ocupado ou bloqueado pelo sistema.";
     default: return "Não consegui abrir o microfone.";
   }
 }
