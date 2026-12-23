@@ -8,7 +8,7 @@ import { Aprovacoes } from "../aprovacoes.ts";
 import { acharEfeito, criarAcoes, criarGuardaDoMealPlanner, descrever, limpar, prazoPorExtenso } from "../ferramentas.ts";
 import { Memoria } from "../memoria.ts";
 import { enderecoPublico, pesquisar } from "../pesquisa.ts";
-import { Despertador } from "../resumo.ts";
+import { arrumarSemana, Despertador, SEMANA } from "../resumo.ts";
 import { contexto, criarMotor, traduzirComando } from "../servidor.ts";
 
 const pasta = mkdtempSync(`${tmpdir()}/motor-`);
@@ -112,6 +112,24 @@ test("resumo: dias úteis das 6h15 às 12h, uma vez por dia, com até 3 tentativ
   assert.equal(d.deve(em(24, 9, 0)), false);
 });
 
+test("resumo da semana: domingo às 19h até segunda às 12h, uma vez, inclusive na virada do ano", () => {
+  const d = new Despertador(`${pasta}/semana.json`, SEMANA);
+  const em = (dia: number, h: number, m = 0, mes = 11, ano = 2026) => new Date(ano, mes, dia, h, m);
+  assert.deepEqual([em(26, 19), em(27, 18, 59), em(27, 19), em(27, 23, 59), em(28, 0), em(28, 11, 59), em(28, 12), em(29, 9)].map((x) => d.deve(x)),
+    [false, false, true, true, true, true, false, false]);
+  assert.equal(d.comecou(em(27, 19)), "2026-12-27");
+  assert.deepEqual([d.ultimaChance(em(27, 19)), d.ultimaChance(em(28, 11, 55))], [false, true]);
+  d.terminou();
+  assert.deepEqual([d.deve(em(27, 20)), d.deve(em(28, 9))], [false, false]); // já saiu: não repete na segunda
+  assert.equal(d.deve(em(3, 19, 0, 0, 2027)), true); // domingo seguinte
+  assert.equal(SEMANA(em(1, 8, 0, 1, 2027)), "2027-1-31"); // segunda, dia 1º: vale o domingo do outro mês
+});
+
+test("resumo da semana: títulos e listas para a tela, sem mudar os dados", () => {
+  assert.equal(arrumarSemana("RESUMO DA SEMANA: domingo, 27/12/2026\n\n== TAREFAS ABERTAS ==\nATRASADAS\n  [1] Velha (prazo: sex 25/12/2026)\n\n== AGENDA: HOJE E PRÓXIMOS 7 DIAS ==\nFALHOU, não foi lida: sem internet"),
+    "## Resumo da semana: domingo, 27/12/2026\n\n### TAREFAS ABERTAS\n**ATRASADAS**\n- [1] Velha (prazo: sex 25/12/2026)\n\n### AGENDA: HOJE E PRÓXIMOS 7 DIAS\nFALHOU, não foi lida: sem internet");
+});
+
 test("comandos com / e contexto da conversa", () => {
   assert.equal(traduzirComando("e/ou"), "e/ou");
   assert.match(traduzirComando("/tarefas o que falta?")!, /^\[Guia: tarefas\]\no que falta\?/);
@@ -192,6 +210,51 @@ test("o resumo automático só lê, sai uma vez e não atropela uma resposta", a
   assert.equal(pedidos.length, antes + 1);
   const o = pedidos.at(-1).options;
   assert.deepEqual([o.allowedTools, Object.keys(o.mcpServers)], [["mcp__cortana__dados_da_manha", "mcp__cortana__ler_guia"], ["cortana"]]);
+});
+
+test("o resumo da semana sai sem o Claude, uma vez, espera a resposta e mostra a falha", async () => {
+  const scripts = `${pasta}/scripts/`;
+  mkdirSync(`${scripts}resumo`, { recursive: true });
+  const script = (corpo: string) => writeFileSync(`${scripts}resumo/resumo.py`, corpo);
+  const sai = (texto: string) => script(`import sys\nassert sys.argv[1:] == ["semana"]\nprint(${JSON.stringify(texto)})`);
+  process.env.CORTANA_SCRIPTS = scripts;
+  const da = (parte: string) => m.estado().mensagens.filter((x) => x.id.includes(parte));
+  const em = (dia: number, h: number, min = 0, mes = 11, ano = 2026) => new Date(ano, mes, dia, h, min);
+  try {
+    // Uma parte falha: tenta de novo, e só mostra a falha na última vez.
+    sai("RESUMO DA SEMANA: domingo\n\n== AGENDA ==\nFALHOU, não foi lida: sem internet");
+    await m.conferirSemana(em(27, 19));
+    await m.conferirSemana(em(27, 19, 5));
+    assert.equal(da("semana-").length, 0);
+    sai("RESUMO DA SEMANA: domingo\n\n== AGENDA ==\nNenhum compromisso.");
+    // Uma resposta em andamento: o resumo não começa.
+    let soltar = () => {};
+    espera = new Promise((r) => (soltar = r));
+    await chamar("/motor/mensagem", msg(20));
+    await m.conferirSemana(em(27, 19, 10));
+    assert.equal(da("semana-").length, 0);
+    soltar(); await terminar();
+    const antes = pedidos.length;
+    // Uma pergunta feita durante a leitura: o resumo entra depois da resposta.
+    espera = new Promise((r) => (soltar = r));
+    const lendo = m.conferirSemana(em(27, 19, 11));
+    await chamar("/motor/mensagem", msg(21));
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(da("semana-").length, 0);
+    soltar(); await lendo;
+    await m.conferirSemana(em(27, 19, 30)); await m.conferirSemana(em(28, 9));
+    const [feito, ...resto] = da("semana-");
+    assert.deepEqual([feito.id, feito.de, resto.length, m.estado().mensagens.at(-1)!.id], ["semana-2026-12-27", "cortana", 0, "semana-2026-12-27"]);
+    assert.match(feito.texto, /### AGENDA\nNenhum compromisso\./);
+    assert.equal(pedidos.length, antes + 1); // só a pergunta chamou o Claude
+
+    // Na semana seguinte, a leitura quebra de vez perto do fim do prazo: a falha aparece.
+    script("import sys; sys.exit('quebrou')");
+    await m.conferirSemana(em(4, 11, 55, 0, 2027));
+    await m.conferirSemana(em(4, 11, 58, 0, 2027));
+    assert.deepEqual(da("semana-2027").map((x) => [x.id, x.de, x.texto]), [["falha-semana-2027-1-3", "aviso", "O resumo da semana falhou: quebrou"]]);
+    assert.equal(JSON.parse(readFileSync(`${pasta}/dados/semana.json`, "utf-8")).feito, true);
+  } finally { delete process.env.CORTANA_SCRIPTS; espera = Promise.resolve(); }
 });
 
 test("para se aparecer uma ferramenta que não é nossa", async () => {

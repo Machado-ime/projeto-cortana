@@ -49,6 +49,10 @@ PDF, PNG, JPG, TXT e MD, até 10 MB, um por mensagem. O tipo é conferido pelo c
 
 De segunda a sexta, a partir das 6h15, aparece sozinho na conversa. Se o computador estava desligado ou suspenso, sai quando ele voltar, até o meio-dia. Uma vez por dia; se falhar, tenta até 3 vezes, com 10 minutos de intervalo. O horário está em `resumo.ts`.
 
+## Resumo da semana
+
+Domingo, a partir das 19h, aparece na conversa com a marca "Direto dos seus dados". É montado por código, não chama o Claude e não gasta o plano. Se o computador estava desligado ou suspenso, sai quando ele voltar, até segunda às 12h. Sai uma vez por semana. Se uma parte não puder ser lida, tenta até 3 vezes, com 10 minutos de intervalo, e na última mostra o que leu e o que falhou. O horário está em `SEMANA`, em `resumo.ts`.
+
 ## Avisos de lembretes e vencimentos
 
 O motor confere os lembretes a cada 30 segundos e os vencimentos a cada 10 minutos, sem usar IA. O aviso aparece como mensagem na conversa e no sino do HUD, com Concluir, Adiar e Dispensar.
@@ -66,7 +70,7 @@ Em `~/.local/share/cortana/`, fora do projeto e do GitHub:
 |---|---|
 | `conversa.json` | A conversa da tela. "Nova conversa" guarda a antiga com a data no nome |
 | `perfil.md` | O que ela sabe de você, uma linha por fato. Pode editar à mão |
-| `resumo.json` | Se o resumo de hoje já saiu |
+| `resumo.json`, `semana.json` | Se o resumo de hoje e o da semana já saíram |
 | `anexos/` | Cópia dos arquivos anexados. Some na conversa nova ou depois de 7 dias |
 | `avisos.json` | Os últimos 200 avisos e quais foram lidos |
 
@@ -82,7 +86,7 @@ O Claude Code também guarda uma cópia das conversas em `~/.claude/projects/`, 
 | `compromissos.ts` | Compromisso novo: confere conflitos e monta o link da Google Agenda |
 | `anexos.ts`, `instantaneas.ts` | Arquivos anexados; perguntas respondidas sem o Claude |
 | `aprovacoes.ts` | Os pedidos com Aprovar e Negar |
-| `memoria.ts`, `pesquisa.ts`, `resumo.ts` | Perfil, pesquisa isolada, horário do resumo |
+| `memoria.ts`, `pesquisa.ts`, `resumo.ts` | Perfil, pesquisa isolada, horário dos resumos |
 | `instrucoes.md` | As regras que o Claude recebe |
 | `../skills/` | Guias detalhados, lidos quando o assunto aparece |
 

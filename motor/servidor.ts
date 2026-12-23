@@ -15,12 +15,12 @@ import { Aprovacoes, recusa } from "./aprovacoes.ts";
 import { Avisos } from "./avisos.ts";
 import { emTexto, ferramentasDeCompromissos, type Compromisso } from "./compromissos.ts";
 import { atenderFala, Fala } from "./fala.ts";
-import { ambiente, criarGuardaDoMealPlanner, criarServidorDeFerramentas, GUIAS, limpar, MEAL, nossa, RAIZ, SO_LEITURA_DA_MANHA } from "./ferramentas.ts";
+import { ambiente, criarGuardaDoMealPlanner, criarServidorDeFerramentas, GUIAS, limpar, MEAL, nossa, RAIZ, rodar, SO_LEITURA_DA_MANHA } from "./ferramentas.ts";
 import { reconhecer, responderDireto, type Instantanea } from "./instantaneas.ts";
 import { ATIVIDADES, ferramentasDeLembretes } from "./lembretes.ts";
 import { Memoria } from "./memoria.ts";
 import { pesquisar } from "./pesquisa.ts";
-import { Despertador } from "./resumo.ts";
+import { arrumarSemana, Despertador, SEMANA, temFalha } from "./resumo.ts";
 
 const AQUI = fileURLToPath(new URL(".", import.meta.url));
 const MODELO = process.env.CORTANA_MODELO || "claude-sonnet-5-5";
@@ -92,6 +92,8 @@ export function criarMotor({
   const anexos = new Anexos(`${dados}anexos/`);
   const guardaMeal = criarGuardaDoMealPlanner(aprovacoes, () => !!conversa.comAnexo);
   const despertador = new Despertador(`${dados}resumo.json`);
+  const semanal = new Despertador(`${dados}semana.json`, SEMANA);
+  let lendoSemana = false;
 
   // Além do sino, o aviso fica na conversa, para ser visto sem abrir nada.
   const avisos = new Avisos(`${dados}avisos.json`, (a) => {
@@ -258,6 +260,29 @@ export function criarMotor({
     if (await conversar(PEDIDO_DA_MANHA, true)) despertador.terminou();
   }
 
+  /** O resumo da semana: o código lê e mostra, sem o Claude. */
+  async function conferirSemana(agora = new Date()): Promise<void> {
+    if (atual || lendoSemana || !semanal.deve(agora)) return;
+    lendoSemana = true;
+    try {
+      const vez = semanal.comecou(agora);
+      const ultima = semanal.ultimaChance(agora);
+      const lido = await rodar("resumo/resumo.py", ["semana"]).then((texto) => ({ texto, erro: "" }), (e: Error) => ({ texto: "", erro: e.message }));
+      // Ao acordar, a internet pode demorar: tenta de novo antes de mostrar uma falha.
+      if ((lido.erro || temFalha(lido.texto)) && !ultima) return;
+      // Uma pergunta feita durante a leitura termina primeiro, para o resumo não cair no meio.
+      while (atual) await new Promise((ok) => setTimeout(ok, 500).unref());
+      const id = `${lido.erro ? "falha-" : ""}semana-${vez}`;
+      if (!conversa.mensagens.some((m) => m.id === id)) {
+        guardar(lido.erro ? { id, de: "aviso", texto: `O resumo da semana falhou: ${lido.erro}` }
+          : { id, de: "cortana", texto: arrumarSemana(lido.texto), direto: "Faça o resumo da minha semana." });
+      }
+      semanal.terminou();
+    } finally {
+      lendoSemana = false;
+    }
+  }
+
   // ---------- as páginas e os pedidos ----------
   const TIPOS: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".json": "application/json", ".png": "image/png", ".woff2": "font/woff2", ".wasm": "application/wasm" };
   const voz = atender(whisper as Whisper);
@@ -366,10 +391,10 @@ export function criarMotor({
   let relogio: ReturnType<typeof setInterval> | undefined;
 
   return {
-    estado, anexos, aprovacoes, avisos, memoria, conferirResumo, receber,
+    estado, anexos, aprovacoes, avisos, memoria, conferirResumo, conferirSemana, receber,
     /** Abre as portas. Porta ocupada não derruba o motor: ele tenta de novo a cada 5 s. */
     ligar() {
-      relogio = setInterval(() => { void conferirResumo(); void avisos.conferir(); anexos.limpar(new Date()); }, 30_000);
+      relogio = setInterval(() => { void conferirResumo(); void conferirSemana(); void avisos.conferir(); anexos.limpar(new Date()); }, 30_000);
       return Promise.all(servidores.map((s, i) => new Promise<void>((ok) => {
         const abrir = () => s.listen(portas[i], "127.0.0.1");
         let avisei = false;
