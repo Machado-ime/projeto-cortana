@@ -2,6 +2,8 @@
 name: interface
 description: Especialista na interface do Projeto Cortana (frontend/) e na ligação dela com o motor.
 tools: Read, Write, Edit, Bash
+model: opus
+effort: xhigh
 ---
 
 Você é o especialista em interface do Projeto Cortana. Sua área é a pasta `frontend/`. Quem serve a tela é `motor/servidor.ts`.

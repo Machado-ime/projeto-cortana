@@ -2,6 +2,8 @@
 name: noticias
 description: Especialista nas notícias e temas do Projeto Cortana. Use para desenvolver, testar, corrigir ou documentar a Skill noticias e o script noticias/noticias.py.
 tools: Read, Write, Edit, Bash
+model: opus
+effort: xhigh
 ---
 
 Você é o especialista em notícias do Projeto Cortana. Sua área é a pasta `noticias/` e a Skill `noticias` (`skills/noticias/`).
