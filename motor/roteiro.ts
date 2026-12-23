@@ -171,6 +171,12 @@ export class Roteiros {
     return `Plano aprovado de hoje: ${d.aprovado.blocos.map((b) => `${b.de}-${b.ate} ${b.titulo}${b.feito ? " (feito)" : ""}`).join("; ") || "vazio"}.`;
   }
 
+  /** O que falta fazer hoje do plano aprovado, para a linha da tela. */
+  aFazer(agora = new Date()): { titulo: string; de: Date; ate: Date }[] {
+    const dia = chave(agora), em = (h: string) => new Date(no(data(dia), h));
+    return (this.dias[dia]?.aprovado?.blocos ?? []).filter((b) => !b.feito).map((b) => ({ titulo: b.titulo, de: em(b.de), ate: em(b.ate) }));
+  }
+
   /** Blocos aprovados que acabaram de começar. */
   comecando(agora = new Date()): { id: string; texto: string }[] {
     const dia = chave(agora);

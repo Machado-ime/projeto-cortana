@@ -98,7 +98,7 @@ export function criarMotor({
   let atual: AbortController | undefined;
   let relogioParcial: ReturnType<typeof setTimeout> | undefined;
 
-  const estado = () => ({ mensagens: conversa.mensagens.slice(-300), execucao: atual ? { id: execucao, texto: parcial, atividade } : null, pedidos: aprovacoes.lista(), avisos: avisos.naoLidos(), modelo: MODELO, openproject: projetos, dia: dia.resumo(), roteiros: roteiros.ver(), plano });
+  const estado = () => ({ mensagens: conversa.mensagens.slice(-300), execucao: atual ? { id: execucao, texto: parcial, atividade } : null, pedidos: aprovacoes.lista(), avisos: avisos.naoLidos(), modelo: MODELO, openproject: projetos, dia: dia.resumo(undefined, roteiros.aFazer()), roteiros: roteiros.ver(), plano });
   const mandar = (tipo: string, d: unknown) => { for (const t of telas) t.write(`event: ${tipo}\ndata: ${JSON.stringify(d)}\n\n`); };
   const avisar = () => mandar("estado", estado());
   /** Tira o acesso e fecha o que o aparelho tiver aberto. */
@@ -339,7 +339,7 @@ export function criarMotor({
   /** Relê a agenda e avisa do que começa em até 15 minutos. */
   async function conferirDia(agora = new Date()): Promise<void> {
     await dia.conferir(agora);
-    const resumo = JSON.stringify([dia.resumo(agora), roteiros.ver(agora)]);
+    const resumo = JSON.stringify([dia.resumo(agora, roteiros.aFazer(agora)), roteiros.ver(agora)]);
     if (resumo !== mostrado) { mostrado = resumo; avisar(); }
     for (const c of [...dia.chegando(agora), ...roteiros.comecando(agora)]) avisos.avisar({ ...c, tipo: "compromisso" }, agora);
   }

@@ -73,6 +73,7 @@ test("compromisso novo por cima vira conflito, e sem agenda isso é dito", async
   await r.propor({ dia: HOJE, itens: [{ titulo: "Ler", minutos: 60, passo: "Capítulo 2" }] }, em(8));
   await r.agir(HOJE, "aprovar", {}, em(8));
   assert.equal(r.ver(em(8))[0].blocos[0].conflito, undefined);
+  assert.deepEqual(dia.resumo(em(8, 1), r.aFazer(em(8, 1))), { lido: true, atual: { titulo: "Ler", ate: em(9).getTime() }, proximo: { titulo: "Banca", de: em(10).getTime() } });
   assert.deepEqual([r.comecando(em(7, 59)).length, r.comecando(em(8, 1))[0].texto, r.comecando(em(8, 5)).length], [0, "Agora, até 09:00: Ler. Comece por: Capítulo 2", 0]);
   agenda = [...AGENDA, evento(HOJE, "08:30", "09:30", "Reunião")];
   await dia.conferir(em(8, 10));

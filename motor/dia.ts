@@ -119,10 +119,11 @@ export class Dia {
     ].filter(Boolean).join("\n");
   }
 
-  /** A linha da tela: o que acontece agora e o próximo dos 7 dias. Sem leitura, diz que não leu. */
-  resumo(agora = new Date()): Resumo {
-    const eventos = this.eventos(agora)?.filter((e) => !e.diaTodo);
-    if (!eventos) return { lido: false };
+  /** A linha da tela: o que acontece agora e o próximo dos 7 dias, com o plano aprovado de hoje. Sem leitura, diz que não leu. */
+  resumo(agora = new Date(), plano: Pick<Evento, "titulo" | "de" | "ate">[] = []): Resumo {
+    const lidos = this.eventos(agora)?.filter((e) => !e.diaTodo);
+    if (!lidos) return { lido: false };
+    const eventos = [...lidos, ...plano].sort((a, b) => a.de.getTime() - b.de.getTime()); // na mesma hora, o compromisso vem antes
     const atual = eventos.find((e) => e.de <= agora && e.ate > agora), proximo = eventos.find((e) => e.de > agora);
     return { lido: true, ...(atual && { atual: { titulo: atual.titulo, ate: atual.ate.getTime() } }), ...(proximo && { proximo: { titulo: proximo.titulo, de: proximo.de.getTime() } }) };
   }

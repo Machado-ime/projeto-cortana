@@ -25,16 +25,17 @@ export function novidades(antes: Conversa, agora: Conversa): Novidade[] {
 const hora = (d: Date) => d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 const falta = (ms: number) => { const m = Math.ceil(ms / 60_000), h = Math.floor(m / 60); return [h && `${h} h`, (m % 60 || !h) && `${m % 60} min`].filter(Boolean).join(" "); };
 
+/** A hora vem antes: no celular, um título comprido é cortado no fim. */
 export function linhaDoDia(dia: Dia | undefined, agora: Date): string {
   if (!dia) return "";
   if (!dia.lido) return "Agenda ainda não lida";
-  if (dia.atual && dia.atual.ate > agora.getTime()) return `Agora: ${dia.atual.titulo}, até ${hora(new Date(dia.atual.ate))}`;
+  if (dia.atual && dia.atual.ate > agora.getTime()) return `Agora, até ${hora(new Date(dia.atual.ate))}: ${dia.atual.titulo}`;
   if (!dia.proximo || dia.proximo.de <= agora.getTime()) return dia.proximo ? "" : "Sem compromissos nos próximos 7 dias";
   const de = new Date(dia.proximo.de), { titulo } = dia.proximo;
   const dias = Math.round((new Date(de).setHours(0, 0, 0, 0) - new Date(agora).setHours(0, 0, 0, 0)) / 86_400_000);
-  if (!dias) return `Próximo: ${titulo}, às ${hora(de)}, em ${falta(de.getTime() - agora.getTime())}`;
+  if (!dias) return `Em ${falta(de.getTime() - agora.getTime())}, às ${hora(de)}: ${titulo}`;
   const quando = dias === 1 ? "amanhã" : de.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" });
-  return `Próximo: ${titulo}, ${quando}, às ${hora(de)}`;
+  return `${quando[0].toUpperCase()}${quando.slice(1)}, às ${hora(de)}: ${titulo}`;
 }
 
 /** Quando a janela do plano renova. */

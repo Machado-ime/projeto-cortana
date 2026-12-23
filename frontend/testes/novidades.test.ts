@@ -30,10 +30,10 @@ describe("novidades para quem está em outra janela", () => {
 describe("linha do dia", () => {
   it("diz o que acontece agora, o próximo e quanto falta", () => {
     const proximo = { titulo: "Judô", de: em(20).getTime() };
-    expect(linhaDoDia({ lido: true, proximo }, em(18, 25))).toBe("Próximo: Judô, às 20:00, em 1 h 35 min");
-    expect(linhaDoDia({ lido: true, atual: { titulo: "Banca", ate: em(19).getTime() }, proximo }, em(18, 25))).toBe("Agora: Banca, até 19:00");
-    expect(linhaDoDia({ lido: true, proximo }, em(23, 50, 22))).toBe("Próximo: Judô, amanhã, às 20:00");
-    expect(linhaDoDia({ lido: true, proximo }, em(9, 0, 20))).toMatch(/^Próximo: Judô, qua\.?, 23\/12, às 20:00$/);
+    expect(linhaDoDia({ lido: true, proximo }, em(18, 25))).toBe("Em 1 h 35 min, às 20:00: Judô");
+    expect(linhaDoDia({ lido: true, atual: { titulo: "Banca", ate: em(19).getTime() }, proximo }, em(18, 25))).toBe("Agora, até 19:00: Banca");
+    expect(linhaDoDia({ lido: true, proximo }, em(23, 50, 22))).toBe("Amanhã, às 20:00: Judô");
+    expect(linhaDoDia({ lido: true, proximo }, em(9, 0, 20))).toMatch(/^Qua\.?, 23\/12, às 20:00: Judô$/);
   });
   it("sem leitura, não parece dia livre", () => {
     expect(linhaDoDia({ lido: false }, em(9))).toBe("Agenda ainda não lida");
