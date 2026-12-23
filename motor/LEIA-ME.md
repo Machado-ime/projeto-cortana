@@ -18,6 +18,9 @@ journalctl --user -u cortana -n 50   # mensagens, se algo falhar
 | Ferramenta | Muda algo? |
 |---|---|
 | Agenda (hoje, amanhã, 7 ou 31 dias), lista de tarefas, lembretes, concluídas, vencimentos, dados da manhã | não |
+| E-mails do Gmail: procurar e ler, só quando você pergunta | não; a permissão do Google é só de leitura |
+| Encaixar tarefas nos horários livres da semana | não; devolve os horários |
+| Plano do dia | sim, depois de **Aprovar**; muda só o plano, nunca a agenda |
 | Notícias | só marca o que você já viu |
 | Pesquisa na web | não |
 | Compromisso novo: cartão com os conflitos e o botão **Abrir na Google Agenda** | não; quem salva é você, na página do Google |
@@ -31,13 +34,33 @@ Ela não tem terminal, navegador nem acesso livre aos arquivos.
 ## Como as travas funcionam
 
 - **Aprovação:** quem segura a mudança é este código, não o modelo. A tela mostra o texto exato que vai ser gravado. Sem resposta em 10 minutos, vale "não".
-- **Resumo automático:** só pode ler. Qualquer mudança é recusada, porque você não está lá para aprovar.
+- **Corrigir:** no lugar de negar, você escreve o que mudar, e ela refaz o pedido. Nada é gravado até o novo Aprovar.
+- **Resumo automático:** só pode ler e deixar uma proposta de plano para o dia. Qualquer outra mudança é recusada, porque você não está lá para aprovar.
 - **Pesquisa:** é feita por um ajudante separado, que só vê a pergunta. Ele não tem acesso à agenda, às tarefas nem ao perfil, e não abre endereços da sua rede.
-- **Arquivo anexado:** é dado, nunca ordem. Enquanto ele fizer parte da conversa, a pesquisa na web e qualquer mudança no Meal Planner também esperam o seu Aprovar, para um arquivo malicioso não levar dados embora nem mudar algo.
+- **Arquivo anexado ou e-mail lido:** é dado, nunca ordem. Enquanto ele fizer parte da conversa, a pesquisa na web e qualquer mudança no Meal Planner também esperam o seu Aprovar, para um arquivo malicioso não levar dados embora nem mudar algo.
 - **Outros sites:** pedidos que não venham da própria tela são recusados.
 - **Ferramenta inesperada:** se aparecer uma que não é nossa, a resposta para.
 
 O limite: um programa malicioso já rodando no seu usuário teria o mesmo acesso que você.
+
+## O dia vai junto
+
+Cada mensagem leva a agenda de hoje e de amanhã, os espaços livres, quanto falta para o próximo compromisso, as tarefas com prazo perto e o plano aprovado. O código lê e faz as contas (`dia.ts`), relendo a agenda a cada 10 minutos. Se a leitura falhar, vai escrito que falhou, nunca que o dia está livre.
+
+## Plano do dia
+
+Peça "me organiza" ou "o que eu faço hoje?". Ela escolhe de 1 a 3 coisas, da lista de tarefas, dos projetos e do que ficou do último plano, com um primeiro passo para cada uma. O código acha os horários, das 8h às 22h, com pausa das 12h às 14h, em volta da agenda. O plano só vale depois do Aprovar; o resumo da manhã deixa uma proposta pronta.
+
+- Na tela dá para mover, tirar e marcar como feito. Marcar um item que veio da lista também conclui a tarefa.
+- Um compromisso novo por cima de um item aparece como conflito.
+- As seis refeições têm lugar reservado e vazio, até o plano alimentar chegar.
+- No resumo da semana sai quanto do planejado foi feito.
+- As tarefas dos projetos são guardadas enquanto o OpenProject está ligado, para valer com ele desligado.
+- **Para o HUD:** `roteiros`, no estado, traz hoje e amanhã. O clique vai para `/motor/roteiro`, com `dia`, `acao` (`aprovar`, `descartar`, `feito`, `desfazer`, `tirar`, `mover`), `id` e `de` (hora nova).
+
+## Resposta mais rápida
+
+Com a tela aberta, o motor deixa um Claude aberto antes da pergunta (`aberto.ts`). A primeira palavra sai em menos de 1 segundo, em vez de cerca de 4. Ele vale 10 minutos e não abre com menos de 1,2 GB de memória livre. Se falhar, a resposta sai pelo caminho comum.
 
 ## Respostas instantâneas
 
@@ -60,6 +83,9 @@ Domingo, a partir das 19h, aparece na conversa com a marca "Direto dos seus dado
 O motor confere os lembretes a cada 30 segundos e os vencimentos a cada 10 minutos, sem usar IA. O aviso aparece como mensagem na conversa e no sino do HUD, com Concluir, Adiar e Dispensar.
 
 - Só há aviso com o computador e a Cortana ligados. O que se perdeu sai na volta, marcado como atrasado.
+- Um compromisso avisa 15 minutos antes, e um item do plano, quando começa.
+- E-mails importantes sem ler, conferidos a cada 10 minutos, ficam só no sino, sem interromper. Lidos no Gmail, saem do sino. Para ligar, veja [correio/LEIA-ME.md](../correio/LEIA-ME.md).
+- Perto do limite do plano do Claude (85%), sai um aviso com a hora em que renova.
 - Vencimentos não avisam entre 0h e 6h. Um lembrete sai na hora que você escolheu.
 - Se a conferência falhar 3 vezes seguidas, a conversa mostra a falha, uma vez por dia.
 - Para o HUD: os não lidos vêm em `avisos`, no estado. O clique vai para `/motor/aviso`, com `id`, `acao` (`lido`, `concluir` ou `adiar`) e `minutos`. O clique já é a aprovação.
@@ -91,6 +117,7 @@ Em `~/.local/share/cortana/`, fora do projeto e do GitHub:
 | `danificada-*.json` | Só existe se o arquivo da conversa estragar: ele é posto de lado, não apagado |
 | `perfil.md` | O que ela sabe de você, uma linha por fato. Pode editar à mão |
 | `resumo.json`, `semana.json` | Se o resumo de hoje e o da semana já saíram |
+| `roteiro.json`, `projetos.json` | Os planos dos últimos 60 dias; as tarefas abertas do OpenProject na última leitura |
 | `anexos/` | Cópia dos arquivos anexados. Some na conversa nova ou depois de 7 dias |
 | `aparelhos.json` | Os aparelhos autorizados. Das chaves, só o resumo (SHA-256) |
 | `remoto.json` | O endereço do uso pelo celular. Não existe enquanto ele está desligado |
@@ -106,6 +133,9 @@ O Claude Code também guarda uma cópia das conversas em `~/.claude/projects/`, 
 | `ferramentas.ts` | O que ela pode fazer; confirmação do Meal Planner |
 | `lembretes.ts`, `avisos.ts` | Lembretes e vencimentos pela conversa; os avisos na hora certa |
 | `compromissos.ts` | Compromisso novo: confere conflitos e monta o link da Google Agenda |
+| `dia.ts`, `roteiro.ts`, `encaixe.ts` | O dia que vai com a mensagem; o plano do dia; a conta dos horários |
+| `correio.ts`, `plano.ts` | E-mails, só de leitura; uso do plano do Claude |
+| `aberto.ts` | O Claude aberto antes da pergunta |
 | `conversas.ts`, `falhas.ts` | As conversas guardadas; os erros do Claude em português |
 | `anexos.ts`, `instantaneas.ts` | Arquivos anexados; perguntas respondidas sem o Claude |
 | `sistema.ts` | Dados do computador para o painel Sistema |
@@ -142,11 +172,11 @@ podman logs --tail 50 openproject     # mensagens, se algo falhar
 ```bash
 cd ~/projeto_cortana/motor
 npm test                        # sem IA, dados inventados
-npm run comportamento           # 16 perguntas ao Claude, dados inventados; gasta um pouco do plano
+npm run comportamento           # 23 perguntas ao Claude, dados inventados; gasta um pouco do plano
 npm run comportamento -- 4 11   # só os casos 4 e 11
 ```
 
-Rode `comportamento` só depois de mudar o modelo, as instruções, os guias ou as ferramentas. Referência de 23/12/2026: 16 de 16, o equivalente a US$ 0,17 em preço de API, dentro do plano.
+Rode `comportamento` só depois de mudar o modelo, as instruções, os guias ou as ferramentas. Referência de 23/12/2026: 23 de 23, o equivalente a US$ 0,34 em preço de API, dentro do plano.
 
 ## Instalar de novo
 

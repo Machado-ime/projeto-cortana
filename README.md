@@ -7,6 +7,7 @@ Assistente pessoal local, com motor próprio sobre o [Agent SDK do Claude](https
 | `motor/` | O programa que conversa com o Claude, pede aprovações e serve a tela |
 | `tarefas/` | Lista de tarefas e prazos em Python |
 | `agenda/` | Leitor da Google Agenda (só leitura) |
+| `correio/` | Leitor do Gmail (só leitura) |
 | `noticias/` | Leitor de notícias por tema (RSS e Atom) |
 | `vencimentos/` | Vencimentos e renovações, com avisos |
 | `resumo/` | Junta agenda, tarefas e clima para o resumo da manhã |

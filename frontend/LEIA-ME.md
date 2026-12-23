@@ -8,13 +8,14 @@ A tela da Cortana. Quem a serve é o motor (`motor/`), que fica sempre ligado: n
 
 ## Usar
 
-- **Aprovar e Negar:** toda mudança aparece acima do campo de texto, com o conteúdo exato. Nada é gravado sem o clique em Aprovar. O pedido vale 10 minutos.
-- **Sino**, no topo: lembretes que chegaram e vencimentos próximos, ainda sem resposta. **Concluir** marca a tarefa como feita, **Adiar** muda a hora do lembrete, e **Dispensar** só tira o aviso dali. Nesses botões, o clique já é a aprovação. O aviso também fica na conversa.
+- **Aprovar e Negar:** toda mudança aparece acima do campo de texto, com o conteúdo exato. Nada é gravado sem o clique em Aprovar. **Corrigir** abre um campo para dizer o que mudar, e ela pede de novo. Um pedido que não dá para desfazer, ou feito com um arquivo ou e-mail na conversa, vem com outra cor e o motivo. O pedido vale 10 minutos.
+- **Linha do dia**, embaixo da esfera: o que acontece agora ou o próximo compromisso, com o plano aprovado.
+- **Sino**, no topo: lembretes que chegaram e vencimentos próximos, ainda sem resposta. **Concluir** marca a tarefa como feita, **Adiar** muda a hora do lembrete, e **Dispensar** só tira o aviso dali. Nesses botões, o clique já é a aprovação. O aviso também fica na conversa, menos os e-mails, que ficam só no sino. Ali também se ligam as **notificações do Windows**, que aparecem quando a tela está em outra janela, sem mostrar o texto da resposta.
 - **Clipe**, à esquerda do campo: anexa um PDF, uma imagem (PNG ou JPG) ou um texto (TXT ou MD), um por mensagem, até 10 MB. Escreva ou fale a pergunta e envie. O arquivo continua valendo nas perguntas seguintes. O conteúdo vai para a Anthropic, e arquivo longo gasta mais do plano. Da foto sai antes a localização guardada nela.
 - **Direto dos seus dados:** perguntas simples, como "o que eu tenho hoje?", "agenda de amanhã", "minhas tarefas" ou "meus vencimentos", são respondidas na hora, sem gastar o plano. **Perguntar à Cortana** manda a mesma pergunta para ela pensar.
 - **Parar** interrompe a resposta; leva uns 2 segundos. **Tentar de novo** aparece quando a última resposta falhou e repete a pergunta, com o mesmo arquivo.
 - **Comandos com `/`:** `/google_calendar`, `/tarefas`, `/noticias`, `/pesquisa_com_fontes`, `/resumo_da_manha` e as variações da agenda. Texto comum também funciona.
-- **Menu:** Projetos liga e abre o OpenProject. Agenda abre a Google Agenda em outra aba, na conta em uso no navegador. Sistema mostra os dados do Windows (processador, memória, armazenamento, bateria, rede), enquanto estiver aberto.
+- **Menu:** Projetos liga e abre o OpenProject. Agenda abre a Google Agenda em outra aba, na conta em uso no navegador. Sistema mostra os dados do Windows (processador, memória, armazenamento, bateria, rede), enquanto estiver aberto, e quanto do seu plano do Claude já foi usado.
 - **Conversas:** em Configurações. **Nova conversa** guarda a atual em **Conversas anteriores**, onde dá para procurar, abrir de novo e apagar. Ficam só neste computador.
 - **Aparelhos:** em Configurações, para usar a Cortana pelo celular. Vem desligado; veja [motor/LEIA-ME.md](../motor/LEIA-ME.md#uso-pelo-celular).
 
@@ -59,6 +60,7 @@ tela  <->  conversa  <-- HTTP -->  motor  ->  Claude
 |---|---|
 | `src/usarCortana.ts` | Liga a tela ao motor: avisos em `/motor/eventos`, pedidos por POST |
 | `src/motor/conversa.ts` | Regras da conversa, sem tela e sem rede: não duplicar, saber o que está em andamento |
+| `src/motor/novidades.ts` | O que merece notificação, e o texto da linha do dia |
 | `src/motor/anexo.ts` | Recusar cedo o arquivo que não serve; regravar a imagem, para reduzir e tirar a localização |
 | `src/voz/` | Gravar o microfone, perceber o nome, pedir a transcrição e tocar a fala |
 | `servidor/transcricao.ts` | Receber o áudio e devolver o texto com o whisper.cpp. Roda dentro do motor |
