@@ -19,6 +19,11 @@ export class Memoria {
     return readFileSync(this.arquivo, "utf-8").split("\n").map((l) => l.replace(/^- /, "").trim()).filter(Boolean);
   }
 
+  /** Como o Claude vê o perfil, com os números que `esquecer` usa. */
+  emTexto(): string {
+    return this.linhas().map((l, i) => `${i + 1}. ${l}`).join("\n") || "(vazio)";
+  }
+
   private gravar(linhas: string[]): void {
     writeFileSync(`${this.arquivo}.tmp`, linhas.map((l) => `- ${l}\n`).join(""), { mode: 0o600 });
     chmodSync(`${this.arquivo}.tmp`, 0o600);

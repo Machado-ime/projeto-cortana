@@ -2,7 +2,7 @@
 // Os avisos chegam por uma conexão aberta (/motor/eventos); os pedidos vão por POST.
 // A tela só usa o que esta função devolve.
 
-import { useCallback, useEffect, useReducer, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { avancar, conversaVazia, type Extras } from "./motor/conversa";
 
 export type EstadoConexao = "conectando" | "conectada" | "reconectando" | "entrar";
@@ -66,13 +66,21 @@ export function usarCortana() {
     await pedir(anexo ? "anexo" : "mensagem", { id: chave, texto, direto, ...anexo }).catch((e: Error) => acontecer({ tipo: "envio-falhou", chave, erro: e.message }));
   }, []);
 
+  // Quem começa a escrever ou falar já faz o motor abrir o Claude: a resposta sai antes.
+  const preparado = useRef(0);
+  const preparar = useCallback(() => {
+    if (Date.now() - preparado.current < 60_000) return;
+    preparado.current = Date.now();
+    void pedir("preparar").catch(() => {});
+  }, []);
+
   const tentar = useCallback((caminho: string, dados?: object) => {
     setFalha(undefined);
     return pedir(caminho, dados).catch((e: Error) => setFalha(e.message));
   }, []);
 
   return {
-    conexao, conversa, falha, enviar,
+    conexao, conversa, falha, enviar, preparar,
     ativa: conversa.execucao ?? undefined,
     decidir: (id: string, aprovar: boolean) => tentar("decisao", { id, aprovar }),
     // Aqui o clique já é a aprovação: os botões dizem o que vai mudar.

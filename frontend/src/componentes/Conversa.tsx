@@ -27,7 +27,8 @@ export function Conversa({ cortana, fala, escuta, aoEditar, aoMudarVoz }: Props)
   const conectada = conexao === "conectada";
   const podeEnviar = conectada && conversa.carregada && !ativa && texto.trim() !== "";
 
-  useEffect(() => aoEditar(texto.trim() !== ""), [texto, aoEditar]);
+  const editando = texto.trim() !== "";
+  useEffect(() => aoEditar(editando), [editando, aoEditar]);
 
   // Acompanha a resposta, a menos que você tenha rolado para ler algo acima.
   useLayoutEffect(() => {
@@ -103,6 +104,9 @@ export function Conversa({ cortana, fala, escuta, aoEditar, aoMudarVoz }: Props)
     mandarNova(falado);
   });
   useEffect(() => aoMudarVoz(voz.estado), [voz.estado, aoMudarVoz]);
+  const { preparar } = cortana;
+  const comecou = editando || voz.estado.tipo === "gravando" || escuta.estado.tipo === "captando";
+  useEffect(() => { if (comecou && conectada) preparar(); }, [comecou, conectada, preparar]);
 
   // A escuta para enquanto ela pensa, fala ou o microfone tem outro uso. Assim,
   // a voz da própria Cortana não a chama.
