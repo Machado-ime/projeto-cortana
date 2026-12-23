@@ -7,6 +7,7 @@ import { after, test } from "node:test";
 const pasta = mkdtempSync(`${tmpdir()}/anexos-`);
 process.env.CORTANA_SCRIPTS = `${pasta}/scripts/`;
 process.env.CORTANA_TAREFAS = `${pasta}/tarefas.json`;
+Object.assign(process.env, { CORTANA_AGENDA: "/nao-existe", CORTANA_GMAIL: "/nao-existe" }); // nunca os dados de verdade
 const script = (nome: string, codigo: string) => { mkdirSync(`${pasta}/scripts/${nome}`, { recursive: true }); writeFileSync(`${pasta}/scripts/${nome}/${nome}.py`, codigo); };
 const AGENDA_BOA = `import sys, time\ntime.sleep(0.1)\nprint("QUA 23/12 (hoje)\\n  14:00-15:30  Banca  [Sala 12]\\n  dia todo     Feriado")`;
 script("agenda", AGENDA_BOA);

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Aviso } from "../motor/conversa";
 import type { Cortana } from "../usarCortana";
+import type { Notificacoes } from "../usarNotificacoes";
 
 const hora = (ms: number) => new Date(ms).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
@@ -23,7 +24,7 @@ function Item({ aviso, cortana }: { aviso: Aviso; cortana: Cortana }) {
 }
 
 /** Os avisos ainda sem resposta. Dispensar só tira daqui: a tarefa continua na lista. */
-export function Sino({ cortana }: { cortana: Cortana }) {
+export function Sino({ cortana, notificacoes }: { cortana: Cortana; notificacoes: Notificacoes }) {
   const [aberto, setAberto] = useState(false);
   const sino = useRef<HTMLButtonElement>(null);
   const { avisos } = cortana.conversa;
@@ -51,6 +52,14 @@ export function Sino({ cortana }: { cortana: Cortana }) {
           <header><h2>Avisos</h2><button type="button" className="discreto" onClick={() => { setAberto(false); sino.current?.focus(); }}>Fechar</button></header>
           {n ? <ul>{avisos.toReversed().map((a) => <Item key={a.id} aviso={a} cortana={cortana} />)}</ul> : <p className="nenhum">Nenhum aviso sem resposta.</p>}
           {cortana.falha && <p className="alerta" role="alert">{cortana.falha}</p>}
+          {notificacoes.estado === "bloqueadas" && <p className="fora-da-tela">O navegador está bloqueando as notificações do Windows. Para liberar, clique no ícone ao lado do endereço.</p>}
+          {(notificacoes.estado === "ligadas" || notificacoes.estado === "desligadas") && (
+            <p className="fora-da-tela">
+              <button type="button" className="discreto" aria-pressed={notificacoes.estado === "ligadas"} onClick={() => void notificacoes.alternar()}>
+                {notificacoes.estado === "ligadas" ? "Notificações do Windows ligadas" : "Ligar notificações do Windows"}</button>
+              <small>Avisam quando você está em outra janela, com esta aba aberta.</small>
+            </p>
+          )}
         </section>
       )}
     </div>

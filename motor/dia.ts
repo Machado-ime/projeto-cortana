@@ -5,7 +5,9 @@
 
 import { limpar, rodar as rodarScript, TAREFAS } from "./ferramentas.ts";
 
-export type Evento = { de: Date; ate: Date; diaTodo: boolean; titulo: string };
+/** `livre`: está na agenda, mas não ocupa o horário. */
+export type Evento = { de: Date; ate: Date; diaTodo: boolean; livre: boolean; titulo: string };
+export type Resumo = { lido: boolean; atual?: { titulo: string; ate: number }; proximo?: { titulo: string; de: number } };
 
 const MINUTO = 60_000;
 const RELER = 10 * MINUTO; // a agenda; as tarefas são lidas na hora
@@ -22,36 +24,23 @@ export const duracao = (ms: number) => {
   return [h && `${h} h`, (m % 60 || !h) && `${m % 60} min`].filter(Boolean).join(" ");
 };
 
-/** Entende o texto de "agenda.py semana". Uma linha estranha é erro, nunca dia livre. */
-export function lerEventos(texto: string, agora: Date): Evento[] {
-  const eventos: Evento[] = [];
-  let dia: Date | undefined;
-  for (const linha of texto.split("\n")) {
-    const titulo = /^\p{Lu}{3} (\d\d)\/(\d\d)/u.exec(linha);
-    if (titulo) {
-      // O texto não traz o ano: o dia é um dos próximos, talvez já no ano que vem.
-      dia = new Date(agora.getFullYear(), Number(titulo[2]) - 1, Number(titulo[1]));
-      if (dia < maisDias(agora, 0)) dia.setFullYear(dia.getFullYear() + 1);
-      continue;
-    }
-    const m = /^ {2}(?:dia todo|(\d\d):(\d\d)(?:-(\d\d):(\d\d))?) +(.+)$/.exec(linha);
-    if (m && dia) {
-      const em = (h: string, min: string) => new Date(dia!.getFullYear(), dia!.getMonth(), dia!.getDate(), Number(h), Number(min));
-      const de = m[1] ? em(m[1], m[2]) : dia;
-      const ate = !m[1] ? maisDias(dia, 1) : m[3] ? em(m[3], m[4]) : de;
-      // "20:00-00:00" termina na meia-noite seguinte.
-      eventos.push({ de, ate: ate < de ? maisDias(dia, 1) : ate, diaTodo: !m[1], titulo: limpar(m[5]) });
-    } else if (linha.trim() && linha !== "Nenhum compromisso nesse período.") throw new Error("a agenda veio em um formato que não entendi");
-  }
-  return eventos;
+/** Entende "agenda.py semana --json". Formato estranho é erro, nunca dia livre. */
+export function lerEventos(texto: string): Evento[] {
+  return (JSON.parse(texto) as { dia: string; inicio: string | null; fim: string | null; titulo: string; lugar: string; livre: boolean }[]).map((e) => {
+    const [ano, mes, dia] = e.dia.split("-").map(Number);
+    const as = (h: string) => new Date(ano, mes - 1, dia, Number(h.slice(0, 2)), Number(h.slice(3))); // "24:00" é o fim do dia
+    const lido = { de: as(e.inicio ?? "00:00"), ate: as(e.fim ?? "24:00"), diaTodo: !e.inicio, livre: e.livre, titulo: limpar(`${e.titulo}${e.lugar && ` [${e.lugar}]`}`) };
+    if (isNaN(lido.de.getTime()) || isNaN(lido.ate.getTime()) || !lido.titulo) throw new Error("a agenda veio em um formato que não entendi");
+    return lido;
+  });
 }
 
-/** Os espaços de pelo menos meia hora sem compromisso, de agora até as 23h. */
+/** Os espaços de pelo menos meia hora sem nada que ocupe, de agora até as 23h. */
 export function espacosLivres(eventos: Evento[], agora: Date): { de: Date; ate: Date }[] {
   const fim = new Date(maisDias(agora, 0).setHours(FIM_DO_DIA));
   const livres = [];
   let desde = agora;
-  for (const e of eventos.filter((x) => !x.diaTodo && x.ate > agora && x.de < fim).sort((a, b) => a.de.getTime() - b.de.getTime())) {
+  for (const e of eventos.filter((x) => !x.livre && x.ate > agora && x.de < fim).sort((a, b) => a.de.getTime() - b.de.getTime())) {
     if (e.de.getTime() - desde.getTime() >= 30 * MINUTO) livres.push({ de: desde, ate: e.de });
     if (e.ate > desde) desde = e.ate;
   }
@@ -59,7 +48,7 @@ export function espacosLivres(eventos: Evento[], agora: Date): { de: Date; ate: 
   return livres;
 }
 
-const linhaDo = (e: Evento) => `${e.diaTodo ? "dia todo" : e.de < e.ate ? `${hora(e.de)}-${e.ate.getHours() + e.ate.getMinutes() ? hora(e.ate) : "24:00"}` : hora(e.de)} ${e.titulo}`;
+const linhaDo = (e: Evento) => `${e.diaTodo ? "dia todo" : e.de < e.ate ? `${hora(e.de)}-${e.ate.getHours() + e.ate.getMinutes() ? hora(e.ate) : "24:00"}` : hora(e.de)} ${e.titulo}${e.livre === e.diaTodo ? "" : e.livre ? " (livre)" : " (ocupado)"}`;
 
 /** Atrasadas, de hoje e dos próximos 7 dias, e quantas são as outras. */
 export function tarefasPerto(lista: string): string {
@@ -89,10 +78,10 @@ export class Dia {
   /** Relê a agenda, se já passou da hora. Conferido pelo relógio do motor. */
   conferir(agora = new Date()): Promise<void> {
     if (this.lendo || agora.getTime() < this.proxima) return this.lendo ?? Promise.resolve();
-    this.lendo = this.rodar("agenda/agenda.py", ["semana"]).then((texto) => {
+    this.lendo = this.rodar("agenda/agenda.py", ["semana", "--json"]).then((texto) => {
       const linhas = texto.split("\n");
       const avisos = linhas.filter((l) => l.startsWith("Aviso:")); // compromisso que o leitor pulou
-      this.lida = { eventos: lerEventos(linhas.filter((l) => !avisos.includes(l)).join("\n"), agora), em: agora.getTime(), aviso: avisos.join("\n") };
+      this.lida = { eventos: lerEventos(linhas.filter((l) => !avisos.includes(l)).join("\n")), em: agora.getTime(), aviso: avisos.join("\n") };
       this.proxima = agora.getTime() + RELER;
     }).catch((e: Error) => {
       this.falha = limpar(e.message);
@@ -101,7 +90,7 @@ export class Dia {
     return this.lendo;
   }
 
-  private eventos(agora: Date): Evento[] | undefined {
+  eventos(agora: Date): Evento[] | undefined {
     return this.lida && agora.getTime() - this.lida.em <= VALE ? this.lida.eventos : undefined;
   }
 
@@ -128,6 +117,14 @@ export class Dia {
       `Agenda de amanhã: ${entre(amanha, depois).map(linhaDo).join("; ") || "nenhum compromisso"}.`,
       this.lida!.aviso,
     ].filter(Boolean).join("\n");
+  }
+
+  /** A linha da tela: o que acontece agora e o próximo dos 7 dias. Sem leitura, diz que não leu. */
+  resumo(agora = new Date()): Resumo {
+    const eventos = this.eventos(agora)?.filter((e) => !e.diaTodo);
+    if (!eventos) return { lido: false };
+    const atual = eventos.find((e) => e.de <= agora && e.ate > agora), proximo = eventos.find((e) => e.de > agora);
+    return { lido: true, ...(atual && { atual: { titulo: atual.titulo, ate: atual.ate.getTime() } }), ...(proximo && { proximo: { titulo: proximo.titulo, de: proximo.de.getTime() } }) };
   }
 
   /** Compromissos que começam nos próximos 15 minutos. */

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { renovacao } from "../motor/novidades";
 import { duracao, nomeDoPrograma, tamanho, uso, velocidade, type Leitura } from "../motor/sistema";
+import type { Plano } from "../motor/conversa";
 import type { Cortana } from "../usarCortana";
 
 /** Recebe os números enquanto o painel está aberto e a aba, visível. */
@@ -32,6 +34,21 @@ function Medidor({ nome, valor, detalhe, alto }: { nome: string; valor: number; 
   );
 }
 
+/** Quanto do plano do Claude já foi gasto. O limite é o mesmo para tudo que usa a conta. */
+function UsoDoPlano({ plano }: { plano?: Plano }) {
+  const agora = new Date();
+  const janelas = ([["Últimas 5 horas", plano?.cinco], ["Semana", plano?.semana]] as const).flatMap(([nome, j]) => (j ? [{ nome, ...j }] : []));
+  return (
+    <>
+      <h3>Plano do Claude <small>o mesmo limite do Claude Code e do claude.ai</small></h3>
+      {!janelas.length && <p>Aparece depois da primeira resposta da Cortana.</p>}
+      {janelas.map((j) => (j.volta > agora.getTime()
+        ? <Medidor key={j.nome} nome={j.nome} valor={j.uso} alto={j.uso >= 85 ? "perto do fim" : undefined} detalhe={renovacao(j.volta, agora)} />
+        : <p key={j.nome}>{j.nome}: já renovou. O valor novo vem com a próxima resposta.</p>))}
+    </>
+  );
+}
+
 export function Sistema({ cortana }: { cortana: Cortana }) {
   const { leitura: l, falha } = usarSistema();
   return (
@@ -60,6 +77,7 @@ export function Sistema({ cortana }: { cortana: Cortana }) {
           )}
         </>
       )}
+      <UsoDoPlano plano={cortana.conversa.plano} />
       <h3>Cortana <small>dentro do Ubuntu</small></h3>
       <dl>
         {l?.ubuntu && <><dt>Memória</dt><dd>{tamanho(l.ubuntu.total - l.ubuntu.livre)} em uso, de até {tamanho(l.ubuntu.total)} que o Ubuntu pode pegar do Windows</dd></>}

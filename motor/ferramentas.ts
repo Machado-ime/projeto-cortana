@@ -17,7 +17,7 @@ const DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 
 /** O mínimo de variáveis: os scripts e o Claude não recebem o resto, nem chaves de API. */
 export function ambiente(): Record<string, string> {
-  const nomes = ["HOME", "PATH", "USER", "LANG", "TZ", "CORTANA_TAREFAS", "CORTANA_VENCIMENTOS", "CORTANA_AGENDA", "CORTANA_NOTICIAS", "CORTANA_CIDADE", "MEAL_PLANNER_PORTA", "MEAL_PLANNER_SEGREDOS"];
+  const nomes = ["HOME", "PATH", "USER", "LANG", "TZ", "CORTANA_TAREFAS", "CORTANA_VENCIMENTOS", "CORTANA_AGENDA", "CORTANA_NOTICIAS", "CORTANA_CIDADE", "CORTANA_GMAIL", "MEAL_PLANNER_PORTA", "MEAL_PLANNER_SEGREDOS"];
   return Object.fromEntries(nomes.flatMap((n) => (process.env[n] ? [[n, process.env[n]!]] : [])));
 }
 
@@ -105,7 +105,8 @@ const lerGuia = (nome: string) => readFileSync(`${RAIZ}skills/${nome}/SKILL.md`,
 
 const CORTANA = "mcp__cortana__";
 export const MEAL = "mcp__meal-planner__";
-export const SO_LEITURA_DA_MANHA = [`${CORTANA}dados_da_manha`, `${CORTANA}ler_guia`];
+// `montar_dia` só guarda uma proposta quando não há quem aprove.
+export const SO_LEITURA_DA_MANHA = [`${CORTANA}dados_da_manha`, `${CORTANA}ler_guia`, `${CORTANA}dados_do_dia`, `${CORTANA}montar_dia`];
 export const nossa = (nome: string) => nome.startsWith(CORTANA) || nome.startsWith(MEAL);
 
 /** Transforma o resultado ou o erro de uma ação no que o modelo lê. */
@@ -177,9 +178,9 @@ export function descrever(v: unknown, recuo = ""): string {
   }).join("\n");
 }
 
-export const COM_ARQUIVO = "Há um arquivo nesta conversa. Confira se o pedido é seu, e não do arquivo, e se não leva dados seus.";
+export const COM_ARQUIVO = "Há um arquivo ou um e-mail nesta conversa. Confira se o pedido é seu, e não veio de lá, e se não leva dados seus.";
 
-/** `comAnexo`: há um arquivo na conversa, então toda mudança espera o Aprovar, não só as importantes. */
+/** `comAnexo`: há um arquivo ou e-mail na conversa, então toda mudança espera o Aprovar, não só as importantes. */
 export function criarGuardaDoMealPlanner(aprovacoes: Aprovacoes, comAnexo = () => false) {
   const negar = (motivo: string) => ({ hookSpecificOutput: { hookEventName: "PreToolUse" as const, permissionDecision: "deny" as const, permissionDecisionReason: motivo } });
   const efeitos = new Map<string, unknown>();

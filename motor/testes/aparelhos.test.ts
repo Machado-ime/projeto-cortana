@@ -9,6 +9,7 @@ import { OpenProject } from "../openproject.ts";
 import { criarMotor } from "../servidor.ts";
 
 const pasta = mkdtempSync(`${tmpdir()}/aparelhos-`);
+Object.assign(process.env, { CORTANA_AGENDA: "/nao-existe", CORTANA_GMAIL: "/nao-existe" }); // nunca os dados de verdade
 
 test("o código vale uma vez, por 5 minutos e até 5 erros", () => {
   let agora = 1_000_000;

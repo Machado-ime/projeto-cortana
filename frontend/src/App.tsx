@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Conversa } from "./componentes/Conversa";
 import { Entrada } from "./componentes/Entrada";
 import { Esfera } from "./componentes/Esfera";
 import { Atalhos, Detalhe, type NomeModulo } from "./componentes/Modulos";
 import { Sino } from "./componentes/Sino";
-import { nomeDaAtividade, ultimaFalhou } from "./motor/conversa";
+import { nomeDaAtividade, ultimaFalhou, type Dia } from "./motor/conversa";
+import { linhaDoDia } from "./motor/novidades";
 import { usarCortana, type Cortana } from "./usarCortana";
+import { usarNotificacoes } from "./usarNotificacoes";
 import { usarEscuta, type EstadoEscuta } from "./voz/usarEscuta";
 import { usarFala, type EstadoFala } from "./voz/usarFala";
 import type { EstadoVoz } from "./voz/usarVoz";
@@ -32,6 +34,14 @@ function situacaoAtual({ conexao, conversa, ativa }: Cortana, editando: boolean,
   return { tom: "normal", texto: "Pronta", energia: 0.35, ritmo: 0.95 };
 }
 
+/** O próximo compromisso, sempre à vista. A conta de quanto falta anda sozinha. */
+function LinhaDoDia({ dia }: { dia?: Dia }) {
+  const [agora, setAgora] = useState(() => new Date());
+  useEffect(() => { const r = setInterval(() => setAgora(new Date()), 15_000); return () => clearInterval(r); }, []);
+  const texto = linhaDoDia(dia, agora);
+  return texto ? <p className="dia" title={texto}>{texto}</p> : null;
+}
+
 export function App() {
   const cortana = usarCortana();
   const [editando, setEditando] = useState(false);
@@ -39,6 +49,7 @@ export function App() {
   const [modulo, setModulo] = useState<NomeModulo>();
   const fala = usarFala();
   const escuta = usarEscuta();
+  const notificacoes = usarNotificacoes(cortana.conversa);
   const { conexao } = cortana;
   const s = situacaoAtual(cortana, editando, voz, fala.estado, escuta.estado);
 
@@ -47,7 +58,7 @@ export function App() {
     <div className={`app ${s.tom}`}>
       <header className="topo">
         <h1>CORTANA</h1>
-        <Sino cortana={cortana} />
+        <Sino cortana={cortana} notificacoes={notificacoes} />
         <button type="button" className="discreto chave" aria-pressed={escuta.ligada} title="Ouvir o microfone até você dizer “Cortana”"
           onClick={() => { if (!escuta.ligada) fala.preparar(); escuta.alternar(); }}>{escuta.ligada ? "Escuta ligada" : "Escuta desligada"}</button>
         <button type="button" className="discreto chave" aria-pressed={fala.ligada} onClick={fala.alternar}>{fala.ligada ? "Voz ligada" : "Voz desligada"}</button>
@@ -58,7 +69,10 @@ export function App() {
 
       <main className="centro">
         <Esfera energia={s.energia} ritmo={s.ritmo} apagada={s.tom === "apagado"} />
-        <p className="situacao" role="status">{s.texto}</p>
+        <div className="estado">
+          <p className="situacao" role="status">{s.texto}</p>
+          {conexao === "conectada" && <LinhaDoDia dia={cortana.conversa.dia} />}
+        </div>
         {modulo && <Detalhe key={modulo} modulo={modulo} cortana={cortana} aoFechar={() => setModulo(undefined)} />}
       </main>
 

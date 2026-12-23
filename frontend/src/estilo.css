@@ -9,6 +9,7 @@
   --texto-fraco: #8fb0cf;
   --ciano: #5fe3ff;
   --aviso: #ffc98a;
+  --perigo: #ff9b96;
   font-family: Bahnschrift, "DIN Alternate", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   font-size: 15px;
   line-height: 1.5;
@@ -56,6 +57,9 @@ a { color: var(--ciano); }
 .avisos li { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--linha); overflow-wrap: anywhere; }
 .avisos time, .avisos .nenhum { color: var(--texto-fraco); font-size: 13px; }
 .avisos .acoes { flex-wrap: wrap; }
+.avisos .fora-da-tela { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--linha); color: var(--texto-fraco); font-size: 13px; }
+.fora-da-tela button { color: var(--texto); }
+.fora-da-tela small { display: block; margin-top: 6px; }
 
 /* ---------- atalhos ---------- */
 .atalhos { grid-area: atalhos; display: flex; flex-direction: column; justify-content: center; gap: 10px; min-height: 0; }
@@ -78,6 +82,8 @@ a.modulo { color: inherit; text-decoration: none; }
 .situacao { padding: 6px 0 4px; text-align: center; color: var(--texto-fraco); }
 .ativo .situacao { color: var(--ciano); }
 .alerta .situacao { color: var(--aviso); }
+.estado { min-width: 0; text-align: center; }
+.dia { overflow: hidden; padding-bottom: 4px; color: var(--texto-fraco); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .detalhe {
   position: absolute; left: 50%; bottom: 44px; translate: -50% 0; width: min(430px, 100%); padding: 14px 16px 16px;
   border: 1px solid var(--linha-forte); border-radius: 4px; background: rgba(4, 15, 33, 0.94);
@@ -194,6 +200,14 @@ pre code { padding: 0; background: none; }
 .aprovacao .detalhe-do-pedido { margin-top: 6px; max-height: 30vh; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .aprovacao .acoes { align-items: center; }
 .aprovacao small { color: var(--texto-fraco); }
+/* O pedido que pede mais cuidado não pode se parecer com os de todo dia. */
+.aprovacao.cuidado { border: 2px solid var(--perigo); background: rgba(58, 12, 16, 0.6); }
+.aprovacao.cuidado h2, .cuidado-com { color: var(--perigo); }
+.cuidado-com { margin-top: 4px; }
+.aprovacao.cuidado .aprovar { border-color: var(--perigo); background: transparent; color: var(--perigo); }
+.aprovacao.cuidado .aprovar:hover:not(:disabled) { background: rgba(255, 155, 150, 0.16); }
+.correcao { margin-top: 10px; }
+.correcao input { width: 100%; padding: 8px 10px; border: 1px solid var(--linha-forte); border-radius: 3px; background: rgba(6, 20, 42, 0.85); }
 .discreto.aprovar { border-color: var(--ciano); background: var(--ciano); color: #03213a; }
 .discreto.aprovar:hover:not(:disabled) { background: #a5f0ff; }
 
@@ -225,7 +239,9 @@ a.discreto.aprovar:hover { background: #a5f0ff; }
   .modulo { flex-direction: column; justify-content: center; gap: 3px; min-height: 50px; padding: 6px 2px; font-size: 11px; text-align: center; }
   .centro { flex-direction: row; align-items: center; justify-content: center; gap: 10px; }
   .esfera { flex: none; width: 60px; height: 60px; }
+  .estado { text-align: left; }
   .situacao { padding: 0; text-align: left; }
+  .dia { padding: 0; }
   .detalhe { max-height: 65dvh; overflow-y: auto; background: #040f21; }
   .mensagens { padding: 12px; }
   .barra { gap: 4px; }

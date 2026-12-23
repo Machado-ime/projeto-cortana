@@ -16,6 +16,7 @@ import { Sistema } from "../sistema.ts";
 const pasta = mkdtempSync(`${tmpdir()}/motor-`);
 process.env.CORTANA_TAREFAS = `${pasta}/tarefas.json`;
 process.env.CORTANA_VENCIMENTOS = `${pasta}/vencimentos.json`;
+Object.assign(process.env, { CORTANA_AGENDA: "/nao-existe", CORTANA_GMAIL: "/nao-existe" }); // nunca os dados de verdade
 const lista = () => JSON.parse(readFileSync(process.env.CORTANA_TAREFAS!, "utf-8"));
 beforeEach(() => writeFileSync(process.env.CORTANA_TAREFAS!, "[]"));
 
@@ -148,6 +149,7 @@ const falso = ((p: any) => (async function* () {
   pedidos.push(p);
   yield { type: "system", subtype: "init", session_id: "s1", tools: ferramentas, mcp_servers: [], apiKeySource: "none" };
   await espera;
+  yield { type: "rate_limit_event", rate_limit_info: { unifiedWindows: { seven_day: { utilization: 0.42, resetsAt: 4102444800 } } } };
   yield { type: "result", subtype: "success", is_error: false, session_id: "s1", num_turns: 1, duration_ms: 1, total_cost_usd: 0, result: "oi" };
 })()) as any;
 const site = `${pasta}/dist/`;
@@ -203,6 +205,7 @@ test("conversa sem duplicar, sem ferramentas nativas e sem chave de API", async 
   assert.ok(!("ANTHROPIC_API_KEY" in o.env));
   await chamar("/motor/mensagem", msg(2)); await terminar();
   assert.equal(pedidos[1].options.resume, "s1");
+  assert.deepEqual([m.estado().plano?.semana?.uso, m.estado().dia.lido], [42, false]);
 });
 
 test("o resumo automático só lê, sai uma vez e não atropela uma resposta", async () => {
@@ -219,7 +222,7 @@ test("o resumo automático só lê, sai uma vez e não atropela uma resposta", a
   await m.conferirResumo(hora); await m.conferirResumo(hora);
   assert.equal(pedidos.length, antes + 1);
   const o = pedidos.at(-1).options;
-  assert.deepEqual([o.allowedTools, Object.keys(o.mcpServers)], [["mcp__cortana__dados_da_manha", "mcp__cortana__ler_guia"], ["cortana"]]);
+  assert.deepEqual([o.allowedTools, Object.keys(o.mcpServers)], [["dados_da_manha", "ler_guia", "dados_do_dia", "montar_dia"].map((f) => `mcp__cortana__${f}`), ["cortana"]]);
 });
 
 test("o resumo da semana sai sem o Claude, uma vez, espera a resposta e mostra a falha", async () => {

@@ -3,15 +3,17 @@
 // script que ele foi dado. Uma queda no meio não perde nem repete o aviso.
 
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { CORREIO, temGmail } from "./correio.ts";
 import { limpar, rodar as rodarScript, TAREFAS } from "./ferramentas.ts";
 import { VENCIMENTOS } from "./lembretes.ts";
 
-export type Aviso = { id: string; tipo: "tarefa" | "vencimento" | "compromisso" | "falha"; numero?: number; texto: string; hora: number; lido: boolean };
+export type Aviso = { id: string; tipo: "tarefa" | "vencimento" | "compromisso" | "plano" | "email" | "falha"; numero?: number; texto: string; hora: number; lido: boolean };
 type Novo = Omit<Aviso, "hora" | "lido">;
 
 const GUARDAR = 200; // os mais antigos saem
 const ATRASO = 5 * 60_000; // depois disso, o lembrete aparece como atrasado
 const ENTRE_VENCIMENTOS = 10 * 60_000;
+const ENTRE_EMAILS = 10 * 60_000;
 const SILENCIO_ATE = 6; // vencimentos não saem de madrugada; lembrete tem hora escolhida
 const FALHAS = 3; // uma falha solta não vira aviso
 
@@ -22,6 +24,7 @@ export class Avisos {
   private lista: Aviso[];
   private ocupado = false;
   private vencimentosEm = -Infinity;
+  private emailsEm = -Infinity;
   private falhas = new Map<string, number>();
 
   constructor(arquivo: string, aoAvisar: (aviso: Aviso) => void, rodar = rodarScript) {
@@ -84,6 +87,17 @@ export class Avisos {
           await this.rodar(TAREFAS, ["avisado", String(v.numero), v.lembrete]);
         }
       });
+      if (temGmail() && agora.getTime() - this.emailsEm >= ENTRE_EMAILS) {
+        this.emailsEm = agora.getTime();
+        await this.fonte("e-mails", agora, async () => {
+          const importantes = JSON.parse(await this.rodar(CORREIO, ["avisos"])) as { id: string; de: string; assunto: string }[];
+          for (const e of importantes) this.avisar({ id: `email-${e.id}`, tipo: "email", texto: `E-mail de ${limpar(e.de).slice(0, 60)}: ${limpar(e.assunto).slice(0, 140)}` }, agora);
+          // Lido no Gmail, sai daqui também.
+          const antigos = this.naoLidos().filter((a) => a.tipo === "email" && !importantes.some((e) => a.id === `email-${e.id}`));
+          for (const a of antigos) a.lido = true;
+          if (antigos.length) this.gravar();
+        });
+      }
       if (agora.getHours() < SILENCIO_ATE || agora.getTime() - this.vencimentosEm < ENTRE_VENCIMENTOS) return;
       this.vencimentosEm = agora.getTime();
       await this.fonte("vencimentos", agora, async () => {

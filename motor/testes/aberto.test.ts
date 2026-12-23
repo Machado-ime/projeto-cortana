@@ -8,6 +8,7 @@ import { OpenProject } from "../openproject.ts";
 import { criarMotor } from "../servidor.ts";
 
 const pasta = mkdtempSync(`${tmpdir()}/aberto-`);
+Object.assign(process.env, { CORTANA_AGENDA: "/nao-existe", CORTANA_GMAIL: "/nao-existe" }); // nunca os dados de verdade
 const resposta = (texto: string) => (async function* () {
   yield { type: "system", subtype: "init", session_id: "s1", tools: [], mcp_servers: [], apiKeySource: "none" };
   yield { type: "result", subtype: "success", is_error: false, result: texto, num_turns: 1, duration_ms: 1, total_cost_usd: 0 };

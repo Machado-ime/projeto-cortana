@@ -5,10 +5,15 @@
 export type Compromisso = { titulo: string; quando: string; local: string; conflitos: string[]; conferido: boolean; motivo?: string; link: string };
 export type Mensagem = { id: string; de: "voce" | "cortana" | "aviso"; texto: string; hora: number; compromisso?: Compromisso; anexo?: { nome: string }; direto?: string };
 export type Execucao = { id: string; texto: string; atividade: string };
-export type Pedido = { id: string; titulo: string; detalhe: string; expira: number };
-/** Lembrete que chegou, vencimento próximo ou falha ao conferir, ainda sem resposta. */
-export type Aviso = { id: string; tipo: "tarefa" | "vencimento" | "falha"; numero?: number; texto: string; hora: number };
-export type EstadoDoMotor = { mensagens: Mensagem[]; execucao: Execucao | null; pedidos: Pedido[]; avisos: Aviso[]; modelo: string; openproject?: "ausente" | "desligado" | "ligando" | "ligado" };
+/** `atencao`: por que este pedido merece mais cuidado que os comuns. */
+export type Pedido = { id: string; titulo: string; detalhe: string; expira: number; atencao?: string };
+/** O que acontece agora e o próximo compromisso, lidos da agenda. */
+export type Dia = { lido: boolean; atual?: { titulo: string; ate: number }; proximo?: { titulo: string; de: number } };
+type JanelaDoPlano = { uso: number; volta: number }; // por cento; quando renova
+export type Plano = { cinco?: JanelaDoPlano; semana?: JanelaDoPlano; lido: number };
+/** Lembrete que chegou, vencimento ou compromisso perto, plano no fim ou falha ao conferir, ainda sem resposta. */
+export type Aviso = { id: string; tipo: "tarefa" | "vencimento" | "compromisso" | "plano" | "email" | "falha"; numero?: number; texto: string; hora: number };
+export type EstadoDoMotor = { mensagens: Mensagem[]; execucao: Execucao | null; pedidos: Pedido[]; avisos: Aviso[]; modelo: string; openproject?: "ausente" | "desligado" | "ligando" | "ligado"; dia?: Dia; plano?: Plano };
 /** O que vai além do texto: um arquivo, ou o pedido para o Claude responder mesmo que o código saiba. */
 export type Extras = { anexo?: { nome: string; dados: string }; direto?: false };
 export type Pendente = { chave: string; texto: string; hora: number; erro?: string; extras?: Extras };
@@ -42,7 +47,7 @@ export function avancar(c: Conversa, a: Acontecimento): Conversa {
 
 /** A resposta mais recente falhou? Um lembrete também é "aviso", mas não é falha. */
 export function ultimaFalhou(mensagens: Mensagem[]): boolean {
-  return mensagens.findLast((m) => !/^(tarefa|vencimento|falha)-/.test(m.id))?.de === "aviso";
+  return mensagens.findLast((m) => !/^(tarefa|vencimento|compromisso|plano|falha)-/.test(m.id))?.de === "aviso";
 }
 
 /** O botão só abre a Google Agenda, seja qual for o endereço recebido. */

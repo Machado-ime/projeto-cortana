@@ -168,7 +168,7 @@ export function Conversa({ cortana, fala, escuta, aoEditar, aoMudarVoz }: Props)
         )}
       </div>
 
-      {conversa.pedidos.map((p) => <Aprovacao key={p.id} pedido={p} ligada={conectada} aoDecidir={(sim) => cortana.decidir(p.id, sim)} />)}
+      {conversa.pedidos.map((p) => <Aprovacao key={p.id} pedido={p} ligada={conectada} aoDecidir={(...d) => cortana.decidir(p.id, ...d)} />)}
 
       {(falha || aviso) && <p className="alerta" role="alert">{falha ?? aviso}</p>}
       {anexo && <PainelAnexo nome={anexo.nome} aoTirar={() => setAnexo(undefined)} />}
