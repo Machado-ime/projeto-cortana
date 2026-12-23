@@ -25,10 +25,8 @@ export function motivoDaFalha(erro: unknown): string {
   }
 }
 
-export type Gravacao = { terminar: () => Blob; soltar: () => void };
-
-/** Pede o microfone e começa a gravar. aoPerder avisa se o microfone sumir no meio. */
-export async function gravar(aoPerder: () => void): Promise<Gravacao> {
+/** Abre o microfone e entrega o som aos pedaços. Devolve como soltá-lo. */
+export async function abrirMicrofone(aoOuvir: (parte: Float32Array) => void, aoPerder: () => void): Promise<() => void> {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("sem microfone");
   const fluxo = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   let contexto: AudioContext | undefined;
@@ -39,15 +37,23 @@ export async function gravar(aoPerder: () => void): Promise<Gravacao> {
   try {
     contexto = new AudioContext({ sampleRate: TAXA }); // o navegador converte a taxa
     await contexto.audioWorklet.addModule("/captura.js");
-    const partes: Float32Array[] = [];
     const captura = new AudioWorkletNode(contexto, "captura", { numberOfOutputs: 0, channelCount: 1, channelCountMode: "explicit" });
-    captura.port.onmessage = (e: MessageEvent<Float32Array>) => partes.push(e.data);
+    captura.port.onmessage = (e: MessageEvent<Float32Array>) => aoOuvir(e.data);
     contexto.createMediaStreamSource(fluxo).connect(captura);
     await contexto.resume();
     for (const t of fluxo.getTracks()) t.onended = aoPerder;
-    return { soltar, terminar: () => { soltar(); return montarWav(partes); } };
+    return soltar;
   } catch (erro) {
     soltar();
     throw erro;
   }
+}
+
+export type Gravacao = { terminar: () => Blob; soltar: () => void };
+
+/** Pede o microfone e começa a gravar. aoPerder avisa se o microfone sumir no meio. */
+export async function gravar(aoPerder: () => void): Promise<Gravacao> {
+  const partes: Float32Array[] = [];
+  const soltar = await abrirMicrofone((p) => partes.push(p), aoPerder);
+  return { soltar, terminar: () => { soltar(); return montarWav(partes); } };
 }

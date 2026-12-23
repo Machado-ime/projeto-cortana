@@ -2,19 +2,20 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { prepararAnexo } from "../motor/anexo";
 import { comandoBarrado, nomeDaAtividade, type Extras } from "../motor/conversa";
 import type { Cortana } from "../usarCortana";
+import type { Escuta } from "../voz/usarEscuta";
 import type { Fala } from "../voz/usarFala";
 import { usarVoz, type EstadoVoz } from "../voz/usarVoz";
 import { Aprovacao } from "./Aprovacao";
 import { Clipe, NomeDoAnexo, PainelAnexo } from "./Anexo";
 import { CartaoCompromisso } from "./CartaoCompromisso";
-import { Microfone, PainelFala, PainelVoz } from "./Voz";
+import { Microfone, PainelEscuta, PainelFala, PainelVoz } from "./Voz";
 import { Texto } from "./Texto";
 
 const hora = (ms?: number) => ms ? new Date(ms).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 
-type Props = { cortana: Cortana; fala: Fala; aoEditar: (editando: boolean) => void; aoMudarVoz: (estado: EstadoVoz) => void };
+type Props = { cortana: Cortana; fala: Fala; escuta: Escuta; aoEditar: (editando: boolean) => void; aoMudarVoz: (estado: EstadoVoz) => void };
 
-export function Conversa({ cortana, fala, aoEditar, aoMudarVoz }: Props) {
+export function Conversa({ cortana, fala, escuta, aoEditar, aoMudarVoz }: Props) {
   const { conversa, conexao, ativa, falha } = cortana;
   const [texto, setTexto] = useState("");
   const [aviso, setAviso] = useState<string>();
@@ -103,6 +104,14 @@ export function Conversa({ cortana, fala, aoEditar, aoMudarVoz }: Props) {
   });
   useEffect(() => aoMudarVoz(voz.estado), [voz.estado, aoMudarVoz]);
 
+  // A escuta para enquanto ela pensa, fala ou o microfone tem outro uso. Assim,
+  // a voz da própria Cortana não a chama.
+  const { pausar, entregarPara } = escuta;
+  const emUso = !["inativo", "erro"].includes(voz.estado.tipo) || ["preparando", "falando"].includes(fala.estado.tipo);
+  const livre = conectada && conversa.carregada && !ativa && !conversa.pendentes.some((p) => !p.erro) && !emUso;
+  useEffect(() => pausar(!livre), [livre, pausar]);
+  useEffect(() => entregarPara(voz.receber), [voz.receber, entregarPara]);
+
   // Só a última resposta oferece o botão: nas antigas, a pergunta já passou.
   const ultima = conversa.mensagens.findLast((m) => m.de !== "aviso");
   const vazia = conversa.carregada && !conversa.mensagens.length && !conversa.pendentes.length && !ativa;
@@ -159,6 +168,7 @@ export function Conversa({ cortana, fala, aoEditar, aoMudarVoz }: Props) {
 
       {(falha || aviso) && <p className="alerta" role="alert">{falha ?? aviso}</p>}
       {anexo && <PainelAnexo nome={anexo.nome} aoTirar={() => setAnexo(undefined)} />}
+      <PainelEscuta escuta={escuta} />
       <PainelVoz voz={voz} />
       <PainelFala fala={fala} />
       <div className="barra">

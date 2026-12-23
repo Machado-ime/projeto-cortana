@@ -2,6 +2,7 @@
 // Quem envia à Cortana é a tela, pelo mesmo caminho das mensagens digitadas.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { tirarChamado } from "./chamado";
 import { gravar, motivoDaFalha, type Gravacao } from "./gravador";
 
 export type EstadoVoz =
@@ -58,25 +59,37 @@ export function usarVoz(entregar: (texto: string) => void) {
     }
   }, [falhar]);
 
-  const terminar = useCallback(async () => {
-    const atual = gravacao.current;
-    if (!atual) return;
-    gravacao.current = undefined;
+  const processar = useCallback(async (wav: Blob, filtrar: (texto: string) => string | undefined) => {
     const minha = vez.current;
-    const wav = atual.terminar();
     const controle = (pedido.current = new AbortController());
     setEstado({ tipo: "transcrevendo" });
     try {
       const texto = await transcrever(wav, controle.signal);
       if (vez.current !== minha) return;
-      if (!texto.trim()) return falhar("Não ouvi nenhuma fala. Nada foi enviado.");
+      const pergunta = filtrar(texto.trim());
+      if (pergunta === "") return falhar("Não ouvi nenhuma fala. Nada foi enviado.");
       largar();
       setEstado({ tipo: "inativo" });
-      destino.current(texto.trim());
+      if (pergunta) destino.current(pergunta);
     } catch (erro) {
       if (vez.current === minha) falhar(erro instanceof Error ? erro.message : "A transcrição falhou.");
     }
   }, [falhar, largar]);
+
+  const terminar = useCallback(async () => {
+    const atual = gravacao.current;
+    if (!atual) return;
+    gravacao.current = undefined;
+    await processar(atual.terminar(), (texto) => texto);
+  }, [processar]);
+
+  /** Som já gravado pela escuta. Se o nome não estiver nele, nada é enviado. */
+  const receber = useCallback((wav: Blob) => {
+    if (ocupada.current) return;
+    ocupada.current = true;
+    vez.current++;
+    void processar(wav, tirarChamado);
+  }, [processar]);
 
   const gravando = estado.tipo === "gravando";
   useEffect(() => {
@@ -88,7 +101,7 @@ export function usarVoz(entregar: (texto: string) => void) {
   useEffect(() => largar, [largar]); // fechou a tela, solta o microfone
 
   const refazer = useCallback(() => { largar(); void iniciar(); }, [largar, iniciar]);
-  return { estado, iniciar, terminar, cancelar, refazer };
+  return { estado, iniciar, terminar, cancelar, refazer, receber };
 }
 
 export type Voz = ReturnType<typeof usarVoz>;

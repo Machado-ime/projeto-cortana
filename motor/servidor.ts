@@ -32,6 +32,13 @@ const LIMITE = 20_000; // caracteres por mensagem
 const DESCANSO = 4 * 3_600_000; // depois disso, o Claude recomeça com um resumo da conversa
 const MAXIMO_DE_PEDIDOS = 30; // por sessão do Claude, para o contexto não crescer sem fim
 
+/** O que a página baixa para reconhecer "Cortana" sem mandar o som para cá. */
+const BASE_DA_ESCUTA = join(process.env.CORTANA_VOZ || join(homedir(), ".local/share/cortana-voz"), "ativacao/modelos");
+const MODELOS_DA_ESCUTA: Record<string, string> = {
+  "cortana.onnx": `${RAIZ}voz/ativacao/cortana.onnx`,
+  ...Object.fromEntries(["melspectrogram.onnx", "embedding_model.onnx", "silero_vad.onnx"].map((n) => [n, join(BASE_DA_ESCUTA, n)])),
+};
+
 export type Mensagem = { id: string; de: "voce" | "cortana" | "aviso"; texto: string; hora: number; compromisso?: Compromisso; anexo?: Anexo; direto?: string };
 // `direto`, em uma resposta, é a pergunta que foi respondida sem o Claude.
 // `comAnexo`: a sessão do Claude viu um arquivo, ou uma conversa recente sobre um.
@@ -320,7 +327,7 @@ export function criarMotor({
     res.writeHead(200, {
       "content-type": TIPOS[extname(alvo)], "cache-control": nome.startsWith("/assets/") ? "max-age=31536000, immutable" : "no-cache",
       "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
-      "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "content-security-policy": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     }).end(readFileSync(alvo));
   }
 
@@ -368,6 +375,12 @@ export function criarMotor({
       return void res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify({ endereco: remoto?.endereco ?? null, ...aparelhos.ver() }));
     }
     if (caminho === "/voz/fala") return falar(req, res);
+    if (req.method === "GET" && caminho.startsWith("/voz/ativacao/")) {
+      const alvo = MODELOS_DA_ESCUTA[caminho.slice("/voz/ativacao/".length)];
+      if (!alvo) return fim(404, "Não encontrado.");
+      if (!existsSync(alvo)) return fim(503, "A escuta não está instalada. Rode voz/instalar.sh.");
+      return void res.writeHead(200, { "content-type": "application/octet-stream", "cache-control": "no-cache", "x-content-type-options": "nosniff" }).end(readFileSync(alvo));
+    }
     if (caminho.startsWith("/voz/")) return void voz(req as never, res, () => fim(404));
     if (req.method === "GET" && caminho === "/motor/eventos") {
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });

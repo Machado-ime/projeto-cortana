@@ -32,6 +32,14 @@ Antes da primeira vez, instale a transcrição e a fala (sem `sudo`):
 
 **Refazer** recomeça a gravação e **Descartar** joga fora. O limite é de 2 minutos; ao atingi-lo, a gravação encerra e é enviada. O áudio é transcrito neste computador, passa só pela memória e não é guardado. O microfone fica desligado fora da gravação.
 
+## Chamar pelo nome
+
+1. Clique em **Escuta desligada**, no topo, e permita o microfone. A faixa mostra "Microfone ligado".
+2. Diga "Cortana, que horas são?", numa frase só, ou diga "Cortana", espere "Pode falar" e pergunte.
+3. Ela envia sozinha quando você para de falar.
+
+O som do ambiente é examinado dentro do navegador e esquecido; nada é gravado antes do nome. **Desligar a escuta** fecha o microfone na hora. Ela começa desligada toda vez que a página abre.
+
 ## Ouvir a resposta
 
 A Cortana fala a resposta quando termina de escrever, com voz gerada neste computador.
@@ -52,7 +60,7 @@ tela  <->  conversa  <-- HTTP -->  motor  ->  Claude
 | `src/usarCortana.ts` | Liga a tela ao motor: avisos em `/motor/eventos`, pedidos por POST |
 | `src/motor/conversa.ts` | Regras da conversa, sem tela e sem rede: não duplicar, saber o que está em andamento |
 | `src/motor/anexo.ts` | Recusar cedo o arquivo que não serve e reduzir foto grande |
-| `src/voz/` | Gravar o microfone, pedir a transcrição e tocar a fala |
+| `src/voz/` | Gravar o microfone, perceber o nome, pedir a transcrição e tocar a fala |
 | `servidor/transcricao.ts` | Receber o áudio e devolver o texto com o whisper.cpp. Roda dentro do motor |
 | `src/componentes/` | O que você vê: esfera, conversa, aprovações, microfone e módulos |
 | `src/estilo.css` | Cores e disposição. As cores ficam no topo |
@@ -78,5 +86,6 @@ npm run dev    # modo de edição, em http://localhost:5174
 |---|---|
 | "Conexão perdida. Tentando de novo" | A Cortana está reiniciando ou parada: `systemctl --user status cortana` |
 | "A transcrição não está instalada" ou "A voz não está instalada" | Rode `voz/instalar.sh` |
+| Ela não atende pelo nome | Veja se a faixa diz "Microfone ligado". Fale "Cortana" sem pressa e sem emendar no "Ei" |
 | "O navegador não liberou o microfone" | Clique no ícone ao lado do endereço e permita o microfone |
 | A transcrição ou a fala demora muito | Outro programa pesado, como o Ollama, está usando o processador |

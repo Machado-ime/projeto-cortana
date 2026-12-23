@@ -34,4 +34,14 @@ baixar fala/pt_BR-faber-medium.onnx "$FABER" 75e913eb463db0b6ac7ddf68d3e4c9ac19a
 baixar fala/pt_BR-faber-medium.onnx.json "$FABER.json"
 baixar fala/kokoro-v1.0.fp16.onnx "$KOKORO/kokoro-v1.0.fp16.onnx" f3a290d384fbb27966d462905c71a46cef9e5fd00516b40df32a0b4afe77ac96
 baixar fala/voices-v1.0.bin "$KOKORO/voices-v1.0.bin" bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d
+
+# A ativação por "Cortana": os modelos de base do openWakeWord. O da palavra está em voz/ativacao/cortana.onnx.
+mkdir -p "$PASTA/ativacao/modelos"
+OWW=https://github.com/dscripka/openWakeWord/releases/download/v0.5.1
+for m in \
+  melspectrogram.onnx:ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f \
+  embedding_model.onnx:70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f \
+  silero_vad.onnx:a35ebf52fd3ce5f1469b2a36158dba761bc47b973ea3382b3186ca15b1f5af28; do
+  baixar "ativacao/modelos/${m%%:*}" "$OWW/${m%%:*}" "${m##*:}"
+done
 echo "Pronto em $PASTA"

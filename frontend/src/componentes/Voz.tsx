@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { Escuta } from "../voz/usarEscuta";
 import type { Fala } from "../voz/usarFala";
 import type { Voz } from "../voz/usarVoz";
 
@@ -40,6 +41,31 @@ export function PainelVoz({ voz }: { voz: Voz }) {
         : <p>{estado.tipo === "permissao" ? "Permita o microfone no aviso do navegador" : "Transcrevendo no seu computador"}</p>}
       {estado.tipo === "gravando" && <button type="button" className="discreto" onClick={voz.refazer}>Refazer</button>}
       <button type="button" className="discreto" onClick={voz.cancelar}>{estado.tipo === "gravando" ? "Descartar" : "Cancelar"}</button>
+    </div>
+  );
+}
+
+/** A faixa da escuta: visível sempre que o microfone estiver aberto. */
+export function PainelEscuta({ escuta }: { escuta: Escuta }) {
+  const { estado } = escuta;
+  if (estado.tipo === "desligada") return null;
+  if (estado.tipo === "erro") {
+    return <div className="voz alerta" role="alert"><p>{estado.motivo}</p><button type="button" className="discreto" onClick={escuta.desligar}>Fechar</button></div>;
+  }
+  if (estado.tipo === "captando") {
+    return (
+      <div className="voz">
+        <p><span className="ponto" />Pode falar <Relogio inicio={estado.inicio} /></p>
+        <button type="button" className="discreto" onClick={escuta.encerrar}>Enviar já</button>
+        <button type="button" className="discreto" onClick={escuta.cancelar}>Descartar</button>
+      </div>
+    );
+  }
+  const texto = { permissao: "Permita o microfone no aviso do navegador", carregando: "Preparando a escuta", esperando: "Microfone ligado, à espera do nome", pausada: "Escuta em pausa" }[estado.tipo];
+  return (
+    <div className="voz">
+      <p>{estado.tipo === "esperando" && <span className="ponto calmo" />}{texto}</p>
+      <button type="button" className="discreto" onClick={escuta.desligar}>Desligar a escuta</button>
     </div>
   );
 }

@@ -177,9 +177,11 @@ pre code { padding: 0; background: none; }
 .voz { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 14px; }
 .voz p { flex: 1 1 160px; }
 .voz .discreto { align-self: auto; }
-.topo .chave { align-self: center; margin: 0 18px 0 10px; }
+.topo .chave { align-self: center; margin: 0 0 0 10px; }
+.topo .ligacao { margin-left: 18px; }
 .topo .chave[aria-pressed="false"] { color: var(--texto-fraco); border-color: var(--linha); }
 .voz .ponto { display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: var(--aviso); animation: pulsar 1.2s ease-in-out infinite; }
+.voz .ponto.calmo { background: var(--ciano); animation-duration: 3s; }
 .discreto { align-self: flex-start; padding: 5px 12px; border: 1px solid var(--linha-forte); border-radius: 3px; background: transparent; cursor: pointer; font-size: 13px; }
 .discreto:hover:not(:disabled) { background: rgba(95, 180, 255, 0.14); }
 .discreto:disabled { opacity: 0.5; cursor: default; }
@@ -229,9 +231,9 @@ a.discreto.aprovar:hover { background: #a5f0ff; }
   .barra { gap: 4px; }
   .barra button:not(.clipe, .microfone) { padding: 0 14px; }
   .topo { align-items: center; }
-  .topo h1 { font-size: 16px; }
+  .topo h1 { font-size: 14px; letter-spacing: 0.12em; }
   .detalhe .acoes + p, .detalhe button + p { margin-top: 10px; }
-  .topo .chave { margin: 0 10px 0 8px; white-space: nowrap; }
+  .topo .chave { margin: 0 0 0 6px; padding: 5px 7px; font-size: 12px; white-space: nowrap; }
   .avisos { position: fixed; top: 64px; left: 12px; right: 12px; width: auto; }
 }
 /* Dedo no lugar do mouse: alvos maiores. */
@@ -258,3 +260,9 @@ a.discreto.aprovar:hover { background: #a5f0ff; }
   .atalhos { gap: 6px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+/* Tela estreita: do estado da conexão fica só o ponto; o texto está na linha de situação. */
+@media (max-width: 500px) {
+  .topo h1 { font-size: 12px; letter-spacing: 0.06em; }
+  .topo .ligacao { margin-left: 8px; font-size: 0; }
+  .topo .chave { padding: 5px 6px; }
+}
