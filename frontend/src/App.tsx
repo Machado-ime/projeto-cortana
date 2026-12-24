@@ -9,6 +9,7 @@ import { nomeDaAtividade, ultimaFalhou, type Dia } from "./motor/conversa";
 import { linhaDoDia } from "./motor/novidades";
 import { usarCortana, type Cortana } from "./usarCortana";
 import { usarNotificacoes } from "./usarNotificacoes";
+import { usarVersao, usarVoltar } from "./usarPagina";
 import { usarEscuta, type EstadoEscuta } from "./voz/usarEscuta";
 import { usarFala, type EstadoFala } from "./voz/usarFala";
 import type { EstadoVoz } from "./voz/usarVoz";
@@ -85,6 +86,11 @@ export function App() {
     verAvisos();
   };
   const s = situacaoAtual(cortana, editando, voz, fala.estado, escuta.estado, sinalizando);
+  usarVoltar(sino || !!modulo, () => (sino ? setSino(false) : abrir()));
+  const { conversa } = cortana;
+  // Com a escuta ligada também não: depois de recarregar, o navegador só libera o som com um clique.
+  const desatualizada = usarVersao(conversa.versao, editando || !!conversa.execucao || conversa.pendentes.length + conversa.pedidos.length > 0
+    || escuta.ligada || !["inativo", "erro"].includes(voz.tipo) || ["preparando", "falando"].includes(fala.estado.tipo));
 
   if (conexao === "entrar") return <Entrada aoEntrar={cortana.entrar} />;
   const esfera = <Esfera energia={s.energia} ritmo={s.ritmo} apagada={s.tom === "apagado"} chamando={sinalizando} />;
@@ -118,7 +124,7 @@ export function App() {
         )}
       </main>
 
-      <Conversa cortana={cortana} fala={fala} escuta={escuta} aoEditar={setEditando} aoMudarVoz={setVoz} sinalizando={sinalizando} contar={contar} rascunho={rascunho} />
+      <Conversa cortana={cortana} desatualizada={desatualizada} fala={fala} escuta={escuta} aoEditar={setEditando} aoMudarVoz={setVoz} sinalizando={sinalizando} contar={contar} rascunho={rascunho} />
     </div>
   );
 }

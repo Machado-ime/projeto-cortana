@@ -52,7 +52,7 @@ function UsoDoPlano({ plano }: { plano?: Plano }) {
 export function Sistema({ cortana }: { cortana: Cortana }) {
   const { leitura: l, falha } = usarSistema();
   return (
-    <div className="sistema">
+    <div className="sistema" tabIndex={0}>
       {falha && <p role="alert">{falha} Feche e abra este painel para tentar de novo.</p>}
       {!l && !falha && <p role="status">Lendo o computador. Leva alguns segundos.</p>}
       {l && (

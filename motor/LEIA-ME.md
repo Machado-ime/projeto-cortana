@@ -72,6 +72,10 @@ Peça "me organiza" ou "o que eu faço hoje?". Ela escolhe de 1 a 3 coisas, da l
 
 Concluir uma tarefa em qualquer lugar marca o item dela no plano e tira o lembrete dela do sino.
 
+## A ligação com a tela
+
+`/motor/eventos` fica aberta e manda `estado` a cada mudança e `parcial` enquanto a resposta é escrita. Com `?novas`, cada `estado` traz só as mensagens que aquela tela ainda não tem; `manter` diz qual trecho das anteriores continua valendo. `versao` são os arquivos da tela publicada: a página que não os tem se recarrega. Cada mensagem enviada leva um `id`, e repetir o mesmo `id` nunca a duplica.
+
 ## Resposta mais rápida
 
 Com a tela aberta, o motor deixa um Claude aberto antes da pergunta (`aberto.ts`). A primeira palavra sai em menos de 1 segundo, em vez de cerca de 4. Ele vale 10 minutos e não abre com menos de 1,2 GB de memória livre. Se falhar, a resposta sai pelo caminho comum.

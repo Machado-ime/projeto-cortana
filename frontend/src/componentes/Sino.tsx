@@ -27,11 +27,17 @@ function Item({ aviso, cortana }: { aviso: Aviso; cortana: Cortana }) {
 /** Os avisos ainda sem resposta. Dispensar só tira daqui: a tarefa continua na lista. */
 export function Sino({ cortana, notificacoes, aberto, setAberto }: { cortana: Cortana; notificacoes: Notificacoes; aberto: boolean; setAberto: (sim: boolean) => void }) {
   const sino = useRef<HTMLButtonElement>(null);
-  const { avisos } = cortana.conversa;
-  const n = avisos.length;
+  const { avisos, pedidos } = cortana.conversa;
+  const n = avisos.length, esperam = n + pedidos.length;
+  const [limpando, setLimpando] = useState(false);
+  const dispensarTodos = async () => {
+    setLimpando(true);
+    for (const a of avisos) await cortana.responderAviso(a.id, "lido");
+    setLimpando(false);
+  };
 
-  // Aparece na aba do navegador, para ser visto mesmo com outra aba aberta.
-  useEffect(() => { document.title = n ? `(${n}) Cortana` : "Cortana"; }, [n]);
+  // Aparece na aba do navegador, para ser visto mesmo com outra aba aberta. Um pedido de aprovação também espera por ele.
+  useEffect(() => { document.title = esperam ? `(${esperam}) Cortana` : "Cortana"; }, [esperam]);
 
   // Na página toda: o botão clicado some junto com o aviso e leva o foco com ele.
   useEffect(() => {
@@ -49,7 +55,7 @@ export function Sino({ cortana, notificacoes, aberto, setAberto }: { cortana: Co
       </button>
       {aberto && (
         <section className="avisos" aria-label="Avisos">
-          <header><h2>Avisos</h2><button type="button" className="discreto" onClick={() => { setAberto(false); sino.current?.focus(); }}>Fechar</button></header>
+          <header><h2>Avisos</h2>{n > 1 && <button type="button" className="discreto" disabled={limpando || cortana.conexao !== "conectada"} onClick={() => void dispensarTodos()}>Dispensar todos</button>}<button type="button" className="discreto" onClick={() => { setAberto(false); sino.current?.focus(); }}>Fechar</button></header>
           {n ? <ul>{avisos.toReversed().map((a) => <Item key={a.id} aviso={a} cortana={cortana} />)}</ul> : <p className="nenhum">Nenhum aviso sem resposta.</p>}
           {cortana.falha && <p className="alerta" role="alert">{cortana.falha}</p>}
           {notificacoes.estado === "bloqueadas" && <p className="fora-da-tela">O navegador está bloqueando as notificações do Windows. Para liberar, clique no ícone ao lado do endereço.</p>}

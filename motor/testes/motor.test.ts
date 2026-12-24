@@ -10,7 +10,7 @@ import { Memoria } from "../memoria.ts";
 import { OpenProject } from "../openproject.ts";
 import { enderecoPublico, pesquisar } from "../pesquisa.ts";
 import { arrumarSemana, Despertador, SEMANA } from "../resumo.ts";
-import { contexto, criarMotor, traduzirComando } from "../servidor.ts";
+import { contexto, criarMotor, oQueFalta, traduzirComando } from "../servidor.ts";
 import { Sistema } from "../sistema.ts";
 
 const pasta = mkdtempSync(`${tmpdir()}/motor-`);
@@ -111,6 +111,16 @@ test("comandos com / e contexto da conversa", () => {
   assert.match(contexto([{ id: "1", de: "voce", texto: "oi", hora: 1 }, { id: "2", de: "aviso", texto: "falhou", hora: 2 }]), /Usuário \(.*\): oi\n\[Mensagem nova\]/);
 });
 
+test("a tela só recebe as mensagens que ela ainda não tem", () => {
+  const [a, b, c, d] = ["a", "b", "c", "d"].map((id) => ({ id, de: "voce" as const, texto: id, hora: 1 }));
+  assert.deepEqual(oQueFalta([], [a, b]), { manter: [0, 0], mensagens: [a, b] });
+  assert.deepEqual(oQueFalta([a, b], [a, b]), { manter: [0, 2], mensagens: [] });
+  assert.deepEqual(oQueFalta([a, b], [a, b, c]), { manter: [0, 2], mensagens: [c] });
+  assert.deepEqual(oQueFalta([a, b, c], [b, c, d]), { manter: [1, 3], mensagens: [d] }); // a mais antiga saiu
+  assert.deepEqual(oQueFalta([a, b], [c]), { manter: [0, 0], mensagens: [c] }); // outra conversa
+  assert.deepEqual(oQueFalta([a, b], []), { manter: [0, 0], mensagens: [] });
+});
+
 // ---------- o servidor, com um Claude de mentira ----------
 let pedidos: any[] = [];
 let ferramentas = ["mcp__cortana__listar_tarefas"];
@@ -188,6 +198,30 @@ test("conversa sem duplicar, sem ferramentas nativas e sem chave de API", async 
   await chamar("/motor/mensagem", msg(2)); await terminar();
   assert.equal(pedidos[1].options.resume, "s1");
   assert.deepEqual([m.estado().plano?.semana?.uso, m.estado().dia.lido], [42, false]);
+});
+
+test("cada tela recebe o que falta para ela, e a que não pede assim recebe sempre tudo", async () => {
+  const abrirTela = async (caminho: string) => {
+    const vistos: any[] = [];
+    let resto = "";
+    const r = request({ host: "127.0.0.1", port: P1, path: caminho, headers: { host: `localhost:${P1}` } }, (res) => res.on("data", (p) => {
+      const partes = (resto += p).split("\n\n"); resto = partes.pop()!;
+      for (const x of partes) if (x.includes("event: estado")) vistos.push(JSON.parse(x.slice(x.indexOf("data: ") + 6)));
+    }).on("error", () => {}));
+    r.on("error", () => {}).end();
+    while (!vistos.length) await new Promise((ok) => setTimeout(ok, 5));
+    return { vistos, textos: (i: number) => vistos.at(i).mensagens.map((x: any) => x.texto), fechar: () => r.destroy() };
+  };
+  const [nova, velha] = [await abrirTela("/motor/eventos?novas"), await abrirTela("/motor/eventos")];
+  const antes = m.estado().mensagens.length;
+  assert.deepEqual([nova.vistos[0].manter, nova.vistos[0].mensagens.length, velha.vistos[0].manter, velha.vistos[0].mensagens.length], [[0, 0], antes, undefined, antes]);
+  await chamar("/motor/mensagem", msg(60, "mais uma")); await terminar();
+  while (velha.textos(-1).length < antes + 2 || nova.vistos.at(-1).execucao) await new Promise((ok) => setTimeout(ok, 5));
+  // Juntando o que chegou, a tela nova fica com a mesma conversa da velha.
+  const junta = nova.vistos.reduce((tem: any[], e) => [...tem.slice(...(e.manter as [number, number])), ...e.mensagens], []);
+  assert.deepEqual(junta, velha.vistos.at(-1).mensagens);
+  assert.equal(nova.vistos.slice(1).flatMap((e) => e.mensagens).length, 2); // a pergunta e a resposta, uma vez cada
+  nova.fechar(); velha.fechar();
 });
 
 test("o resumo automático só lê, sai uma vez e não atropela uma resposta", async () => {

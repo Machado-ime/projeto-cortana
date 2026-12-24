@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { DE_FORA, GOOGLE_AGENDA, MEAL_PLANNER, OPENPROJECT } from "../configuracao";
 import type { Cortana } from "../usarCortana";
 import { Aparelhos } from "./Aparelhos";
@@ -78,6 +78,11 @@ function Projetos({ cortana }: { cortana: Cortana }) {
 export function Detalhe({ modulo, cortana, aoFechar }: { modulo: NomeModulo; cortana: Cortana; aoFechar: () => void }) {
   const { conexao, ativa } = cortana;
   const m = MODULOS[modulo];
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape" && !(e.target as HTMLInputElement).value) aoFechar(); };
+    document.addEventListener("keydown", tecla);
+    return () => document.removeEventListener("keydown", tecla);
+  }, [aoFechar]);
   const conectada = conexao === "conectada";
   return (
     <section className="detalhe" aria-label={m.nome}>

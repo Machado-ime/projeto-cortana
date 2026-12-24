@@ -25,7 +25,7 @@ describe("texto da resposta", () => {
     expect(html("| só uma linha |")).toBe("<p>| só uma linha |</p>");
   });
   it("mostra título, risco e bloco de código", () => {
-    expect(html("## Oi\n---\n```\n<b>\n```")).toBe('<p class="titulo">Oi</p><hr/><pre><code>&lt;b&gt;</code></pre>');
+    expect(html("## Oi\n---\n```\n<b>\n```")).toMatch(/^<p class="titulo">Oi<\/p><hr\/><div class="codigo"><pre><code>&lt;b&gt;<\/code><\/pre>.*aria-label="Copiar"/);
   });
   it("nunca interpreta HTML nem endereço estranho", () => {
     expect(html('<img src=x onerror="a()">')).toBe("<p>&lt;img src=x onerror=&quot;a()&quot;&gt;</p>");

@@ -3,6 +3,7 @@
 // não consegue injetar nada na página.
 
 import { Fragment, memo, type ReactNode } from "react";
+import { Copiar } from "./Gesto";
 
 const TRECHO = /(`[^`\n]+`|\*\*(?=\S)[^\n]+?\*\*|(?<![\w*])\*(?=[^\s*])[^*\n]*[^\s*]\*(?![\w*])|(?<![\w_])_(?=[^\s_])[^_\n]*[^\s_]_(?![\w_])|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<>"')\]]+)/g;
 
@@ -51,7 +52,7 @@ export const Texto = memo(function Texto({ children }: { children: string }) {
       const codigo: string[] = [];
       for (i++; i < linhas.length && !CODIGO.test(linhas[i]); i++) codigo.push(linhas[i]);
       i++;
-      blocos.push(<pre key={i}><code>{codigo.join("\n")}</code></pre>);
+      blocos.push(<div key={i} className="codigo"><pre><code>{codigo.join("\n")}</code></pre><Copiar texto={codigo.join("\n")} /></div>);
     } else if (RISCO.test(atual)) {
       blocos.push(<hr key={++i} />);
     } else if (tabela(i)) {

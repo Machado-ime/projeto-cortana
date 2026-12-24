@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "n
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { after, test } from "node:test";
+import { gunzipSync } from "node:zlib";
 import { Aparelhos, lerRemoto } from "../aparelhos.ts";
 import { OpenProject } from "../openproject.ts";
 import { criarMotor } from "../servidor.ts";
@@ -48,7 +49,8 @@ test("remoto.json errado ou ausente deixa o acesso de fora desligado", () => {
 });
 
 const site = `${pasta}/dist/`;
-mkdirSync(site); writeFileSync(`${site}index.html`, "<p>HUD");
+const PROGRAMA = `console.log("ação");`.repeat(200);
+mkdirSync(`${site}assets`, { recursive: true }); writeFileSync(`${site}index.html`, "<p>HUD"); writeFileSync(`${site}assets/index-a1.js`, PROGRAMA);
 const [AQUI, FORA] = [5195, 5194];
 const CASA = "casa.exemplo.ts.net", DONO = "dono@exemplo.com";
 const m = criarMotor({ portas: [AQUI], dados: `${pasta}/dados/`, motor: (() => { throw new Error("não deveria chamar o Claude"); }) as never, site, pulso: 40,
@@ -85,6 +87,22 @@ test("de fora, sem autorização, só a casca da tela", async () => {
   assert.equal((await chamar(FORA, "/motor/entrar", { codigo: "12345678" })).codigo, 401);
 });
 
+test("de fora, só os arquivos com nome próprio vão comprimidos, e chegam inteiros", async () => {
+  const baixar = (porta: number, caminho: string, aceita?: string) => new Promise<{ tipo?: string; corpo: Buffer }>((ok, falha) => {
+    request({ host: "127.0.0.1", port: porta, path: caminho, headers: { host: porta === FORA ? CASA : `localhost:${porta}`, ...(porta === FORA && { "tailscale-user-login": DONO }), ...(aceita && { "accept-encoding": aceita }) } },
+      (res) => { const partes: Buffer[] = []; res.on("data", (p) => partes.push(p)).on("end", () => ok({ tipo: res.headers["content-encoding"], corpo: Buffer.concat(partes) })); }).on("error", falha).end();
+  });
+  for (let i = 0; i < 2; i++) { // a segunda vez vem da memória
+    const { tipo, corpo } = await baixar(FORA, "/assets/index-a1.js", "gzip, deflate, br");
+    assert.deepEqual([tipo, gunzipSync(corpo).toString()], ["gzip", PROGRAMA]);
+    assert.ok(corpo.length < PROGRAMA.length / 10);
+  }
+  for (const [porta, caminho, aceita] of [[FORA, "/assets/index-a1.js"], [FORA, "/", "gzip"], [AQUI, "/assets/index-a1.js", "gzip"]] as const) {
+    const { tipo, corpo } = await baixar(porta, caminho, aceita);
+    assert.deepEqual([tipo, corpo.toString()], [undefined, caminho === "/" ? "<p>HUD" : PROGRAMA]);
+  }
+});
+
 test("de fora, recusa outro endereço, outro site, outra pessoa e a internet aberta, mesmo com a chave", async () => {
   const cookie = await autorizar();
   assert.equal((await chamar(FORA, "/motor/acesso", undefined, { cookie })).codigo, 200);
@@ -115,7 +133,7 @@ test("remover corta na hora a conexão aberta; sair vale só para o próprio apa
       (res) => { res.on("data", (p) => (recebido += p)).on("error", () => {}).on("close", ok); }).end();
   });
   while (!recebido.includes("event: vivo")) await new Promise((r) => setTimeout(r, 10));
-  assert.match(recebido, /^event: estado/);
+  assert.match(recebido, /^retry: 1000\nevent: estado/);
   const { aparelhos } = JSON.parse((await chamar(AQUI, "/motor/aparelhos")).texto);
   assert.equal((await chamar(AQUI, "/motor/aparelhos/remover", { id: aparelhos.at(-2).id })).codigo, 200);
   await caiu;

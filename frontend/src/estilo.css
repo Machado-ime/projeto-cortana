@@ -51,8 +51,8 @@ a { color: var(--ciano); }
   position: absolute; z-index: 2; top: calc(100% + 8px); right: 0; width: 430px; max-height: 70dvh; overflow-y: auto; padding: 14px 16px 16px;
   border: 1px solid var(--linha-forte); border-radius: 4px; background: #040f21;
 }
-.avisos header { display: flex; align-items: center; justify-content: space-between; }
-.avisos h2 { font-size: 16px; font-weight: 400; }
+.avisos header { display: flex; align-items: center; gap: 8px; }
+.avisos h2 { margin-right: auto; font-size: 16px; font-weight: 400; }
 .avisos ul { padding: 0; list-style: none; }
 .avisos li { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--linha); overflow-wrap: anywhere; }
 .avisos time, .avisos .nenhum { color: var(--texto-fraco); font-size: 13px; }
@@ -134,22 +134,44 @@ a.modulo { color: inherit; text-decoration: none; }
 .entrada button { align-self: stretch; min-height: 46px; font-size: 16px; }
 
 /* ---------- conversa ---------- */
-.conversa { grid-area: lado; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.conversa { position: relative; grid-area: lado; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.conversa.soltando::after {
+  content: "Solte para anexar"; position: absolute; inset: 0; z-index: 3; display: grid; place-items: center;
+  border: 2px dashed var(--ciano); border-radius: 4px; background: rgba(2, 8, 20, 0.88); color: var(--ciano); font-size: 18px;
+}
+.historico { position: relative; flex: 1; min-height: 0; display: flex; }
+.descer {
+  position: absolute; right: 14px; bottom: 12px; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; cursor: pointer;
+  border: 1px solid var(--linha-forte); border-radius: 50%; background: #0b2242; color: var(--ciano);
+}
+.descer svg, .gesto svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .mensagens {
-  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px;
+  flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px;
   display: flex; flex-direction: column; gap: 18px; scrollbar-width: thin; scrollbar-color: var(--linha-forte) transparent;
   border: 1px solid var(--linha); border-radius: 4px; background: rgba(5, 16, 34, 0.6);
 }
 .vazio { margin: auto; max-width: 26ch; text-align: center; color: var(--texto-fraco); }
+.separa { display: flex; align-items: center; gap: 12px; color: var(--texto-fraco); font-size: 12px; }
+.separa::before, .separa::after { content: ""; flex: 1; border-top: 1px solid var(--linha); }
 .mensagem { overflow-wrap: anywhere; }
-.mensagem header { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 3px; font-size: 13px; color: var(--ciano); }
-.mensagem .direto { margin-right: auto; color: var(--texto-fraco); font-size: 12px; }
+.mensagem.junta { margin-top: -8px; }
+.mensagem header { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; font-size: 13px; color: var(--ciano); }
+.mensagem .direto, .mensagem time { color: var(--texto-fraco); font-size: 12px; }
 .mensagem > button.discreto { margin-top: 10px; }
-.mensagem time { color: var(--texto-fraco); font-size: 12px; }
-.mensagem.voce { align-self: flex-end; max-width: 88%; padding: 9px 13px 11px; border: 1px solid var(--linha); border-radius: 4px; background: rgba(24, 72, 132, 0.36); }
-.mensagem.voce header { color: var(--texto-fraco); }
+.mensagem.voce { position: relative; align-self: flex-end; max-width: 88%; padding: 9px 13px 11px; border: 1px solid var(--linha); border-radius: 4px; background: rgba(24, 72, 132, 0.36); }
+.mensagem .nota { margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--linha); color: var(--texto-fraco); font-size: 13px; }
+/* Os botões pequenos só aparecem com o mouse em cima, menos na última mensagem. */
+.gestos { display: flex; align-items: center; margin-left: auto; }
+.gestos span, .codigo span { margin-right: 4px; color: var(--texto-fraco); font-size: 12px; }
+.gesto { display: grid; place-items: center; width: 28px; height: 28px; margin: -5px 0; padding: 0; border: 0; border-radius: 3px; background: none; color: var(--texto-fraco); cursor: pointer; }
+.gesto:hover { background: rgba(95, 180, 255, 0.14); color: var(--texto); }
+.voce .gesto { position: absolute; top: 12px; right: calc(100% + 4px); }
+@media (hover: hover) {
+  .mensagem:not(:hover, :last-of-type) .gesto:not(:focus-visible) { opacity: 0; }
+}
 .mensagem.aviso header, .mensagem.aviso { color: var(--aviso); }
-.mensagem > * + p, .mensagem > p + *, .mensagem > ul + *, .mensagem > ol + *, .mensagem > pre + *, .mensagem > * + .tabela, .mensagem > .tabela + * { margin-top: 9px; }
+.mensagem > * + p, .mensagem > p + *, .mensagem > ul + *, .mensagem > ol + *, .mensagem > .codigo + *, .mensagem > * + .tabela, .mensagem > .tabela + * { margin-top: 9px; }
+.mensagem > p + .gesto { margin-top: -5px; }
 .mensagem > header + * { margin-top: 0; }
 .mensagem ul, .mensagem ol { padding-left: 21px; }
 .mensagem hr { margin: 14px 0; border: 0; border-top: 1px solid var(--linha); }
@@ -161,6 +183,10 @@ a.modulo { color: inherit; text-decoration: none; }
 code { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: 0.88em; padding: 1px 5px; border-radius: 3px; background: rgba(95, 180, 255, 0.14); }
 pre { overflow-x: auto; padding: 10px 12px; border: 1px solid var(--linha); border-radius: 3px; background: rgba(0, 4, 12, 0.7); }
 pre code { padding: 0; background: none; }
+.codigo { position: relative; }
+.codigo > span, .codigo > .gesto { position: absolute; top: 6px; right: 5px; margin: 0; background: #02070f; }
+.codigo > span { right: 33px; line-height: 28px; }
+.codigo > span:not(:empty) { padding: 0 6px; }
 .pensando { color: var(--texto-fraco); animation: pulsar 1.6s ease-in-out infinite; }
 @keyframes pulsar { 50% { opacity: 0.45; } }
 
@@ -201,6 +227,9 @@ pre code { padding: 0; background: none; }
 .voz .nivel::-webkit-meter-optimum-value { border-radius: 4px; background: var(--ciano); }
 .voz .nivel::-moz-meter-bar { border-radius: 4px; background: var(--ciano); }
 .voz .ponto.calmo { background: var(--ciano); animation-duration: 3s; }
+.sugestoes { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; list-style: none; }
+.sugestoes button { border-color: var(--linha); border-radius: 16px; white-space: nowrap; color: var(--texto-fraco); }
+.sugestoes button:hover { color: var(--texto); }
 .discreto { align-self: flex-start; padding: 5px 12px; border: 1px solid var(--linha-forte); border-radius: 3px; background: transparent; cursor: pointer; font-size: 13px; }
 .discreto:hover:not(:disabled) { background: rgba(95, 180, 255, 0.14); }
 .discreto:disabled { opacity: 0.5; cursor: default; }
@@ -269,6 +298,7 @@ a.discreto.aprovar:hover { background: #a5f0ff; }
   .centro .contar { flex: none; margin: 0; }
   .detalhe { max-height: 65dvh; overflow-y: auto; background: #040f21; }
   .mensagens { padding: 12px; }
+  .sugestoes { flex-wrap: nowrap; margin: 0 -12px; padding: 0 12px; overflow-x: auto; scrollbar-width: none; }
   .barra { gap: 4px; }
   .barra button:not(.clipe, .microfone) { padding: 0 14px; }
   .topo { align-items: center; }
@@ -283,6 +313,12 @@ a.discreto.aprovar:hover { background: #a5f0ff; }
   .sino > button { min-width: 44px; justify-content: center; }
   a.discreto { display: inline-flex; align-items: center; }
   .barra button { height: 44px; border-radius: 22px; }
+  .gesto { width: 40px; height: 44px; margin: -13px 0; }
+  .codigo > .gesto { top: 1px; right: 1px; height: 40px; }
+  .codigo > span { top: 7px; right: 41px; }
+  .voce .gesto { top: 14px; right: 100%; }
+  .descer { width: 44px; height: 44px; }
+  .sugestoes button { min-height: 36px; }
   .barra button.clipe, .barra button.microfone { width: 44px; }
   .barra textarea { padding: 10px 0; }
 }

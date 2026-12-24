@@ -8,12 +8,18 @@ import { avancar, conversaVazia, type Antiga, type Extras } from "./motor/conver
 export type EstadoConexao = "conectando" | "conectada" | "reconectando" | "entrar";
 
 const SILENCIO = 60_000; // o motor dá sinal a cada 25 s
+const VALE = 10 * 60_000; // uma mensagem presa há mais tempo só vai se ele confirmar
+/** O que ele escreveu e ainda não foi. Fica neste aparelho até ser enviado. */
+export const RASCUNHO = "cortana-rascunho";
 
-export async function pedir<T = void>(caminho: string, dados: object = {}): Promise<T> {
-  const resposta = await fetch(`/motor/${caminho}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(dados) })
-    .catch(() => { throw new Error("A Cortana não respondeu. Ela pode estar reiniciando."); });
+/** Em `cause`, o código da recusa, ou 0 se o pedido nem chegou ao motor. `prazo`: em rede ruim, um pedido pode ficar preso para sempre. */
+export async function pedir<T = void>(caminho: string, dados: object = {}, prazo?: number): Promise<T> {
+  const semResposta = () => new Error("A Cortana não respondeu. Ela pode estar reiniciando.", { cause: 0 });
+  const resposta = await fetch(`/motor/${caminho}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(dados), signal: prazo ? AbortSignal.timeout(prazo) : null })
+    .catch(() => { throw semResposta(); });
+  if (resposta.status >= 502) throw semResposta(); // a rede privada respondeu no lugar dela
   const lida = await resposta.json().catch(() => ({})) as T & { erro?: string };
-  if (!resposta.ok) throw new Error(lida.erro ?? "A Cortana recusou o pedido.");
+  if (!resposta.ok) throw new Error(lida.erro ?? "A Cortana recusou o pedido.", { cause: resposta.status });
   return lida;
 }
 
@@ -29,25 +35,27 @@ export function usarCortana() {
   const [conversa, acontecer] = useReducer(avancar, conversaVazia);
   const [falha, setFalha] = useState<string>();
   const [vez, setVez] = useState(0); // muda para ligar de novo depois de entrar
+  const religar = useRef(() => {});
+  const ouvido = useRef(0); // o último sinal do motor
 
   useEffect(() => {
     let linha: EventSource;
     let espera: ReturnType<typeof setTimeout>;
-    let ouvido = Date.now(), fechada = false;
+    let fechada = false;
     /** O navegador não diz por que desistiu: pergunta ao motor se é falta de autorização. */
     const desistiu = async () => {
       const r = await fetch("/motor/acesso").catch(() => undefined);
       if (fechada) return;
-      if (r?.status === 401) { setConexao("entrar"); acontecer({ tipo: "sair" }); }
+      if (r?.status === 401) { setConexao("entrar"); acontecer({ tipo: "sair" }); localStorage.removeItem(RASCUNHO); }
       else espera = setTimeout(ligar, 3_000);
     };
     const ligar = () => {
       clearTimeout(espera);
       linha?.close();
-      ouvido = Date.now();
-      linha = new EventSource("/motor/eventos");
-      linha.addEventListener("vivo", () => { ouvido = Date.now(); });
-      linha.addEventListener("estado", (e) => { ouvido = Date.now(); setConexao("conectada"); acontecer({ tipo: "estado", estado: JSON.parse(e.data) }); });
+      ouvido.current = Date.now();
+      linha = new EventSource("/motor/eventos?novas"); // a cada mudança, só as mensagens novas
+      linha.addEventListener("vivo", () => { ouvido.current = Date.now(); });
+      linha.addEventListener("estado", (e) => { ouvido.current = Date.now(); setConexao("conectada"); acontecer({ tipo: "estado", estado: JSON.parse(e.data) }); });
       linha.addEventListener("parcial", (e) => acontecer({ tipo: "parcial", execucao: JSON.parse(e.data) }));
       linha.onerror = () => {
         setConexao("reconectando");
@@ -57,21 +65,40 @@ export function usarCortana() {
     };
     ligar();
     // Rede móvel cai sem avisar, e o telefone congela a página: sem sinal, liga de novo.
-    const conferir = () => {
-      if (document.visibilityState === "visible" && linha.readyState !== EventSource.CLOSED && Date.now() - ouvido > SILENCIO) { setConexao("reconectando"); ligar(); }
-    };
+    religar.current = () => { setConexao("reconectando"); ligar(); };
+    const conferir = () => { if (document.visibilityState === "visible" && linha.readyState !== EventSource.CLOSED && Date.now() - ouvido.current > SILENCIO) religar.current(); };
+    const voltou = () => religar.current();
     const vigia = setInterval(conferir, 10_000);
     document.addEventListener("visibilitychange", conferir);
-    return () => { fechada = true; clearTimeout(espera); clearInterval(vigia); document.removeEventListener("visibilitychange", conferir); linha.close(); };
+    addEventListener("online", voltou);
+    return () => { fechada = true; clearTimeout(espera); clearInterval(vigia); document.removeEventListener("visibilitychange", conferir); removeEventListener("online", voltou); linha.close(); };
   }, [vez]);
 
-  // A chave identifica o envio: repetir com a mesma chave nunca duplica a mensagem.
-  const enviar = useCallback(async (texto: string, chave: string = crypto.randomUUID(), extras?: Extras) => {
+  /** Põe na fila. A mensagem sai quando há rede e ela não está respondendo outra coisa, uma de cada vez. */
+  const enviar = useCallback((texto: string, chave: string = crypto.randomUUID(), extras?: Extras) => {
     setFalha(undefined);
     acontecer({ tipo: "enviar", chave, texto, hora: Date.now(), extras });
-    const { anexo, direto } = extras ?? {};
-    await pedir(anexo ? "anexo" : "mensagem", { id: chave, texto, direto, ...anexo }).catch((e: Error) => acontecer({ tipo: "envio-falhou", chave, erro: e.message }));
   }, []);
+  const livre = conexao === "conectada" && !conversa.execucao && !conversa.pendentes.some((p) => !p.espera && !p.erro);
+  const proxima = livre ? conversa.pendentes.find((p) => p.espera) : undefined;
+  useEffect(() => {
+    if (!proxima) return;
+    const { chave, texto, hora, vezes, extras: { anexo, direto } = {} } = proxima;
+    if (Date.now() - hora > VALE) return acontecer({ tipo: "envio-falhou", chave, erro: "Esperei 10 minutos e não consegui enviar. Ainda vale?" });
+    const saida = setTimeout(() => {
+      acontecer({ tipo: "saiu", chave });
+      // A chave identifica o envio: repetir com a mesma chave nunca duplica a mensagem.
+      pedir(anexo ? "anexo" : "mensagem", { id: chave, texto, direto, ...anexo }, anexo ? 180_000 : 20_000).then(() => {
+        // Ela recebeu e avisa todas as telas. Se nada chegar aqui, esta conexão caiu em silêncio.
+        const recebeu = Date.now();
+        setTimeout(() => { if (ouvido.current < recebeu - 1_000) religar.current(); }, 4_000);
+      }, (e: Error) => {
+        acontecer({ tipo: "envio-falhou", chave, erro: e.message, espera: e.cause === 0 || e.cause === 409 }); // 409: outra tela perguntou antes
+        if (e.cause === 0) religar.current();
+      });
+    }, Math.min(vezes ?? 0, 8) * 500);
+    return () => clearTimeout(saida);
+  }, [proxima]);
 
   // Quem começa a escrever ou falar já faz o motor abrir o Claude: a resposta sai antes.
   const preparado = useRef(0);

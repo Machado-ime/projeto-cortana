@@ -8,16 +8,19 @@ A tela da Cortana. Quem a serve é o motor (`motor/`), que fica sempre ligado: n
 
 ## Usar
 
-- **Aprovar e Negar:** toda mudança aparece acima do campo de texto, com o conteúdo exato. Nada é gravado sem o clique em Aprovar. Várias mudanças vêm em um pedido só, com uma caixa para cada: desmarque o que não quiser. **Corrigir** abre um campo para dizer o que mudar, e ela pede de novo. Um pedido que não dá para desfazer vem com outra cor e o motivo. Com um arquivo ou e-mail na conversa, a pesquisa na web e as mudanças na Nutrição também esperam o seu clique. O pedido vale 10 minutos.
+- **Aprovar e Negar:** toda mudança aparece acima do campo de texto, com o conteúdo exato. Nada é gravado sem o clique em Aprovar. Várias mudanças vêm em um pedido só, com uma caixa para cada: desmarque o que não quiser. **Corrigir** abre um campo para dizer o que mudar, e ela pede de novo. Um pedido que não dá para desfazer vem com outra cor e o motivo. Com um arquivo ou e-mail na conversa, a pesquisa na web e as mudanças na Nutrição também esperam o seu clique. O pedido vale 10 minutos. Pelo campo de texto, "não" também nega, e outro texto vira a correção; aprovar é só pelo botão.
 - **Linha do dia**, embaixo da esfera: o que acontece agora ou o próximo compromisso, com o plano aprovado.
-- **Sino**, no topo: lembretes que chegaram e vencimentos próximos, ainda sem resposta. **Concluir** marca a tarefa como feita, **Adiar** muda a hora do lembrete, **Já resolvi** é para o vencimento pago ou renovado, e **Dispensar** só tira o aviso dali. O que perde o sentido sai sozinho, como um compromisso que já acabou. Nesses botões, o clique já é a aprovação. O aviso também fica na conversa, menos os e-mails, que ficam só no sino. Ali também se ligam as **notificações do Windows**, que aparecem quando a tela está em outra janela, sem mostrar o texto da resposta.
-- **Clipe**, à esquerda do campo: anexa um PDF, uma imagem (PNG ou JPG) ou um texto (TXT ou MD), um por mensagem, até 10 MB. Escreva ou fale a pergunta e envie. O arquivo continua valendo nas perguntas seguintes. O conteúdo vai para a Anthropic, e arquivo longo gasta mais do plano. Da foto sai antes a localização guardada nela.
+- **Sino**, no topo: lembretes que chegaram e vencimentos próximos, ainda sem resposta. **Concluir** marca a tarefa como feita, **Adiar** muda a hora do lembrete, **Já resolvi** é para o vencimento pago ou renovado, e **Dispensar** só tira o aviso dali; **Dispensar todos** limpa o sino. O que perde o sentido sai sozinho, como um compromisso que já acabou. Nesses botões, o clique já é a aprovação. O aviso também fica na conversa, menos os e-mails, que ficam só no sino. Ali também se ligam as **notificações do Windows**, que aparecem quando a tela está em outra janela, sem mostrar o texto da resposta.
+- **Escrever sem esperar:** enquanto ela responde, o que você enviar fica na fila e vai em seguida. Sem internet, espera e sai sozinho quando a conexão voltar; depois de 10 minutos, ela pergunta antes. O texto pela metade continua no campo se a página fechar.
+- **Em cada resposta:** copiar e ouvir. O lápis ao lado da sua última pergunta, ou a seta para cima, traz o texto de volta para corrigir.
+- **Clipe**, à esquerda do campo: anexa um PDF, uma imagem ou um texto (TXT ou MD), um por mensagem, até 10 MB; a foto grande é reduzida antes. Também dá para arrastar o arquivo até a tela ou colar uma imagem. Escreva ou fale a pergunta e envie. O arquivo continua valendo nas perguntas seguintes. O conteúdo vai para a Anthropic, e arquivo longo gasta mais do plano. Da foto sai antes a localização guardada nela.
 - **Direto dos seus dados:** perguntas simples, como "o que eu tenho que fazer hoje?", "agenda de amanhã", "minhas tarefas" ou "meus vencimentos", são respondidas na hora, sem gastar o plano. A primeira traz o mesmo dia do painel Tarefas, só com o que falta. **Perguntar à Cortana** manda a mesma pergunta para ela pensar.
 - **Parar** interrompe a resposta; leva uns 2 segundos. **Tentar de novo** aparece quando a última resposta falhou e repete a pergunta, com o mesmo arquivo.
 - **Comandos com `/`:** `/google_calendar`, `/tarefas`, `/noticias`, `/pesquisa_com_fontes`, `/resumo_da_manha` e as variações da agenda. Texto comum também funciona.
 - **Menu:** Projetos liga e abre o OpenProject, que desliga sozinho depois de 1 hora sem uso. Tarefas abre [o seu dia](#tarefas-o-seu-dia). Agenda abre a Google Agenda em outra aba, na conta em uso no navegador. Sistema mostra os dados do Windows (processador, memória, armazenamento, bateria, rede), enquanto estiver aberto, e quanto do seu plano do Claude já foi usado.
 - **Conversas:** em Configurações. **Nova conversa** guarda a atual em **Conversas anteriores**, onde dá para procurar, abrir de novo e apagar. Ficam só neste computador.
-- **Aparelhos:** em Configurações, para usar a Cortana pelo celular. Vem desligado; veja [motor/LEIA-ME.md](../motor/LEIA-ME.md#uso-pelo-celular).
+- **Aparelhos:** em Configurações, para usar a Cortana pelo celular. Vem desligado; veja [motor/LEIA-ME.md](../motor/LEIA-ME.md#uso-pelo-celular). Lá, o Voltar do telefone fecha o painel aberto.
+- **Versão nova:** a tela se atualiza sozinha quando ninguém está mexendo nela; se não der, aparece o botão **Atualizar**.
 
 ## Tarefas: o seu dia
 
@@ -73,7 +76,8 @@ tela  <->  conversa  <-- HTTP -->  motor  ->  Claude
 
 | Arquivo | Responsabilidade |
 |---|---|
-| `src/usarCortana.ts` | Liga a tela ao motor: avisos em `/motor/eventos`, pedidos por POST |
+| `src/usarCortana.ts` | Liga a tela ao motor: avisos em `/motor/eventos`, pedidos por POST, e a fila do que ainda não foi |
+| `src/usarPagina.ts` | O botão Voltar e a troca pela versão nova |
 | `src/motor/conversa.ts` | Regras da conversa, sem tela e sem rede: não duplicar, saber o que está em andamento |
 | `src/motor/tarefas.ts`, `src/usarDia.ts` | O painel Tarefas: as regras que montam o dia e entendem a frase; ler o dia do motor e levar os cliques |
 | `src/motor/novidades.ts` | O que merece notificação, e o texto da linha do dia |
