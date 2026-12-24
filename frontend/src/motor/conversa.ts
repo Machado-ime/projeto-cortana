@@ -17,7 +17,7 @@ type JanelaDoPlano = { uso: number; volta: number }; // por cento; quando renova
 export type Plano = { cinco?: JanelaDoPlano; semana?: JanelaDoPlano; lido: number };
 /** Lembrete que chegou, vencimento ou compromisso perto, plano no fim ou falha ao conferir, ainda sem resposta. */
 export type Aviso = { id: string; tipo: "tarefa" | "vencimento" | "compromisso" | "plano" | "email" | "falha"; numero?: number; texto: string; hora: number };
-export type EstadoDoMotor = { mensagens: Mensagem[]; execucao: Execucao | null; pedidos: Pedido[]; avisos: Aviso[]; modelo: string; openproject?: "ausente" | "desligado" | "ligando" | "ligado"; dia?: Dia; roteiros?: Roteiro[]; plano?: Plano };
+export type EstadoDoMotor = { mensagens: Mensagem[]; execucao: Execucao | null; pedidos: Pedido[]; avisos: Aviso[]; modelo: string; openproject?: "ausente" | "desligado" | "ligando" | "ligado"; openprojectSemUso?: number; dia?: Dia; roteiros?: Roteiro[]; plano?: Plano };
 /** O que vai além do texto: um arquivo, ou o pedido para o Claude responder mesmo que o código saiba. */
 export type Extras = { anexo?: { nome: string; dados: string }; direto?: false };
 export type Pendente = { chave: string; texto: string; hora: number; erro?: string; extras?: Extras };

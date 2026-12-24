@@ -232,10 +232,13 @@ export class Roteiros {
 
   // ---------- o que o Claude lê para propor ----------
 
-  /** Guarda as tarefas abertas dos projetos enquanto o OpenProject está ligado: ele quase sempre está desligado. */
-  async lerProjetos(op: Pick<OpenProject, "abertas">, agora = new Date()): Promise<void> {
-    if (agora.getTime() - (this.projetos()?.em ?? 0) < RELER_PROJETOS) return;
+  /** Guarda as tarefas abertas dos projetos enquanto o OpenProject está ligado: ele quase sempre está
+   *  desligado. De 10 em 10 minutos ou, com `ja` ou depois de uma mudança pela conversa, na hora. */
+  async lerProjetos(op: Pick<OpenProject, "abertas"> & { mudouEm?: number }, agora = new Date(), ja = false): Promise<boolean> {
+    const em = this.projetos()?.em ?? 0;
+    if (!ja && agora.getTime() - em < RELER_PROJETOS && (op.mudouEm ?? 0) <= em) return false;
     this.gravar("projetos.json", { em: agora.getTime(), tarefas: await op.abertas() });
+    return true;
   }
   projetos(): { em: number; tarefas: Passo[] } | undefined {
     try {

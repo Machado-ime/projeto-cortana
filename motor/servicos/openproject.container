@@ -9,7 +9,8 @@ EnvironmentFile=%h/openproject/openproject.env
 PublishPort=127.0.0.1:5200:80
 Volume=openproject-pgdata:/var/openproject/pgdata
 Volume=openproject-assets:/var/openproject/assets
-PodmanArgs=--memory=4g --memory-swap=5g --shm-size=128m
+# Sem --stop-timeout, o Podman mata tudo em 10 segundos, antes de o banco de dados fechar.
+PodmanArgs=--memory=4g --memory-swap=5g --shm-size=128m --stop-timeout=50
 
 [Service]
 Restart=no

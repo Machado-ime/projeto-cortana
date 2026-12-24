@@ -51,16 +51,16 @@ export function Atalhos({ aberto, aoAbrir }: { aberto?: NomeModulo; aoAbrir: (m?
 /** O OpenProject fica desligado para poupar memória; daqui ele liga, abre e desliga. */
 function Projetos({ cortana }: { cortana: Cortana }) {
   const [mudando, setMudando] = useState(false);
-  const situacao = cortana.conversa.openproject ?? "ausente";
+  const { openproject: situacao = "ausente", openprojectSemUso: semUso } = cortana.conversa;
   const mudar = async (acao: "ligar" | "desligar") => { setMudando(true); await cortana.openproject(acao); setMudando(false); };
   const parado = mudando || cortana.conexao !== "conectada";
   return (
     <>
       <p role="status">{{
         ausente: "O OpenProject não está instalado neste computador.",
-        desligado: "O OpenProject está desligado, para poupar memória. Ligar leva cerca de dois minutos.",
+        desligado: `${semUso ? `Desliguei o OpenProject às ${new Date(semUso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}, depois de 1 hora sem uso` : "O OpenProject está desligado, para poupar memória"}. Ligar leva cerca de dois minutos.`,
         ligando: "Ligando o OpenProject. Leva cerca de dois minutos.",
-        ligado: "O OpenProject está ligado. Desligue quando terminar, para liberar memória.",
+        ligado: "O OpenProject está ligado. Depois de 1 hora sem uso, eu desligo sozinha, para liberar memória.",
       }[situacao]}</p>
       {situacao !== "ausente" && (
         <div className="acoes">

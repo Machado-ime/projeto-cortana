@@ -24,9 +24,17 @@ export const ATIVIDADES_DO_OPENPROJECT: Record<string, string> = {
   registrar_horas_no_projeto: "Preparando o registro de horas", criar_projeto: "Preparando o projeto", ligar_openproject: "Ligando o OpenProject",
 };
 
-const systemctl = (...argumentos: string[]) => new Promise<{ certo: boolean; texto: string }>((ok) => {
-  execFile("systemctl", ["--user", ...argumentos], { timeout: 90_000 }, (erro, saida, falha) => ok({ certo: !erro, texto: (saida || falha).trim() }));
+const executar = (programa: string, ...argumentos: string[]) => new Promise<{ certo: boolean; texto: string }>((ok) => {
+  execFile(programa, argumentos, { timeout: 90_000, maxBuffer: 50_000_000 }, (erro, saida, falha) => ok({ certo: !erro, texto: (saida || falha).trim() }));
 });
+const systemctl = (...argumentos: string[]) => executar("systemctl", "--user", ...argumentos);
+
+// Ligado, ele ocupa perto de 2 GB: depois de uma hora sem uso, o motor desliga. Uso é o que o
+// registro dele mostra além do que acontece sozinho: a conferência e a cópia dos projetos, feitas
+// daqui, e as novidades que uma aba aberta e esquecida procura.
+const SEM_USO = 60 * 60_000;
+const ultimaHora = async () => (await executar("journalctl", "--user", "-q", "-o", "cat", "-S", "-60min", "-u", "openproject")).texto;
+const SOZINHO = / method=GET path=(\/health_checks\/\S+|\/api\/v3\/(notifications|queries|work_packages)|\S+\/(update_streams|check_for_updates)) /;
 
 type Item = Record<string, any>;
 const data = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "");
@@ -57,11 +65,16 @@ export class OpenProject {
   private endereco: string;
   private arquivo: string;
   private controlar: typeof systemctl;
+  private registro: typeof ultimaHora;
+  private uso = 0;
+  /** A última vez que a Cortana gravou algo nele. */
+  mudouEm = 0;
 
-  constructor({ endereco = "http://localhost:5200", arquivo = `${homedir()}/openproject/token`, controlar = systemctl } = {}) {
+  constructor({ endereco = "http://localhost:5200", arquivo = `${homedir()}/openproject/token`, controlar = systemctl, registro = ultimaHora } = {}) {
     this.endereco = endereco;
     this.arquivo = arquivo;
     this.controlar = controlar;
+    this.registro = registro;
   }
 
   private chave(): string {
@@ -82,6 +95,15 @@ export class OpenProject {
     if (!r.certo) throw new Error(`Não consegui ${acao} o OpenProject.`);
   }
 
+  /** Uma hora ligado, com o computador acordado, e ninguém usou? Na dúvida, não. */
+  async parado(agora = Date.now()): Promise<boolean> {
+    if (agora - this.uso < SEM_USO) return false;
+    const linhas = (await this.registro()).split("\n"), pedidos = linhas.filter((l) => l.includes(" method="));
+    if (linhas.some((l) => l.startsWith("Started openproject.service"))) return false; // ligado há menos de uma hora
+    // A conferência é a cada 30 s. Menos de 100 em uma hora: o computador dormiu, ou o registro não serve.
+    return pedidos.filter((l) => l.includes(" path=/health_checks/")).length >= 100 && pedidos.every((l) => SOZINHO.test(l));
+  }
+
   private async pedir(caminho: string, corpo?: object, metodo = corpo ? "POST" : "GET"): Promise<Item> {
     const s = await this.situacao();
     if (s === "ausente") throw new Error("O OpenProject não está instalado neste computador.");
@@ -93,6 +115,7 @@ export class OpenProject {
     const d = await r.json().catch(() => ({})) as Item;
     if (r.status === 409) throw new Error("A tarefa mudou no OpenProject enquanto o pedido esperava. NADA FOI ALTERADO; leia de novo e refaça.");
     if (!r.ok) throw new Error(`O OpenProject recusou: ${limpar(String(d.message ?? `erro ${r.status}`))}`);
+    if (metodo !== "GET" && !caminho.endsWith("/form")) this.mudouEm = Date.now();
     return d;
   }
 
@@ -116,6 +139,7 @@ export class OpenProject {
   }
 
   async tarefas(filtro: { projeto?: number; busca?: string; concluidas?: boolean } = {}): Promise<string> {
+    this.uso = Date.now(); // no registro, é igual à cópia dos projetos
     const { passos, total } = await this.lista(filtro);
     const linhas = passos.map((p) => linhaDoPasso(p, !filtro.projeto));
     if (total > linhas.length) linhas.push(`Mostrando ${linhas.length} de ${total}. O resto está em ${this.endereco}.`);
@@ -318,7 +342,7 @@ export const ferramentasDoOpenProject = (op: OpenProject, aprovacoes: Aprovacoes
       (e) => responder(() => op.registrarHoras(aprovacoes, e))),
     tool("criar_projeto", "Cria um projeto no OpenProject. O usuário aprova na tela.",
       { nome: z.string().min(1).max(255), descricao: z.string().max(2000).optional() }, (e) => responder(() => op.criarProjeto(aprovacoes, e))),
-    tool("ligar_openproject", "Liga o OpenProject, que fica desligado para poupar memória. Leva cerca de dois minutos; não espere nem repita, avise o usuário.", {},
+    tool("ligar_openproject", "Liga o OpenProject, que fica desligado para poupar memória e desliga sozinho depois de 1 hora sem uso. Leva cerca de dois minutos; não espere nem repita, avise o usuário.", {},
       () => responder(async () => { await op.mudar("ligar"); aoLigar(); return "Ligando. Fica pronto em cerca de dois minutos."; })),
   ];
 };

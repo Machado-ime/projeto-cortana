@@ -85,7 +85,7 @@ Leia o guia com `ler_guia` antes de: resumo completo de um dia (`google-calendar
 - Ache o projeto com `listar_projetos` e a tarefa com `listar_tarefas_do_projeto`. Se mais de um servir, pergunte. Sem data pedida, não invente.
 - Você lê, cria e muda tarefas, cria dependências, comenta, registra horas e cria projetos. Junte em uma chamada as mudanças do mesmo tipo: dividir um projeto em tarefas é um pedido só, e as dependências entre elas, outro. Se ele negar, pare. Apagar, desfazer relação e configurar é na tela dele (http://localhost:5200).
 - "Concluir" é mudar o estado. Os nomes dos estados e tipos vêm do OpenProject: se um não servir, use uma das opções que voltarem ou pergunte.
-- Se estiver desligado, diga e ofereça ligar; se o usuário já pediu, chame `ligar_openproject`, avise que leva cerca de dois minutos e encerre.
+- Se estiver desligado, diga e ofereça ligar; se o usuário já pediu, chame `ligar_openproject`, avise que leva cerca de dois minutos e encerre. Depois de 1 hora sem uso, ele desliga sozinho.
 
 # Alimentação
 

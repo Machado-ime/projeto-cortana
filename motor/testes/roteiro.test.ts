@@ -122,6 +122,10 @@ test("os dados trazem o que ficou, os projetos guardados e nada de refeição in
   const op = { abertas: async () => { leituras++; return [PASSO]; } };
   await r.lerProjetos(op, em(8)); await r.lerProjetos(op, em(8, 5));
   assert.equal(leituras, 1);
+  await r.lerProjetos({ ...op, mudouEm: em(8, 4).getTime() }, em(8, 5)); // mudou pela conversa: não espera
+  await r.lerProjetos({ ...op, mudouEm: em(8, 4).getTime() }, em(8, 6));
+  await r.lerProjetos(op, em(8, 7), true); // vai ser desligado
+  assert.equal(leituras, 3);
   await r.propor({ dia: HOJE, itens: [{ titulo: "Ler", minutos: 60 }] }, em(8));
   await r.agir(HOJE, "aprovar", {}, em(8));
   const texto = await r.dados("2026-12-29", em(8));

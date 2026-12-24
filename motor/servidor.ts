@@ -108,7 +108,7 @@ export function criarMotor({
   let atual: AbortController | undefined;
   let relogioParcial: ReturnType<typeof setTimeout> | undefined;
 
-  const estado = () => ({ mensagens: conversa.mensagens.slice(-300), execucao: atual ? { id: execucao, texto: parcial, atividade } : null, pedidos: aprovacoes.lista(), avisos: avisos.naoLidos(), modelo: MODELO, openproject: projetos, dia: dia.resumo(undefined, roteiros.aFazer()), roteiros: roteiros.ver(), plano });
+  const estado = () => ({ mensagens: conversa.mensagens.slice(-300), execucao: atual ? { id: execucao, texto: parcial, atividade } : null, pedidos: aprovacoes.lista(), avisos: avisos.naoLidos(), modelo: MODELO, openproject: projetos, openprojectSemUso: semUso, dia: dia.resumo(undefined, roteiros.aFazer()), roteiros: roteiros.ver(), plano });
   const mandar = (tipo: string, d: unknown) => { for (const t of telas) t.write(`event: ${tipo}\ndata: ${JSON.stringify(d)}\n\n`); };
   const avisar = () => mandar("estado", estado());
   /** Tira o acesso e fecha o que o aparelho tiver aberto. */
@@ -126,14 +126,19 @@ export function criarMotor({
   };
   let plano: Plano | undefined; // só existe depois da primeira resposta
   let projetos: Situacao = "ausente";
+  let semUso: number | undefined; // a hora em que o OpenProject foi desligado por falta de uso
   let relogioProjetos: ReturnType<typeof setTimeout> | undefined;
-  /** Vê se o OpenProject está ligado. Enquanto ele liga, confere a cada 3 s. */
+  /** Vê se o OpenProject está ligado. Enquanto ele liga, confere a cada 3 s; sem uso, desliga. */
   async function conferirProjetos(): Promise<void> {
     clearTimeout(relogioProjetos);
-    const nova = await openproject.situacao();
+    let nova = await openproject.situacao();
+    if (nova === "ligado" && await openproject.parado()) {
+      semUso = Date.now();
+      await openproject.mudar("desligar").then(() => { nova = "desligado"; console.log("OpenProject desligado: 1 hora sem uso"); }, (e: Error) => { semUso = undefined; console.warn(e.message); });
+    } else if (nova !== "desligado") semUso = undefined;
     if (nova !== projetos) { projetos = nova; avisar(); }
     clearTimeout(relogioProjetos);
-    if (nova === "ligado") await roteiros.lerProjetos(openproject).catch((e: Error) => console.warn(`Projetos: ${e.message}`));
+    if (nova === "ligado" && await roteiros.lerProjetos(openproject).catch((e: Error) => console.warn(`Projetos: ${e.message}`))) avisar();
     if (nova === "ligando") relogioProjetos = setTimeout(() => void conferirProjetos(), 3_000).unref();
   }
   const aprovacoes = new Aprovacoes(avisar);
@@ -329,6 +334,7 @@ export function criarMotor({
       parcial = atividade = "";
     }
     if (certo && telas.size) preparar(); // a próxima costuma vir logo
+    if (openproject.mudouEm) void conferirProjetos(); // o painel Tarefas mostra os projetos como ficaram
     return certo;
   }
 
@@ -596,6 +602,8 @@ export function criarMotor({
       }
       case "/motor/openproject": {
         if (d.acao !== "ligar" && d.acao !== "desligar") return fim(400, "Pedido inválido.");
+        // O que ele mudou lá vai para a cópia antes de desligar. Se demorar, desliga assim mesmo.
+        if (d.acao === "desligar" && projetos === "ligado") await Promise.race([roteiros.lerProjetos(openproject, new Date(), true).catch(() => {}), new Promise((ok) => setTimeout(ok, 5_000).unref())]);
         try { await openproject.mudar(d.acao); } catch (erro) { return fim(409, (erro as Error).message); }
         await conferirProjetos();
         return fim(200);
@@ -650,7 +658,7 @@ export function criarMotor({
   let batida: ReturnType<typeof setInterval> | undefined;
 
   return {
-    estado, anexos, aparelhos, aprovacoes, avisos, memoria, roteiros, preparar, conferirDia, conferirResumo, conferirSemana, receber,
+    estado, anexos, aparelhos, aprovacoes, avisos, memoria, roteiros, preparar, conferirProjetos, conferirDia, conferirResumo, conferirSemana, receber,
     /** Abre as portas. Porta ocupada não derruba o motor: ele tenta de novo a cada 5 s. */
     ligar() {
       void conferirProjetos();

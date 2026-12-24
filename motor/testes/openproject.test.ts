@@ -6,11 +6,12 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { after, beforeEach, test } from "node:test";
 import { Aprovacoes } from "../aprovacoes.ts";
-import { OpenProject } from "../openproject.ts";
+import { OpenProject, type Situacao } from "../openproject.ts";
+import { criarMotor } from "../servidor.ts";
 
 const pasta = mkdtempSync(`${tmpdir()}/openproject-`);
 writeFileSync(`${pasta}/token`, "segredo\n");
-let criadas: any[] = [], filhas: any[] = [], versao = 5, comandos: string[][] = [], ativo = "active", pronto = true;
+let criadas: any[] = [], filhas: any[] = [], versao = 5, comandos: string[][] = [], ativo = "active", pronto = true, registro = "";
 const servidor = createServer(async (req, res) => {
   const fim = (codigo: number, d: unknown) => res.writeHead(codigo, { "content-type": "application/json" }).end(JSON.stringify(d));
   if (req.url === "/health_checks/default") return fim(pronto ? 200 : 502, {});
@@ -40,11 +41,11 @@ const servidor = createServer(async (req, res) => {
 });
 await new Promise<void>((ok) => servidor.listen(0, "127.0.0.1", ok));
 after(() => { servidor.closeAllConnections(); servidor.close(); });
-beforeEach(() => { versao = 5; criadas = []; filhas = []; comandos = []; ativo = "active"; pronto = true; });
+beforeEach(() => { versao = 5; criadas = []; filhas = []; comandos = []; ativo = "active"; pronto = true; registro = ""; });
 
 const novo = (arquivo = `${pasta}/token`) => new OpenProject({
   endereco: `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`, arquivo,
-  controlar: async (...a) => { comandos.push(a); return { certo: true, texto: a[0] === "is-active" ? ativo : "" }; },
+  controlar: async (...a) => { comandos.push(a); return { certo: true, texto: a[0] === "is-active" ? ativo : "" }; }, registro: async () => registro,
 });
 function quem(resposta: "aprovado" | "negado") {
   const vistos: string[] = [];
@@ -65,6 +66,47 @@ test("situação: ausente, desligado, ligando e ligado", async () => {
   comandos = [];
   await novo().mudar("ligar"); await novo().mudar("desligar");
   assert.deepEqual(comandos, [["start", "openproject"], ["stop", "openproject"]]);
+});
+
+// Como o OpenProject escreve cada pedido no registro dele.
+const linha = (caminho: string, metodo = "GET") => `I, [2026-12-24T12:00:00.000001 #1]  INFO -- : [a1] method=${metodo} path=${caminho} duration=9.1 status=200 user=4`;
+const DORMINDO = [...Array(118).fill(linha("/health_checks/default")), linha("/api/v3/work_packages"), linha("/api/v3/notifications"), linha("/api/v3/queries"),
+  linha("/work_packages/3/activities/update_streams"), linha("/projects/robo/meetings/2/check_for_updates"), "checkpoint starting: time"];
+
+test("sem uso: só as consultas que acontecem sozinhas, por uma hora", async () => {
+  const parado = (linhas: string[], op = novo()) => { registro = linhas.join("\n"); return op.parado(); };
+  assert.equal(await parado(DORMINDO), true);
+  for (const uso of [linha("/projects/robo"), linha("/api/v3/work_packages/3"), linha("/api/v3/work_packages", "POST"), linha("/api/v3/queries/form", "POST"), linha("/api/v3/projects")]) assert.equal(await parado([...DORMINDO, uso]), false, uso);
+  assert.equal(await parado([]), false); // sem registro, não dá para saber
+  assert.equal(await parado(DORMINDO.slice(30)), false); // o computador dormiu parte da hora
+  assert.equal(await parado([...DORMINDO, "Started openproject.service - OpenProject em http://localhost:5200."]), false); // ligado agora há pouco
+  // Listar pela conversa também conta. No registro é igual à cópia automática, então quem lembra é ele.
+  const op = novo();
+  await op.tarefas();
+  assert.equal(await parado(DORMINDO, op), false);
+  assert.equal(await op.parado(Date.now() + 61 * 60_000), true);
+});
+
+test("o motor desliga sem uso, conta na tela e copia os projetos quando a conversa os muda", async () => {
+  let situacao: Situacao = "ligado", parado = false, copias = 0, certo = true;
+  const op = { situacao: async () => situacao, parado: async () => parado, mudouEm: 0, abertas: async () => { copias++; return []; },
+    mudar: async (acao: string) => { if (!certo) throw new Error("Não consegui."); situacao = acao === "ligar" ? "ligado" : "desligado"; } };
+  const m = criarMotor({ portas: [], dados: `${pasta}/dados/`, transcricao: { transcrever: async () => "" }, openproject: op as never });
+  const ver = () => { const e = m.estado(); return [e.openproject, !!e.openprojectSemUso]; };
+  await m.conferirProjetos(); await m.conferirProjetos();
+  assert.deepEqual([ver(), copias], [["ligado", false], 1]);
+  op.mudouEm = Date.now() + 1;
+  await m.conferirProjetos();
+  assert.equal(copias, 2);
+  parado = true; certo = false;
+  await m.conferirProjetos();
+  assert.deepEqual(ver(), ["ligado", false]); // não desligou: não diz que desligou
+  certo = true;
+  await m.conferirProjetos();
+  assert.deepEqual(ver(), ["desligado", true]);
+  situacao = "ligado"; parado = false;
+  await m.conferirProjetos();
+  assert.deepEqual(ver(), ["ligado", false]);
 });
 
 test("lê projetos ativos e tarefas, uma por linha", async () => {

@@ -55,7 +55,7 @@ Peça "me organiza" ou "o que eu faço hoje?". Ela escolhe de 1 a 3 coisas, da l
 - Um compromisso novo por cima de um item aparece como conflito.
 - As seis refeições têm lugar reservado e vazio, até o plano alimentar chegar.
 - No resumo da semana sai quanto do planejado foi feito.
-- As tarefas dos projetos são guardadas enquanto o OpenProject está ligado, para valer com ele desligado.
+- As tarefas dos projetos são copiadas enquanto o OpenProject está ligado, para valer com ele desligado: a cada 10 minutos, depois de uma mudança pela conversa e antes de desligar.
 - **Para o HUD:** `roteiros`, no estado, traz hoje e amanhã. O clique vai para `/motor/roteiro`, com `dia`, `acao` (`aprovar`, `descartar`, `feito`, `desfazer`, `tirar`, `mover`), `id` e `de` (hora nova).
 
 ## Resposta mais rápida
@@ -153,6 +153,8 @@ Mudou um `.ts`? Reinicie o serviço. `instrucoes.md` e `skills/` valem na mensag
 É o programa de verdade ([opf/openproject](https://github.com/opf/openproject), GPL-3.0), separado da Cortana: roda em um contêiner do Podman, e o código dele não entra aqui. Fica em http://localhost:5200, só neste computador.
 
 Ele começa desligado, para poupar memória: usa perto de 2 GB, com limite de 4 GB. Ligue e desligue em **Projetos**, no HUD. Leva cerca de dois minutos. Projetos ficam nele; as tarefas do dia a dia, na lista da Cortana. As duas não se misturam.
+
+Depois de 1 hora sem uso, o motor o desliga, e o painel Projetos diz a hora. Uma aba aberta e esquecida não conta como uso: o motor olha o registro do OpenProject e ignora o que acontece sozinho (a conferência dele a cada 30 segundos, a cópia dos projetos e as notificações da aba). Se o computador dormiu ou o registro não pôde ser lido, ele fica ligado.
 
 ```bash
 systemctl --user start openproject    # ligar
