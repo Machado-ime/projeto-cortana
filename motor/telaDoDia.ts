@@ -4,7 +4,6 @@
 
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { z } from "zod";
 import type { DiaNaTela, Refeicoes, Tarefa } from "../frontend/src/motor/tarefas.ts";
 import type { Dia } from "./dia.ts";
 import { hora } from "./encaixe.ts";
@@ -49,34 +48,4 @@ export async function lerRefeicoes(dias: string[]): Promise<Refeicoes> {
     console.warn(`Refeições: ${(erro as Error).message}`);
     return { falha: "A Nutrição está desligada ou não respondeu." };
   }
-}
-
-// ---------- os cliques ----------
-
-const DESCRICAO = z.string().max(300).transform(limpar).pipe(z.string().min(1));
-const PRAZO = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(), LEMBRETE = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/).nullish();
-const REPETE = z.string().max(60).transform(limpar).optional(), NUMERO = z.number().int().positive();
-const PEDIDO = z.discriminatedUnion("acao", [
-  z.object({ acao: z.literal("adicionar"), descricao: DESCRICAO, prazo: PRAZO, lembrete: LEMBRETE, repete: REPETE }),
-  z.object({ acao: z.literal("editar"), numero: NUMERO, descricao: DESCRICAO.optional(), prazo: PRAZO, lembrete: LEMBRETE, repete: REPETE }),
-  z.object({ acao: z.enum(["concluir", "reabrir", "apagar"]), numero: NUMERO }),
-]);
-
-/** Muda a lista. Nulo tira o prazo ou o lembrete; o que não veio fica como está. */
-export async function mudarTarefa(pedido: unknown, roteiros: Pick<Roteiros, "acompanhar">, rodar = rodarScript): Promise<void> {
-  const lido = PEDIDO.safeParse(pedido);
-  if (!lido.success) throw new Error("Confira a tarefa: algum campo não foi entendido.");
-  const d = lido.data;
-  if (d.acao === "adicionar" || d.acao === "editar") {
-    const escrito = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/") + iso.slice(10).replace("T", " "); // 24/12/2026 14:30
-    const opcoes = [
-      ...(["prazo", "lembrete"] as const).flatMap((c) => d[c] ? [`--${c}=${escrito(d[c])}`] : d[c] === null && d.acao === "editar" ? [`--sem-${c}`] : []),
-      ...(d.repete ? [`--repete=${d.repete}`] : []),
-    ];
-    if (d.acao === "adicionar") return void await rodar(TAREFAS, ["adicionar", ...opcoes, "--", d.descricao]);
-    await rodar(TAREFAS, ["editar", String(d.numero), ...(d.descricao ? [`--descricao=${d.descricao}`] : []), ...opcoes]);
-    return roteiros.acompanhar(d.numero, { titulo: d.descricao });
-  }
-  await rodar(TAREFAS, [d.acao, String(d.numero)]);
-  roteiros.acompanhar(d.numero, d.acao === "apagar" ? { apagada: true } : { feito: d.acao === "concluir" });
 }

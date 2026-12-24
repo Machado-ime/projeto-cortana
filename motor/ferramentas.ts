@@ -47,58 +47,12 @@ export function prazoPorExtenso(prazo: string): string {
   return `${DIAS[data.getDay()]} ${prazo}`;
 }
 
-/** Confere "dd/mm/aaaa hh:mm", ainda no futuro, e devolve com o dia da semana. */
-export function momentoPorExtenso(momento: string, agora = new Date()): string {
-  const m = /^(\d{2}\/\d{2}\/\d{4}) ([01]\d|2[0-3]):([0-5]\d)$/.exec(momento);
-  if (!m) throw new Error(`O lembrete "${momento}" precisa de data e hora no formato dd/mm/aaaa hh:mm.`);
-  const dia = prazoPorExtenso(m[1]);
-  const [d, mes, a] = m[1].split("/").map(Number);
-  if (new Date(a, mes - 1, d, Number(m[2]), Number(m[3])) <= agora) throw new Error(`${dia} ${m[2]}:${m[3]} já passou.`);
-  return `${dia} ${m[2]}:${m[3]}`;
-}
-
 export async function descricaoDa(numero: number): Promise<string> {
   const dados = JSON.parse(await readFile(process.env.CORTANA_TAREFAS || `${RAIZ}tarefas/dados/tarefas.json`, "utf-8").catch(() => "[]"));
   const lista = (dados.tarefas ?? dados) as { numero: number; descricao: string }[];
   const tarefa = lista.find((t) => t.numero === numero);
   if (!tarefa) throw new Error(`Não existe tarefa com o número ${numero}.`);
   return limpar(tarefa.descricao);
-}
-
-export function criarAcoes(aprovacoes: Aprovacoes) {
-  // Uma por vez: duas mudanças ao mesmo tempo poderiam perder uma tarefa.
-  let fila: Promise<unknown> = Promise.resolve();
-  const emFila = <T>(acao: () => Promise<T>): Promise<T> => {
-    const vez = fila.then(acao);
-    fila = vez.catch(() => {});
-    return vez;
-  };
-  const mudar = (titulo: string, detalhe: string, argumentos: string[]) => emFila(async () => {
-    const r = await aprovacoes.pedir(titulo, detalhe);
-    if (r === "aprovado") return rodar(TAREFAS, argumentos);
-    // Com a lista à mão, a resposta depois de um "Negar" não descreve o que não aconteceu.
-    return r === "negado" ? `${recusa(r)}\nA lista continua assim:\n${await rodar(TAREFAS, ["listar"])}` : recusa(r);
-  });
-  return {
-    lerAgenda: (periodo: "hoje" | "amanha" | "semana" | "mes") => rodar("agenda/agenda.py", [periodo]),
-    noticias: (comando: "novas" | "ultimas" | "fontes") => rodar("noticias/noticias.py", [comando]),
-    manha: () => emFila(() => rodar("resumo/resumo.py")),
-    listar: () => emFila(() => rodar(TAREFAS, ["listar"])),
-    async adicionar(descricao: string, prazo?: string, lembrete?: string) {
-      const texto = limpar(descricao);
-      if (!texto) throw new Error("A tarefa precisa de uma descrição.");
-      const quando = prazo ? prazoPorExtenso(prazo) : "sem prazo";
-      const avisar = lembrete ? `\nAvisar: ${momentoPorExtenso(lembrete)}` : "";
-      return mudar("Adicionar tarefa", `${texto}\nPrazo: ${quando}${avisar}`,
-        ["adicionar", ...(prazo ? [`--prazo=${prazo}`] : []), ...(lembrete ? [`--lembrete=${lembrete}`] : []), "--", texto]);
-    },
-    async concluir(numero: number) {
-      return mudar("Concluir tarefa", `[${numero}] ${await descricaoDa(numero)}`, ["concluir", String(numero)]);
-    },
-    async reabrir(numero: number) {
-      return mudar("Reabrir tarefa", `[${numero}] ${await descricaoDa(numero)}`, ["reabrir", String(numero)]);
-    },
-  };
 }
 
 /** Os guias são as Skills do projeto, lidas na hora: há uma cópia só. */
@@ -115,9 +69,8 @@ export const nossa = (nome: string) => nome.startsWith(CORTANA) || nome.startsWi
 /** Transforma o resultado ou o erro de uma ação no que o modelo lê. */
 export type Responder = (acao: () => string | Promise<string>) => Promise<{ isError?: boolean; content: { type: "text"; text: string }[] }>;
 
-export function criarServidorDeFerramentas(aprovacoes: Aprovacoes, memoria: Memoria, pesquisar: (pergunta: string) => Promise<string>,
+export function criarServidorDeFerramentas(memoria: Memoria, pesquisar: (pergunta: string) => Promise<string>,
   outras: (responder: Responder) => SdkMcpToolDefinition<any>[] = () => []) {
-  const a = criarAcoes(aprovacoes);
   const responder: Responder = async (acao) => {
     try {
       return { content: [{ type: "text" as const, text: await acao() }] };
@@ -134,19 +87,12 @@ export function criarServidorDeFerramentas(aprovacoes: Aprovacoes, memoria: Memo
     tools: [
       tool("ler_guia", "Lê as regras detalhadas de uma habilidade.", { nome: z.enum(GUIAS) }, (e) => responder(() => lerGuia(e.nome)), leitura),
       tool("ler_agenda", "Lê os compromissos da Google Agenda (só leitura). 'semana' cobre hoje e os próximos 6 dias; 'mes', hoje e os próximos 30, o alcance máximo.",
-        { periodo: z.enum(["hoje", "amanha", "semana", "mes"]) }, (e) => responder(() => a.lerAgenda(e.periodo)), leitura),
-      tool("dados_da_manha", "Agenda de hoje, tarefas abertas e clima, de uma vez, para o resumo da manhã.", {}, () => responder(a.manha), leitura),
+        { periodo: z.enum(["hoje", "amanha", "semana", "mes"]) }, (e) => responder(() => rodar("agenda/agenda.py", [e.periodo])), leitura),
+      tool("dados_da_manha", "Agenda de hoje, tarefas abertas e clima, de uma vez, para o resumo da manhã.", {}, () => responder(() => rodar("resumo/resumo.py")), leitura),
       tool("ler_noticias", "Notícias dos temas do usuário. 'novas' busca e marca como vistas (uma vez por pedido); 'ultimas' repete a última leva; 'fontes' mostra temas e fontes.",
-        { comando: z.enum(["novas", "ultimas", "fontes"]) }, (e) => responder(() => a.noticias(e.comando))),
+        { comando: z.enum(["novas", "ultimas", "fontes"]) }, (e) => responder(() => rodar("noticias/noticias.py", [e.comando]))),
       tool("pesquisar", "Pesquisa na web com fontes, por um ajudante que só vê a pergunta. Escreva-a completa e SEM dados pessoais do usuário. Leva até alguns minutos.",
         { pergunta: z.string().min(5).max(4000) }, (e) => responder(() => pesquisar(e.pergunta))),
-      tool("listar_tarefas", "Lista as tarefas abertas, com número e prazo.", {}, () => responder(a.listar), leitura),
-      tool("adicionar_tarefa", "Cria uma tarefa. O usuário aprova na tela antes de gravar.",
-        { descricao: z.string().min(1).max(300), prazo: z.string().optional().describe("Data dd/mm/aaaa. Omitir se não houver prazo."),
-          lembrete: z.string().optional().describe("Quando avisar, dd/mm/aaaa hh:mm. Só se o usuário pediu para ser lembrado.") },
-        (e) => responder(() => a.adicionar(e.descricao, e.prazo, e.lembrete))),
-      tool("concluir_tarefa", "Marca uma tarefa como feita. O usuário aprova na tela.", numero, (e) => responder(() => a.concluir(e.numero))),
-      tool("reabrir_tarefa", "Desfaz a conclusão de uma tarefa. O usuário aprova na tela.", numero, (e) => responder(() => a.reabrir(e.numero))),
       tool("guardar_memoria", "Propõe guardar um fato durável no perfil do usuário. Ele vê o texto exato e aprova na tela.",
         { texto: z.string().min(3).max(300) }, (e) => responder(() => memoria.guardar(limpar(e.texto)))),
       tool("esquecer_memoria", "Propõe apagar uma linha do perfil, pelo número. O usuário aprova na tela.", numero, (e) => responder(() => memoria.esquecer(e.numero))),

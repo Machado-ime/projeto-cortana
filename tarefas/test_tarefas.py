@@ -359,6 +359,7 @@ class Comandos(unittest.TestCase):
         self.rodar("adicionar", "Relatório", "--prazo", "24/12/2099", "--lembrete", "24/12/2099 9h")
         pedido = ["editar", "1", "--prazo", "26/12/2099", "--descricao", "Relatório final"]
         esperado = (
+            "[1] Relatório (prazo: qui 24/12/2099)\n"
             "Tarefa: Relatório → Relatório final\n"
             "Prazo: qui 24/12/2099 → sab 26/12/2099\n"
             "Avisar: qui 24/12/2099 09:00 → sab 26/12/2099 09:00\n"
@@ -366,24 +367,45 @@ class Comandos(unittest.TestCase):
         antes = self.gravado()
         self.assertEqual(self.rodar("--conferir", *pedido).stdout, esperado)
         self.assertEqual(self.gravado(), antes)  # conferir não grava
-        self.assertEqual(self.rodar(*pedido).stdout, esperado)
+        self.assertEqual(self.rodar(*pedido).stdout, f"Mudada: {esperado}")
         self.assertIn("Nada a mudar", self.rodar(*pedido).stdout)
+        self.assertIn("já está assim", self.rodar("--conferir", *pedido).stderr)
         self.assertIn("[1] Relatório final (prazo: sab", self.rodar("listar").stdout)
         saida = self.rodar("editar", "1", "--sem-prazo", "--sem-lembrete").stdout
-        self.assertEqual(saida, "Prazo: sab 26/12/2099 → sem prazo\nAvisar: sab 26/12/2099 09:00 → não\n")
+        self.assertEqual(saida.splitlines()[1:], ["Prazo: sab 26/12/2099 → sem prazo", "Avisar: sab 26/12/2099 09:00 → não"])
 
     def test_editar_a_repeticao(self):
         self.rodar("adicionar", "Estudar", "--prazo", "24/12/2099")
-        self.assertEqual(self.rodar("editar", "1", "--repete", "qui").stdout, "Repete: não → toda quinta\n")
+        saida = self.rodar("editar", "1", "--repete", "qui").stdout
+        self.assertEqual(saida, "Mudada: [1] Estudar (prazo: qui 24/12/2099)\nRepete: não → toda quinta\n")
         self.assertIn("precisa de um dia", self.rodar("editar", "1", "--sem-prazo").stderr)
         saida = self.rodar("editar", "1", "--repete", "não", "--sem-prazo").stdout
-        self.assertEqual(saida, "Prazo: qui 24/12/2099 → sem prazo\nRepete: toda quinta → não\n")
+        self.assertEqual(saida.splitlines()[1:], ["Prazo: qui 24/12/2099 → sem prazo", "Repete: toda quinta → não"])
 
     def test_conferir_ao_adicionar(self):
         saida = self.rodar("--conferir", "adicionar", "Treinar", "--prazo", "24/12/2099",
                            "--repete", "sex", "--lembrete", "25/12/2099 7h").stdout
         self.assertEqual(saida, "Treinar\nPrazo: sex 25/12/2099\nRepete: toda sexta\nAvisar: sex 25/12/2099 07:00\n")
         self.assertFalse(self.arquivo.exists())
+
+    def test_conferir_as_outras_mudancas(self):
+        """A tela mostra a tarefa e, na que se repete, quando ela volta."""
+        self.rodar("adicionar", "Ligar", "--prazo", "24/12/2099")
+        self.rodar("adicionar", "Treinar", "--prazo", "24/12/2099", "--repete", "qui")
+        antes = self.gravado()
+        conferir = lambda *pedido: self.rodar("--conferir", *pedido)
+        for comando in ("concluir", "apagar"):
+            self.assertEqual(conferir(comando, "1").stdout, "[1] Ligar (prazo: qui 24/12/2099)\n")
+        self.assertIn("já está aberta", conferir("reabrir", "1").stderr)
+        self.assertIn("Não existe", conferir("concluir", "9").stderr)
+        treinar = "[2] Treinar (prazo: qui 24/12/2099, toda quinta)\n"
+        self.assertEqual(conferir("concluir", "2").stdout, f"{treinar}Volta em qui 31/12/2099\n")
+        self.assertEqual(conferir("apagar", "2").stdout, treinar)
+        self.assertEqual(self.gravado(), antes)
+        feita = "[2] Treinar (prazo: qui 31/12/2099, toda quinta)\n"
+        self.assertEqual(self.rodar("concluir", "2").stdout, f"Feita. A próxima vez: {feita}")
+        self.assertIn("já está feita", conferir("concluir", "2").stderr)
+        self.assertEqual(conferir("reabrir", "2").stdout, f"{feita}Volta para qui 24/12/2099\n")
 
     def test_o_numero_de_uma_apagada_nao_volta(self):
         self.rodar("adicionar", "Uma")

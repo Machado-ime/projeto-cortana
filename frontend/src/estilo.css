@@ -207,10 +207,21 @@ pre code { padding: 0; background: none; }
 .alerta:is(p, div):not(.app) { color: var(--aviso); font-size: 14px; }
 
 /* ---------- aprovação ---------- */
-.aprovacao { flex: none; padding: 12px 14px 14px; border: 1px solid var(--aviso); border-radius: 4px; background: rgba(48, 30, 8, 0.55); }
+/* Se a tela for baixa, quem encolhe é a lista: os botões e o campo de escrever nunca somem. */
+.aprovacao { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 12px 14px 14px; border: 1px solid var(--aviso); border-radius: 4px; background: rgba(48, 30, 8, 0.55); }
 .aprovacao h2 { font-size: 15px; font-weight: 400; color: var(--aviso); }
-.aprovacao .detalhe-do-pedido { margin-top: 6px; max-height: 30vh; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-.aprovacao .acoes { align-items: center; }
+.aprovacao > * { flex: none; }
+.aprovacao > :is(.detalhe-do-pedido, .itens-do-pedido) { flex: 0 1 auto; min-height: 22px; overflow-y: auto; }
+.aprovacao .detalhe-do-pedido { margin-top: 6px; max-height: 30vh; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Várias mudanças: a caixa e o texto são um botão só, grande para o dedo. O fim da lista
+   some aos poucos: assim se vê que há mais embaixo. */
+.itens-do-pedido { max-height: 44vh; margin: 4px -4px 0; padding: 0 4px 14px; list-style: none; mask-image: linear-gradient(#000 calc(100% - 22px), transparent); }
+.itens-do-pedido li + li { border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.itens-do-pedido label { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; min-height: 44px; padding: 8px 0; cursor: pointer; overflow-wrap: anywhere; }
+.itens-do-pedido input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--ciano); cursor: inherit; }
+.itens-do-pedido small { display: block; font-size: 13px; white-space: pre-wrap; }
+.itens-do-pedido input:not(:checked) + span { text-decoration: line-through; opacity: 0.55; }
+.aprovacao .acoes { align-items: center; flex-wrap: wrap; }
 .aprovacao small { color: var(--texto-fraco); }
 /* O pedido que pede mais cuidado não pode se parecer com os de todo dia. */
 .aprovacao.cuidado { border: 2px solid var(--perigo); background: rgba(58, 12, 16, 0.6); }

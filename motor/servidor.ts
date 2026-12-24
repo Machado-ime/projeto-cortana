@@ -26,6 +26,7 @@ import { Vigia } from "./falhas.ts";
 import { ambiente, COM_ARQUIVO, criarGuardaDoMealPlanner, criarServidorDeFerramentas, GUIAS, limpar, MEAL, nossa, RAIZ, rodar, SO_LEITURA_DA_MANHA } from "./ferramentas.ts";
 import { reconhecer, responderDireto, type Instantanea } from "./instantaneas.ts";
 import { ATIVIDADES as DOS_LEMBRETES, ferramentasDeLembretes } from "./lembretes.ts";
+import { ATIVIDADES_DA_LISTA, ferramentasDaLista, mudarNoPainel } from "./lista.ts";
 import { Memoria } from "./memoria.ts";
 import { ATIVIDADES_DO_OPENPROJECT, ferramentasDoOpenProject, OpenProject, type Situacao } from "./openproject.ts";
 import { Transcricao } from "./ouvir.ts";
@@ -34,9 +35,9 @@ import { ACOES, ATIVIDADES_DO_ROTEIRO, ferramentasDoRoteiro, Roteiros, tituloDoP
 import { avisosDoPlano, lerPlano, type Plano } from "./plano.ts";
 import { arrumarSemana, Despertador, SEMANA, temFalha } from "./resumo.ts";
 import { Sistema } from "./sistema.ts";
-import { lerODia, lerRefeicoes, mudarTarefa } from "./telaDoDia.ts";
+import { lerODia, lerRefeicoes } from "./telaDoDia.ts";
 
-const ATIVIDADES: Record<string, string> = { ...DOS_LEMBRETES, ...ATIVIDADES_DO_OPENPROJECT, ...ATIVIDADES_DO_ENCAIXE, ...ATIVIDADES_DO_CORREIO, ...ATIVIDADES_DO_ROTEIRO };
+const ATIVIDADES: Record<string, string> = { ...ATIVIDADES_DA_LISTA, ...DOS_LEMBRETES, ...ATIVIDADES_DO_OPENPROJECT, ...ATIVIDADES_DO_ENCAIXE, ...ATIVIDADES_DO_CORREIO, ...ATIVIDADES_DO_ROTEIRO };
 const AQUI = fileURLToPath(new URL(".", import.meta.url));
 const MODELO = process.env.CORTANA_MODELO || "claude-sonnet-5-5";
 const LIMITE = 20_000; // caracteres por mensagem
@@ -201,7 +202,8 @@ export function criarMotor({
       tools: [], // nenhuma ferramenta nativa
       allowedTools: automatico ? SO_LEITURA_DA_MANHA : ["mcp__cortana__*", `${MEAL}*`],
       mcpServers: {
-        cortana: criarServidorDeFerramentas(aprovacoes, memoria, investigar, (responder) => [
+        cortana: criarServidorDeFerramentas(memoria, investigar, (responder) => [
+          ...ferramentasDaLista(roteiros, aprovacoes, avisar)(responder),
           ...ferramentasDeLembretes(aprovacoes)(responder),
           ...ferramentasDoOpenProject(openproject, aprovacoes, () => void conferirProjetos())(responder),
           ...ferramentasDoRoteiro(roteiros, aprovacoes, avisar)(responder),
@@ -525,8 +527,9 @@ export function criarMotor({
       }
       case "/motor/decisao": {
         const correcao = typeof d.correcao === "string" ? limpar(d.correcao).slice(0, 500) : "";
-        if (typeof d.aprovar !== "boolean" || (d.aprovar && correcao)) return fim(400, "Pedido inválido.");
-        return aprovacoes.encerrar(String(d.id), d.aprovar ? "aprovado" : correcao ? `corrigir: ${correcao}` : "negado") ? fim(200) : fim(410, "Esse pedido não vale mais.");
+        const marcados = Array.isArray(d.marcados) ? d.marcados.map(Number) : undefined; // de um pedido com várias mudanças
+        if (typeof d.aprovar !== "boolean" || (d.aprovar && (correcao || marcados?.length === 0))) return fim(400, "Pedido inválido.");
+        return aprovacoes.encerrar(String(d.id), d.aprovar ? "aprovado" : correcao ? `corrigir: ${correcao}` : "negado", marcados) ? fim(200) : fim(410, "Esse pedido não vale mais.");
       }
       case "/motor/aviso": { // o clique já é a aprovação
         const { id, acao, minutos = 10 } = d;
@@ -540,7 +543,7 @@ export function criarMotor({
         return fim(200);
       }
       case "/motor/tarefa": // aqui também o clique já é a aprovação
-        try { await mudarTarefa(d, roteiros); } catch (erro) { return fim(409, (erro as Error).message); }
+        try { await mudarNoPainel(d, roteiros); } catch (erro) { return fim(409, (erro as Error).message); }
         avisar();
         return fim(200);
       case "/motor/roteiro": { // e aqui

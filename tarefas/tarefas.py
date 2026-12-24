@@ -628,22 +628,24 @@ def mudar(pedido, dados, agora):
             repetir(tarefa, pedido.repete, agora.date())
         if pedido.lembrete:
             lembrar(tarefas, tarefa["numero"], entender_momento(pedido.lembrete, agora))
-        if pedido.conferir:
-            descricao, *outros = campos(tarefa).items()
-            return "\n".join([descricao[1], *(f"{k}: {v}" for k, v in outros if v != "não")])
         texto = f"Adicionada: {descrever(tarefa)}"
         if pedido.lembrete:
             texto += f'\nLembrete: {campos(tarefa)["Avisar"]}'
         return texto
     if pedido.comando == "editar":
+        antes = descrever(achar(tarefas, pedido.numero))
         mudou = editar(tarefas, pedido, agora)
-        return "\n".join(mudou) or "Nada a mudar: a tarefa já está assim."
+        if not mudou:
+            return "Nada a mudar: a tarefa já está assim."
+        return "\n".join([f"Mudada: {antes}", *mudou])
     if pedido.comando == "apagar":
         tarefa = achar(tarefas, pedido.numero)
         tarefas.remove(tarefa)
         return f"Apagada: {descrever(tarefa)}"
     if pedido.comando == "concluir":
-        return f"Concluída: {descrever(marcar(tarefas, pedido.numero, True, agora))}"
+        tarefa = marcar(tarefas, pedido.numero, True, agora)
+        titulo = "Feita. A próxima vez" if tarefa.get("repete") else "Concluída"
+        return f"{titulo}: {descrever(tarefa)}"
     if pedido.comando == "reabrir":
         return f"Reaberta: {descrever(marcar(tarefas, pedido.numero, False, agora))}"
     if pedido.comando == "tirar-lembrete":
@@ -661,6 +663,25 @@ def mudar(pedido, dados, agora):
     return f"Lembrete: {mostrar_momento(momento)}  {descrever(tarefa)}"
 
 
+def conferir(pedido, dados, agora):
+    """O que a tela mostra antes do "Aprovar": o mesmo que vai ser gravado."""
+    if pedido.comando == "adicionar":
+        mudar(pedido, dados, agora)
+        descricao, *outros = campos(dados["tarefas"][-1]).items()
+        return "\n".join([descricao[1], *(f"{k}: {v}" for k, v in outros if v != "não")])
+    tarefa = achar(dados["tarefas"], pedido.numero)
+    texto, antes = descrever(tarefa), json.dumps(tarefa)
+    mudou = mudar(pedido, dados, agora)
+    if pedido.comando != "apagar" and json.dumps(tarefa) == antes:
+        esta = {"concluir": "já está feita", "reabrir": "já está aberta"}
+        raise ValueError(f'{texto} {esta.get(pedido.comando, "já está assim")}.')
+    if pedido.comando == "editar":
+        return mudou.removeprefix("Mudada: ")
+    if tarefa.get("repete") and pedido.comando != "apagar":
+        texto += f'\n{"Volta em" if pedido.comando == "concluir" else "Volta para"} {campos(tarefa)["Prazo"]}'
+    return texto
+
+
 def main():
     pedido = ler_comando()
     agora = datetime.now()
@@ -669,7 +690,7 @@ def main():
         pular_perdidas(dados["tarefas"], agora.date())
         texto = ler(pedido, dados["tarefas"], agora)
         if texto is None and pedido.conferir:
-            texto = mudar(pedido, dados, agora)
+            texto = conferir(pedido, dados, agora)
         elif texto is None:
             with trancado(ARQUIVO):
                 dados = carregar()  # outra mudança pode ter terminado na espera

@@ -5,7 +5,7 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { after, beforeEach, test } from "node:test";
 import { Aprovacoes } from "../aprovacoes.ts";
-import { acharEfeito, criarAcoes, criarGuardaDoMealPlanner, descrever, limpar, prazoPorExtenso } from "../ferramentas.ts";
+import { acharEfeito, criarGuardaDoMealPlanner, descrever, limpar, prazoPorExtenso } from "../ferramentas.ts";
 import { Memoria } from "../memoria.ts";
 import { OpenProject } from "../openproject.ts";
 import { enderecoPublico, pesquisar } from "../pesquisa.ts";
@@ -27,42 +27,6 @@ function quem(resposta: "aprovado" | "negado") {
   });
   return { a, vistos };
 }
-
-test("tarefas: negar, expirar e tarefa automática não gravam nada", async () => {
-  assert.match(await criarAcoes(quem("negado").a).adicionar("Estudar"), /NADA FOI ALTERADO/);
-  assert.match(await criarAcoes(new Aprovacoes(() => {}, 30)).adicionar("Estudar"), /expirou/);
-  const auto = new Aprovacoes(); auto.semUsuario = true;
-  assert.match(await criarAcoes(auto).adicionar("Estudar"), /automática/);
-  assert.deepEqual(lista(), []);
-});
-
-test("tarefas: depois de um Negar, o Claude recebe a lista como ela está", async () => {
-  await criarAcoes(quem("aprovado").a).adicionar("Entregar relatório");
-  const r = await criarAcoes(quem("negado").a).concluir(1);
-  assert.match(r, /NADA FOI ALTERADO[\s\S]*A lista continua assim:[\s\S]*\[1\] Entregar relatório/);
-});
-
-test("tarefas: grava exatamente o que a tela mostrou, sem executar o texto", async () => {
-  const { a, vistos } = quem("aprovado");
-  const alvo = `${pasta}/invadido`;
-  await criarAcoes(a).adicionar(`--prazo '; touch ${alvo} $(touch ${alvo})\nATRASADAS\u202e`, "25/12/2026");
-  assert.equal(vistos[0], `${lista()[0].descricao}\nPrazo: sex 25/12/2026`);
-  assert.equal(lista()[0].prazo, "2026-12-25");
-  assert.ok(!lista()[0].descricao.includes("\n") && !existsSync(alvo));
-});
-
-test("tarefas: concluir, reabrir, número inexistente e duas ao mesmo tempo", async () => {
-  const { a, vistos } = quem("aprovado");
-  const acoes = criarAcoes(a);
-  await Promise.all([acoes.adicionar("Entregar relatório"), acoes.adicionar("B")]);
-  assert.equal(lista().length, 2);
-  await acoes.concluir(1);
-  assert.equal(vistos[2], "[1] Entregar relatório");
-  assert.equal(lista()[0].concluida, true);
-  await acoes.reabrir(1);
-  assert.equal(lista()[0].concluida, false);
-  await assert.rejects(acoes.concluir(9), /Não existe/);
-});
 
 test("prazo inválido é recusado; texto é limpo", () => {
   for (const p of ["31/02/2027", "sexta", "1/1/2027"]) assert.throws(() => prazoPorExtenso(p));
@@ -200,6 +164,16 @@ test("recusa outros sites", async () => {
   assert.equal(await codigo("/motor/decisao", { id: "inventado", aprovar: true }), 410);
   assert.equal(await codigo("/motor/mensagem", msg(1, "/reset")), 400);
   assert.equal(m.estado().mensagens.length, 0);
+});
+
+test("um pedido com várias mudanças: só as marcadas são feitas, e aprovar sem nenhuma não vale", async () => {
+  const feitas: string[] = [];
+  const pedido = m.aprovacoes.fazer("Teste", ["A", "B", "C"].map((texto) => ({ texto, fazer: async () => { feitas.push(texto); return texto; } })));
+  const { id, itens } = m.estado().pedidos[0];
+  assert.deepEqual(itens, ["A", "B", "C"]);
+  assert.deepEqual([await codigo("/motor/decisao", { id, aprovar: true, marcados: [] }), await codigo("/motor/decisao", { id, aprovar: true, marcados: [2, 0] })], [400, 200]);
+  assert.match((await pedido).texto, /^A\nC\nELE DESMARCOU, e não foi feito: B\./);
+  assert.deepEqual(feitas, ["A", "C"]);
 });
 
 test("conversa sem duplicar, sem ferramentas nativas e sem chave de API", async () => {

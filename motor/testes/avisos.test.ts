@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { beforeEach, test } from "node:test";
 import { Aprovacoes } from "../aprovacoes.ts";
 import { Avisos, avisosFalados } from "../avisos.ts";
-import { criarAcoes, momentoPorExtenso, rodar } from "../ferramentas.ts";
+import { rodar, TAREFAS } from "../ferramentas.ts";
 import { criarAcoesDeLembretes } from "../lembretes.ts";
 import { OpenProject } from "../openproject.ts";
 import { criarMotor } from "../servidor.ts";
@@ -36,36 +36,33 @@ function quem(resposta: "aprovado" | "negado") {
 test("nada muda sem o Aprovar", async () => {
   const antes = [ler("CORTANA_TAREFAS"), ler("CORTANA_VENCIMENTOS")];
   const a = criarAcoesDeLembretes(quem("negado").a);
-  for (const r of [a.lembrar(1, "25/12/2099 14:30"), a.adiar(1, 10), a.tirar(1), a.adicionarVencimento("Seguro", "14/03/2099", "nao")]) assert.match(await r, /NADA FOI ALTERADO/);
+  for (const r of [a.adiar(1, 10), a.adicionarVencimentos([{ nome: "Seguro", data: "14/03/2099", repete: "nao" }])]) assert.match(await r, /NADA FOI ALTERADO/);
   assert.deepEqual([ler("CORTANA_TAREFAS"), ler("CORTANA_VENCIMENTOS")], antes);
 });
 
-test("lembretes: a tela mostra a data exata, e o que é gravado é igual", async () => {
+test("lembretes: listar e adiar", async () => {
   const { a, vistos } = quem("aprovado");
   const l = criarAcoesDeLembretes(a);
-  await l.lembrar(1, "25/12/2099 14:30");
-  assert.equal(vistos[0], "Marcar lembrete\n[1] Tarefa 1\nAvisar: sex 25/12/2099 14:30");
-  assert.equal(ler("CORTANA_TAREFAS")[0].lembrete, "2099-12-25T14:30");
+  await rodar(TAREFAS, ["lembrar", "1", "25/12/2099 14:30"]);
   assert.match(await l.adiar(1, 60), /15:30/);
+  assert.equal(vistos[0], "Adiar lembrete\n[1] Tarefa 1\nAdiar: 60 min");
   assert.match(await l.lembretes(), /15:30 +\[1\]/);
-  await l.tirar(1);
-  assert.equal(await l.lembretes(), "Nenhum lembrete.");
-  await criarAcoes(a).adicionar("Ligar", undefined, "26/12/2099 09:00");
-  assert.equal(vistos.at(-1), "Adicionar tarefa\nLigar\nPrazo: sem prazo\nAvisar: sáb 26/12/2099 09:00");
-  assert.equal(ler("CORTANA_TAREFAS")[2].lembrete, "2099-12-26T09:00");
-  for (const ruim of ["25/12/2099", "31/02/2099 10:00", "25/12/2099 24:00", "01/01/2020 10:00", "amanhã 9h"]) assert.throws(() => momentoPorExtenso(ruim), ruim);
-  await assert.rejects(l.lembrar(9, "25/12/2099 14:30"), /Não existe/);
+  await assert.rejects(l.adiar(9, 60), /Não existe/);
 });
 
-test("vencimentos: adicionar, listar e remover", async () => {
+test("vencimentos: adicionar vários de uma vez, listar e remover", async () => {
   const { a, vistos } = quem("aprovado");
   const l = criarAcoesDeLembretes(a);
-  await l.adicionarVencimento("--repete=anual\nSeguro", "14/03/2099", "nao");
+  await l.adicionarVencimentos([{ nome: "--repete=anual\nSeguro", data: "14/03/2099", repete: "nao" }]);
   assert.equal(vistos[0], "Adicionar vencimento\n--repete=anual Seguro\nData: sáb 14/03/2099\nRepete: não\nAvisos: 30 e 2 dias antes");
   assert.deepEqual([ler("CORTANA_VENCIMENTOS").itens[0].nome, ler("CORTANA_VENCIMENTOS").itens[0].repete], ["--repete=anual Seguro", "nao"]);
+  await l.adicionarVencimentos([{ nome: "Luz", data: "10/01/2099", repete: "mensal" }, { nome: "IPVA", data: "20/01/2099", repete: "anual" }]);
+  assert.match(vistos[1], /^Adicionar 2 vencimentos\nLuz\n[\s\S]*\n\nIPVA\n/);
+  assert.equal(ler("CORTANA_VENCIMENTOS").itens.length, 3);
+  await assert.rejects(l.adicionarVencimentos([{ nome: "Luz", data: "10/01/2099", repete: "mensal" }, { nome: "x", data: "31/02/2099", repete: "nao" }]), /não é uma data/);
   await l.removerVencimento(1);
-  assert.match(vistos[1], /^Remover vencimento\n\[1\] --repete=anual Seguro/);
-  assert.equal(ler("CORTANA_VENCIMENTOS").itens.length, 0);
+  assert.match(vistos[2], /^Remover vencimento\n\[1\] --repete=anual Seguro/);
+  assert.equal(ler("CORTANA_VENCIMENTOS").itens.length, 2);
   await assert.rejects(l.removerVencimento(1), /Não existe/);
 });
 

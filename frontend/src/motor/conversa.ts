@@ -9,8 +9,8 @@ export type Mensagem = { id: string; de: "voce" | "cortana" | "aviso"; texto: st
 /** Uma conversa guardada. `trecho` é onde a busca achou o que procurava. */
 export type Antiga = { id: string; titulo: string; fim: number; quantas: number; trecho?: string };
 export type Execucao = { id: string; texto: string; atividade: string };
-/** `atencao`: por que este pedido merece mais cuidado que os comuns. */
-export type Pedido = { id: string; titulo: string; detalhe: string; expira: number; atencao?: string };
+/** `atencao`: por que este pedido merece mais cuidado que os comuns. `itens`: várias mudanças, cada uma com a sua caixa. */
+export type Pedido = { id: string; titulo: string; detalhe: string; expira: number; atencao?: string; itens?: string[] };
 /** O que acontece agora e o próximo compromisso, lidos da agenda. */
 export type Dia = { lido: boolean; atual?: { titulo: string; ate: number }; proximo?: { titulo: string; de: number } };
 type JanelaDoPlano = { uso: number; volta: number }; // por cento; quando renova
@@ -82,8 +82,8 @@ export function comandoBarrado(texto: string): boolean {
 // O que a Cortana está fazendo, pelo nome da ferramenta em uso.
 const ATIVIDADES: Record<string, string> = {
   ler_guia: "Lendo o guia", ler_agenda: "Lendo a agenda", dados_da_manha: "Lendo agenda, tarefas e clima", ler_noticias: "Buscando notícias",
-  preparar_compromisso: "Preparando o compromisso", pesquisar: "Pesquisando na web", listar_tarefas: "Lendo as tarefas", adicionar_tarefa: "Preparando a tarefa", concluir_tarefa: "Preparando a tarefa",
-  reabrir_tarefa: "Preparando a tarefa", guardar_memoria: "Preparando a memória", esquecer_memoria: "Preparando a memória",
+  preparar_compromisso: "Preparando o compromisso", pesquisar: "Pesquisando na web",
+  guardar_memoria: "Preparando a memória", esquecer_memoria: "Preparando a memória",
 };
 export function nomeDaAtividade(atividade: string): string {
   if (!atividade) return "Pensando";

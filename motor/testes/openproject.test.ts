@@ -70,7 +70,7 @@ test("situação: ausente, desligado, ligando e ligado", async () => {
 test("lê projetos ativos e tarefas, uma por linha", async () => {
   assert.equal(await novo().projetos(), "[1] Robô");
   assert.equal(await novo().tarefas(), "#3 Montar base (Tarefa, Novo, prazo 04/01/2027, projeto Robô)\nMostrando 1 de 2. O resto está em " + `http://127.0.0.1:${(servidor.address() as AddressInfo).port}.`);
-  await assert.rejects(novo().tarefas({ projeto: 7 }).then(() => novo().criar(quem("aprovado").a, { projeto: 7, titulo: "x" })), /não achei/);
+  await assert.rejects(novo().tarefas({ projeto: 7 }).then(() => novo().criar(quem("aprovado").a, { projeto: 7, tarefas: [{ titulo: "x" }] })), /não achei/);
 });
 
 test("as abertas em partes, para a tela: a que tem outras dentro vem marcada", async () => {
@@ -81,35 +81,50 @@ test("as abertas em partes, para a tela: a que tem outras dentro vem marcada", a
 });
 
 test("criar: só com aprovação, e grava o que a tela mostrou", async () => {
-  assert.match(await novo().criar(quem("negado").a, { projeto: 1, titulo: "Soldar" }), /NADA FOI ALTERADO/);
+  const criar = (a: Aprovacoes, ...tarefas: Parameters<OpenProject["criar"]>[1]["tarefas"]) => novo().criar(a, { projeto: 1, tarefas });
+  assert.match(await criar(quem("negado").a, { titulo: "Soldar" }), /NADA FOI ALTERADO/);
   const auto = new Aprovacoes(); auto.semUsuario = true;
-  assert.match(await novo().criar(auto, { projeto: 1, titulo: "Soldar" }), /automática/);
+  assert.match(await criar(auto, { titulo: "Soldar" }), /automática/);
   assert.equal(criadas.length, 0);
   const { a, vistos } = quem("aprovado");
-  assert.match(await novo().criar(a, { projeto: 1, titulo: "Soldar\nplaca", descricao: "com\u202e cuidado", inicio: "01/01/2027", prazo: "04/01/2027" }), /#9 Soldar placa/);
+  assert.match(await criar(a, { titulo: "Soldar\nplaca", descricao: "com\u202e cuidado", inicio: "01/01/2027", prazo: "04/01/2027" }), /#9 Soldar placa/);
   assert.equal(vistos[0], "Soldar placa\nProjeto: Robô\nPrazo: seg 04/01/2027\nEstado: Novo\nInício: sex 01/01/2027\nDescrição: com cuidado");
   assert.deepEqual(criadas, [{ subject: "Soldar placa", description: { raw: "com cuidado" }, startDate: "2027-01-01", dueDate: "2027-01-04", _links: {} }]);
-  await assert.rejects(novo().criar(a, { projeto: 1, titulo: "x", prazo: "31/02/2027" }), /não é uma data/);
-  await assert.rejects(novo().criar(a, { projeto: 1, titulo: "x", inicio: "05/01/2027", prazo: "04/01/2027" }), /depois do prazo/);
+  await assert.rejects(criar(a, { titulo: "x", prazo: "31/02/2027" }), /^Error: O prazo .* não é uma data/);
+  await assert.rejects(criar(a, { titulo: "x", inicio: "05/01/2027", prazo: "04/01/2027" }), /depois do prazo/);
+  await assert.rejects(criar(a, { titulo: "Boa" }, { titulo: "Ruim", prazo: "31/02/2027" }), /Ruim: .*não é uma data.*mande todas de novo/);
+  assert.equal(criadas.length, 1);
+});
+
+test("criar várias: um pedido só, e as desmarcadas ficam de fora", async () => {
+  const a: Aprovacoes = new Aprovacoes(() => { for (const p of a.lista()) { pedido = p; queueMicrotask(() => a.encerrar(p.id, "aprovado", [0, 2])); } });
+  let pedido: ReturnType<Aprovacoes["lista"]>[number] | undefined;
+  const r = await novo().criar(a, { projeto: 1, tarefas: [{ titulo: "Soldar", prazo: "04/01/2027" }, { titulo: "Pintar" }, { titulo: "Testar" }] });
+  assert.deepEqual([pedido!.titulo, pedido!.itens], ["Criar 3 tarefas no projeto Robô", ["Soldar\nPrazo: seg 04/01/2027 · Estado: Novo", "Pintar\nPrazo: sem prazo · Estado: Novo", "Testar\nPrazo: sem prazo · Estado: Novo"]]);
+  assert.deepEqual(criadas.map((c) => c.subject), ["Soldar", "Testar"]);
+  assert.match(r, /#9 Soldar.*\n.*#9 Testar.*\nELE DESMARCOU, e não foi feito: Pintar\./);
 });
 
 test("mudar: a tela mostra antes e depois, e nada é gravado sem o sim, com erro ou se a tarefa mudou", async () => {
-  assert.match(await novo().mudarTarefa(quem("negado").a, { numero: 3, estado: "em execucao" }), /NADA FOI ALTERADO/);
+  assert.match(await novo().mudarTarefas(quem("negado").a, [{ numero: 3, estado: "em execucao" }]), /NADA FOI ALTERADO/);
   const { a, vistos } = quem("aprovado");
-  await assert.rejects(novo().mudarTarefa(a, { numero: 3, estado: "Feito" }), /Opções: Novo, Em execução/);
-  await assert.rejects(novo().mudarTarefa(a, { numero: 3, progresso: 100 }), /Progresso inválido/);
-  assert.match(await novo().mudarTarefa(a, { numero: 3, estado: "novo" }), /já está assim/);
+  const mudar = (...m: Parameters<OpenProject["mudarTarefas"]>[1]) => novo().mudarTarefas(a, m);
+  await assert.rejects(mudar({ numero: 3, estado: "Feito" }), /Opções: Novo, Em execução/);
+  await assert.rejects(mudar({ numero: 3, progresso: 100 }), /Progresso inválido/);
+  assert.match(await mudar({ numero: 3, estado: "novo" }), /já está assim: #3 Montar/);
   assert.deepEqual([vistos, criadas], [[], []]);
-  await novo().mudarTarefa(a, { numero: 3, estado: "em execucao", prazo: "04/01/2027" });
+  await mudar({ numero: 3, estado: "em execucao", prazo: "04/01/2027" });
   assert.equal(vistos[0], "#3 Montar\nEstado: Novo → Em execução\nPrazo: vazio → seg 04/01/2027");
   assert.deepEqual(criadas, [{ subject: "Montar", lockVersion: 5, dueDate: "2027-01-04", _links: { status: { href: "/Em execução/2" } } }]);
+  assert.match(await mudar({ numero: 3, estado: "novo" }, { numero: 3, titulo: "Outro" }), /^Mudada no OpenProject: #3 Montar\..*\nNada a mudar, já está assim: #3 Montar\.$/);
   versao = 6;
-  await assert.rejects(novo().mudarTarefa(a, { numero: 3, titulo: "Outro" }), /mudou no OpenProject/);
+  await assert.rejects(mudar({ numero: 3, titulo: "Outro" }), /mudou no OpenProject/);
+  assert.match(await mudar({ numero: 3, titulo: "Outro" }, { numero: 3, titulo: "Mais um" }), /^NÃO FOI FEITO: #3 Montar\. .*mudou.*\nNÃO FOI FEITO/);
 });
 
 test("comentar, relacionar, registrar horas e criar projeto esperam o Aprovar", async () => {
   const acoes = (a: Aprovacoes) => [
-    novo().comentar(a, { numero: 3, texto: "oi" }), novo().relacionar(a, { numero: 3, relacao: "bloqueia", outra: 3 }),
+    novo().comentar(a, { numero: 3, texto: "oi" }), novo().relacionar(a, [{ numero: 3, relacao: "bloqueia", outra: 3 }]),
     novo().registrarHoras(a, { numero: 3, minutos: 90, dia: "04/01/2027" }), novo().criarProjeto(a, { nome: "Drone" }),
   ];
   for (const r of await Promise.all(acoes(quem("negado").a))) assert.match(r, /NADA FOI ALTERADO/);
@@ -117,5 +132,6 @@ test("comentar, relacionar, registrar horas e criar projeto esperam o Aprovar", 
   const { a, vistos } = quem("aprovado");
   await Promise.all(acoes(a));
   assert.equal(criadas.length, 4);
+  assert.ok(vistos.includes("#3 Montar bloqueia #3 Montar"));
   assert.ok(vistos.includes("#3 Montar\nTempo: 1h30\nDia: seg 04/01/2027") && criadas.some((c) => c.hours === "PT1H30M"));
 });

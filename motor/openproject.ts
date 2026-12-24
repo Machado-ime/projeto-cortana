@@ -12,14 +12,14 @@ import { homedir } from "node:os";
 import { tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import type { Passo } from "../frontend/src/motor/tarefas.ts";
-import { recusa, type Aprovacoes } from "./aprovacoes.ts";
+import type { Aprovacoes, Mudanca } from "./aprovacoes.ts";
 import { limpar, prazoPorExtenso, type Responder } from "./ferramentas.ts";
 
 export type Situacao = "ausente" | "desligado" | "ligando" | "ligado";
 
 export const ATIVIDADES_DO_OPENPROJECT: Record<string, string> = {
   listar_projetos: "Lendo o OpenProject", listar_tarefas_do_projeto: "Lendo o OpenProject",
-  ver_tarefa_do_projeto: "Lendo o OpenProject", criar_tarefa_no_projeto: "Preparando a tarefa do projeto", mudar_tarefa_do_projeto: "Preparando a mudança no projeto",
+  ver_tarefa_do_projeto: "Lendo o OpenProject", criar_tarefas_no_projeto: "Preparando as tarefas do projeto", mudar_tarefas_do_projeto: "Preparando a mudança no projeto",
   relacionar_tarefas_do_projeto: "Preparando a relação entre tarefas", comentar_tarefa_do_projeto: "Preparando o comentário",
   registrar_horas_no_projeto: "Preparando o registro de horas", criar_projeto: "Preparando o projeto", ligar_openproject: "Ligando o OpenProject",
 };
@@ -42,6 +42,16 @@ export const RELACOES = { depois_de: ["follows", "só começa depois de"], antes
   exige: ["requires", "exige"], duplica: ["duplicates", "duplica"], relacionada: ["relates", "tem relação com"] } as const;
 type Campos = { titulo?: string; descricao?: string; tipo?: string; estado?: string; prioridade?: string; inicio?: string; prazo?: string; progresso?: number; pai?: number };
 const paraIso = (d: string) => { prazoPorExtenso(d); return d.split("/").reverse().join("-"); };
+
+/** Confere uma por uma antes de pedir o sim. Com várias, o erro diz de qual é. */
+async function preparar<T>(lista: T[], nome: (item: T) => string, montar: (item: T) => Promise<Mudanca | undefined>): Promise<Mudanca[]> {
+  const prontas: Mudanca[] = [];
+  for (const item of lista) {
+    const pronta = await montar(item).catch((e: Error) => { throw new Error(lista.length > 1 ? `${nome(item)}: ${e.message} Corrija e mande todas de novo.` : e.message); });
+    if (pronta) prontas.push(pronta);
+  }
+  return prontas;
+}
 
 export class OpenProject {
   private endereco: string;
@@ -153,8 +163,8 @@ export class OpenProject {
     return { href: achada._links.self.href };
   }
 
-  private async montar(form: string, base: object, c: Campos): Promise<{ corpo: Item; antes: Item; depois: Item }> {
-    const vazio = await this.conferir(form, { subject: "-", ...base });
+  private async montar(form: string, base: object, c: Campos, lido?: Item): Promise<{ corpo: Item; antes: Item; depois: Item }> {
+    const vazio = lido ?? await this.conferir(form, { subject: "-", ...base });
     const tipo = c.tipo && this.escolher(vazio, "type", c.tipo);
     // Marco tem um dia só ("date"), e as opções mudam com o tipo.
     const comTipo = tipo ? await this.conferir(form, { subject: "-", ...base, _links: { type: tipo } }) : vazio;
@@ -185,9 +195,8 @@ export class OpenProject {
     }).map(([k, v]) => [k, limpar(String(v ?? ""))]));
   }
 
-  private async gravar(aprovacoes: Aprovacoes, titulo: string, linhas: string[], acao: () => Promise<string>): Promise<string> {
-    const r = await aprovacoes.pedir(titulo, linhas.join("\n"));
-    return r === "aprovado" ? acao() : recusa(r);
+  private async gravar(aprovacoes: Aprovacoes, titulo: string, linhas: string[], fazer: () => Promise<string>): Promise<string> {
+    return (await aprovacoes.fazer(titulo, [{ texto: linhas.join("\n"), fazer }])).texto;
   }
 
   private async nome(numero: number): Promise<string> {
@@ -195,41 +204,59 @@ export class OpenProject {
     return `#${t.id} ${limpar(t.subject)}`;
   }
 
-  async criar(aprovacoes: Aprovacoes, { projeto, ...campos }: Campos & { projeto: number; titulo: string }): Promise<string> {
-    const { name } = await this.pedir(`projects/${projeto}`);
-    const { corpo, depois } = await this.montar(`projects/${projeto}/work_packages/form`, {}, campos);
-    const { Título, Prazo, ...resto } = this.descrever(depois);
-    const linhas = [Título, `Projeto: ${limpar(name)}`, `Prazo: ${Prazo || "sem prazo"}`, ...Object.entries(resto).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`)];
-    return this.gravar(aprovacoes, "Criar tarefa no OpenProject", linhas, async () => {
-      const nova = await this.pedir(`projects/${projeto}/work_packages`, corpo);
-      return `Criada no OpenProject: #${nova.id} ${limpar(nova.subject)}, em "${limpar(name)}". Link: ${this.endereco}/work_packages/${nova.id}`;
+  async criar(aprovacoes: Aprovacoes, { projeto, tarefas }: { projeto: number; tarefas: (Campos & { titulo: string })[] }): Promise<string> {
+    const nome = limpar((await this.pedir(`projects/${projeto}`)).name), form = `projects/${projeto}/work_packages/form`, varias = tarefas.length > 1;
+    const vazio = await this.conferir(form, { subject: "-" });
+    const itens = await preparar(tarefas, (t) => t.titulo, async (t) => {
+      const { corpo, depois } = await this.montar(form, {}, t, vazio);
+      const { Título, Prazo, ...resto } = this.descrever(depois);
+      const linhas = [`Prazo: ${Prazo || "sem prazo"}`, ...Object.entries(resto).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`)];
+      return {
+        texto: varias ? `${Título}\n${linhas.join(" · ")}` : [Título, `Projeto: ${nome}`, ...linhas].join("\n"),
+        fazer: async () => {
+          const nova = await this.pedir(`projects/${projeto}/work_packages`, corpo);
+          return `Criada no OpenProject: #${nova.id} ${limpar(nova.subject)}, em "${nome}". Link: ${this.endereco}/work_packages/${nova.id}`;
+        },
+      };
     });
+    return (await aprovacoes.fazer(varias ? `Criar ${tarefas.length} tarefas no projeto ${nome}` : "Criar tarefa no OpenProject", itens)).texto;
   }
 
-  async mudarTarefa(aprovacoes: Aprovacoes, { numero, ...campos }: Campos & { numero: number }): Promise<string> {
-    const t = await this.pedir(`work_packages/${numero}`);
-    // Com a versão lida agora, uma mudança feita por fora durante a espera é recusada (409).
-    const { corpo, antes, depois } = await this.montar(`work_packages/${numero}/form`, { subject: t.subject, lockVersion: t.lockVersion }, campos);
-    const a = this.descrever(antes), d = this.descrever(depois);
-    const linhas = Object.keys(d).filter((k) => a[k] !== d[k]).map((k) => `${k}: ${a[k] || "vazio"} → ${d[k] || "vazio"}`);
-    if (!linhas.length) return "Nada a mudar: a tarefa já está assim.";
-    return this.gravar(aprovacoes, "Mudar tarefa no OpenProject", [`#${numero} ${limpar(t.subject)}`, ...linhas], async () => {
-      await this.pedir(`work_packages/${numero}`, corpo, "PATCH");
-      return `Mudada no OpenProject: #${numero}. ${linhas.join("; ")}`;
+  async mudarTarefas(aprovacoes: Aprovacoes, mudancas: (Campos & { numero: number })[]): Promise<string> {
+    const iguais: string[] = [];
+    const itens = await preparar(mudancas, (m) => `#${m.numero}`, async ({ numero, ...campos }) => {
+      const t = await this.pedir(`work_packages/${numero}`), nome = `#${numero} ${limpar(t.subject)}`;
+      // Com a versão lida agora, uma mudança feita por fora durante a espera é recusada (409).
+      const { corpo, antes, depois } = await this.montar(`work_packages/${numero}/form`, { subject: t.subject, lockVersion: t.lockVersion }, campos);
+      const a = this.descrever(antes), d = this.descrever(depois);
+      const linhas = Object.keys(d).filter((k) => a[k] !== d[k]).map((k) => `${k}: ${a[k] || "vazio"} → ${d[k] || "vazio"}`);
+      if (!linhas.length) return void iguais.push(nome);
+      return { texto: [nome, ...linhas].join("\n"), fazer: async () => {
+        await this.pedir(`work_packages/${numero}`, corpo, "PATCH");
+        return `Mudada no OpenProject: ${nome}. ${linhas.join("; ")}`;
+      } };
     });
+    const iguaisJa = iguais.length ? [`Nada a mudar, já está assim: ${iguais.join("; ")}.`] : [];
+    if (!itens.length) return iguaisJa[0];
+    return [(await aprovacoes.fazer(`Mudar ${itens.length > 1 ? `${itens.length} tarefas` : "tarefa"} no OpenProject`, itens)).texto, ...iguaisJa].join("\n");
   }
 
-  async relacionar(aprovacoes: Aprovacoes, e: { numero: number; relacao: keyof typeof RELACOES; outra: number }): Promise<string> {
-    const [tipo, frase] = RELACOES[e.relacao];
-    const agenda = tipo === "follows" || tipo === "precedes" ? ["O OpenProject pode mover as datas por causa disso."] : [];
-    return this.gravar(aprovacoes, "Relacionar tarefas no OpenProject", [await this.nome(e.numero), frase, await this.nome(e.outra), ...agenda], async () => {
-      await this.pedir(`work_packages/${e.numero}/relations`, { type: tipo, _links: { to: { href: `/api/v3/work_packages/${e.outra}` } } });
-      const datas = agenda.length ? await Promise.all([e.numero, e.outra].map(async (n) => {
-        const t = await this.pedir(`work_packages/${n}`);
-        return `#${n} agora: ${data(t.startDate ?? t.date) || "sem início"} a ${data(t.dueDate ?? t.date) || "sem prazo"}`;
-      })) : [];
-      return [`Relação criada: #${e.numero} ${frase} #${e.outra}.`, ...datas].join("\n");
+  async relacionar(aprovacoes: Aprovacoes, relacoes: { numero: number; relacao: keyof typeof RELACOES; outra: number }[]): Promise<string> {
+    const itens = await preparar(relacoes, (e) => `#${e.numero} e #${e.outra}`, async (e) => {
+      const [tipo, frase] = RELACOES[e.relacao], mexe = tipo === "follows" || tipo === "precedes";
+      return {
+        texto: [`${await this.nome(e.numero)} ${frase} ${await this.nome(e.outra)}`, ...(mexe ? ["O OpenProject pode mover as datas por causa disso."] : [])].join("\n"),
+        fazer: async () => {
+          await this.pedir(`work_packages/${e.numero}/relations`, { type: tipo, _links: { to: { href: `/api/v3/work_packages/${e.outra}` } } });
+          const datas = mexe ? await Promise.all([e.numero, e.outra].map(async (n) => {
+            const t = await this.pedir(`work_packages/${n}`);
+            return `#${n} agora: ${data(t.startDate ?? t.date) || "sem início"} a ${data(t.dueDate ?? t.date) || "sem prazo"}`;
+          })) : [];
+          return [`Relação criada: #${e.numero} ${frase} #${e.outra}.`, ...datas].join("\n");
+        },
+      };
     });
+    return (await aprovacoes.fazer(itens.length > 1 ? `Criar ${itens.length} relações no OpenProject` : "Relacionar tarefas no OpenProject", itens)).texto;
   }
 
   async comentar(aprovacoes: Aprovacoes, e: { numero: number; texto: string }): Promise<string> {
@@ -277,13 +304,13 @@ export const ferramentasDoOpenProject = (op: OpenProject, aprovacoes: Aprovacoes
     tool("listar_tarefas_do_projeto", "Tarefas do OpenProject, por prazo: as abertas, ou todas com `concluidas`. Sem `projeto`, de todos. `busca` procura no título.",
       { projeto: numero.optional(), busca: z.string().max(100).optional(), concluidas: z.boolean().optional() }, (e) => responder(() => op.tarefas(e)), leitura),
     tool("ver_tarefa_do_projeto", "Uma tarefa do OpenProject por inteiro: descrição, datas, progresso, horas, relações e últimos comentários.", { numero }, (e) => responder(() => op.ver(e.numero)), leitura),
-    tool("criar_tarefa_no_projeto", "Cria tarefa, marco ou outro tipo em um projeto do OpenProject. O usuário aprova na tela.",
-      { projeto: numero.describe("Número visto em listar_projetos."), titulo: z.string().min(1).max(255), ...campos }, (e) => responder(() => op.criar(aprovacoes, e))),
-    tool("mudar_tarefa_do_projeto", "Muda uma tarefa do OpenProject, inclusive concluir (pelo estado). Envie só o que muda; `descricao` substitui a atual. A tela mostra o antes e o depois, e o usuário aprova.",
-      { numero, titulo: z.string().min(1).max(255).optional(), estado: z.string().optional().describe("Nome do estado. Se não servir, a resposta traz as opções."), progresso: z.number().int().min(0).max(100).optional(), ...campos },
-      (e) => responder(() => op.mudarTarefa(aprovacoes, e))),
-    tool("relacionar_tarefas_do_projeto", "Cria dependência ou relação: `numero` [relacao] `outra`. O usuário aprova na tela.",
-      { numero, relacao: z.enum(Object.keys(RELACOES) as [keyof typeof RELACOES]), outra: numero }, (e) => responder(() => op.relacionar(aprovacoes, e))),
+    tool("criar_tarefas_no_projeto", "Cria tarefas, marcos ou outros tipos em um projeto do OpenProject, todas em uma chamada. O usuário aprova na tela.",
+      { projeto: numero.describe("Número visto em listar_projetos."), tarefas: z.array(z.object({ titulo: z.string().min(1).max(255), ...campos })).min(1).max(20) }, (e) => responder(() => op.criar(aprovacoes, e))),
+    tool("mudar_tarefas_do_projeto", "Muda tarefas do OpenProject, inclusive concluir (pelo estado), todas em uma chamada. Envie só o que muda; `descricao` substitui a atual. A tela mostra o antes e o depois, e o usuário aprova.",
+      { mudancas: z.array(z.object({ numero, titulo: z.string().min(1).max(255).optional(), estado: z.string().optional().describe("Nome do estado. Se não servir, a resposta traz as opções."),
+        progresso: z.number().int().min(0).max(100).optional(), ...campos })).min(1).max(20) }, (e) => responder(() => op.mudarTarefas(aprovacoes, e.mudancas))),
+    tool("relacionar_tarefas_do_projeto", "Cria dependências ou relações, todas em uma chamada: `numero` [relacao] `outra`. O usuário aprova na tela.",
+      { relacoes: z.array(z.object({ numero, relacao: z.enum(Object.keys(RELACOES) as [keyof typeof RELACOES]), outra: numero })).min(1).max(20) }, (e) => responder(() => op.relacionar(aprovacoes, e.relacoes))),
     tool("comentar_tarefa_do_projeto", "Escreve um comentário em uma tarefa do OpenProject. O usuário aprova na tela.",
       { numero, texto: z.string().min(1).max(2000) }, (e) => responder(() => op.comentar(aprovacoes, e))),
     tool("registrar_horas_no_projeto", "Registra tempo trabalhado em uma tarefa do OpenProject. O usuário aprova na tela.",
