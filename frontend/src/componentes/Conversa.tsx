@@ -101,6 +101,7 @@ export function Conversa({ cortana, fala, escuta, aoEditar, aoMudarVoz, sinaliza
       return;
     }
     seguida.current = false;
+    escuta.cancelar();
     mandarNova(texto.trim());
     setTexto("");
   };
@@ -108,13 +109,15 @@ export function Conversa({ cortana, fala, escuta, aoEditar, aoMudarVoz, sinaliza
   // O que foi falado segue o caminho do que é digitado. Se não puder ser enviado
   // agora, vai para o campo de texto em vez de se perder.
   const seguida = useRef(false); // a última pergunta foi falada: depois da resposta, ela ouve mais uma
+  const [guardada, setGuardada] = useState<string>(); // falada enquanto ela respondia outra coisa: vai em seguida
   const voz = usarVoz((falado) => {
     if (conversa.avisos.length && pedeAvisos(falado, sinalizando)) {
       seguida.current = true;
       return contar();
     }
     const barrado = comandoBarrado(falado);
-    if (!conectada || !conversa.carregada || ativa || barrado) {
+    if (conectada && conversa.carregada && ativa && !barrado) return setGuardada((g) => (g ? `${g} ${falado}` : falado));
+    if (!conectada || !conversa.carregada || barrado) {
       setTexto((t) => (t.trim() ? `${t.trim()} ${falado}` : falado));
       setAviso("Não enviei o que você falou. O texto está no campo abaixo.");
       return;
@@ -122,6 +125,12 @@ export function Conversa({ cortana, fala, escuta, aoEditar, aoMudarVoz, sinaliza
     setAviso(undefined);
     seguida.current = true;
     mandarNova(falado);
+  });
+  useEffect(() => {
+    if (!guardada || !conectada || !conversa.carregada || ativa) return;
+    setGuardada(undefined);
+    seguida.current = true;
+    mandarNova(guardada);
   });
   useEffect(() => aoMudarVoz(voz.estado), [voz.estado, aoMudarVoz]);
   const { preparar } = cortana;
@@ -133,8 +142,14 @@ export function Conversa({ cortana, fala, escuta, aoEditar, aoMudarVoz, sinaliza
   const { pausar, entregarPara, seguir } = escuta;
   const emUso = !["inativo", "erro", "duvida"].includes(voz.estado.tipo) || ["preparando", "falando"].includes(fala.estado.tipo);
   const livre = conectada && conversa.carregada && !ativa && !conversa.pendentes.some((p) => !p.erro) && !emUso;
-  useEffect(() => pausar(!livre), [livre, pausar]);
-  useEffect(() => entregarPara(voz.receber), [voz.receber, entregarPara]);
+  // Enquanto ela fala, só o nome é ouvido, para interromper. Se o texto dela traz o
+  // próprio nome, nem isso: a voz sintetizada se chamaria.
+  const falando = fala.estado.tipo === "falando" ? fala.estado.id : undefined;
+  const textoFalado = falando === "avisos" ? conversa.avisos.map((a) => a.texto).join(" ") : conversa.mensagens.find((m) => m.id === falando)?.texto;
+  const interrompivel = falando !== undefined && conectada && !ativa && ["inativo", "erro", "duvida"].includes(voz.estado.tipo) && !!textoFalado && !/cortana/i.test(textoFalado);
+  const pausa = livre ? false : interrompivel ? "nome" : true;
+  useEffect(() => pausar(pausa), [pausa, pausar]);
+  useEffect(() => entregarPara(voz.receber, fala.parar), [voz.receber, fala.parar, entregarPara]);
 
   // Terminou de responder a uma pergunta falada: ouve a próxima sem exigir o nome.
   // A espera curta deixa o fim da voz dela sair das caixas de som.
@@ -203,6 +218,7 @@ export function Conversa({ cortana, fala, escuta, aoEditar, aoMudarVoz, sinaliza
 
       {(falha || aviso) && <p className="alerta" role="alert">{falha ?? aviso}</p>}
       {anexo && <PainelAnexo nome={anexo.nome} aoTirar={() => setAnexo(undefined)} />}
+      {guardada && <div className="voz"><p>Vou perguntar em seguida: “{guardada}”</p><button type="button" className="discreto" onClick={() => setGuardada(undefined)}>Descartar</button></div>}
       <PainelEscuta escuta={escuta} />
       <PainelVoz voz={voz} />
       <PainelFala fala={fala} />
@@ -214,7 +230,7 @@ export function Conversa({ cortana, fala, escuta, aoEditar, aoMudarVoz, sinaliza
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (!e.repeat) enviar(); }
           }} />
-        <Microfone voz={voz} aoIniciar={fala.preparar} podeIniciar={conectada && conversa.carregada && !ativa} />
+        <Microfone voz={voz} aoIniciar={() => { escuta.cancelar(); fala.preparar(); }} podeIniciar={conectada && conversa.carregada && !ativa} />
         {ativa
           ? <button type="button" className="parar" disabled={!conectada} onClick={() => void cortana.parar()}>Parar</button>
           : <button type="button" disabled={!podeEnviar} onClick={enviar}>Enviar</button>}

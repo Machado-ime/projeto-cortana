@@ -79,7 +79,7 @@ export function PainelEscuta({ escuta }: { escuta: Escuta }) {
       </div>
     );
   }
-  const texto = { toque: "Clique em qualquer lugar da página para a escuta começar", permissao: "Permita o microfone no aviso do navegador", carregando: "Preparando a escuta", esperando: sinal.quase ? "Quase ouvi meu nome. Fale de novo, mais perto" : "Microfone ligado, à espera do nome", pausada: "Escuta em pausa" }[estado.tipo];
+  const texto = { toque: "Clique em qualquer lugar da página para a escuta começar", permissao: "Permita o microfone no aviso do navegador", carregando: "Preparando a escuta", esperando: sinal.quase ? "Quase ouvi meu nome. Fale de novo, mais perto" : "Microfone ligado, à espera do nome", pausada: estado.tipo === "pausada" && estado.interrompivel ? "Diga “Cortana” para interromper" : "Escuta em pausa" }[estado.tipo];
   return (
     <div className="voz">
       <p title={sinal.microfone || undefined}>{ouvindo && <span className="ponto calmo" />}{texto}</p>

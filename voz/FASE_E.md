@@ -12,6 +12,13 @@ O que mudou depois do primeiro uso real, em que o chamado não funcionou.
 ## A conversa contínua
 Depois de responder a uma pergunta falada, ela ouve por 8 s sem exigir o nome. Silêncio, "obrigado", "só isso" ou "Encerrar" voltam a exigi-lo. Nessa janela, a fala de outra pessoa também conta.
 
+Se uma resposta automática, como o resumo da manhã, começar enquanto você fala, a pergunta espera e segue em seguida.
+
+## Interromper a fala
+Enquanto ela fala, só o nome é ouvido. "Cortana" cala a voz e abre a próxima pergunta. Se o texto que ela lê tem a palavra "Cortana", isso fica desligado, para ela não se chamar.
+
+Medido sem o cancelamento de eco do navegador: em 9,8 minutos da voz dela, nenhum disparo. Com a voz dela a 10% do volume por cima, o nome foi percebido em 51 de 72 frases; a 30%, em 35 de 72. Sem nada por cima, 64 de 72. Com fone de ouvido deve funcionar melhor que com caixas de som altas.
+
 ## Os avisos
 Ela não fala sem ser chamada. Um halo âmbar na esfera diz que há um aviso novo; "Cortana, o que foi?" ou o botão "Ouvir" fazem ela contar. E-mail aparece só no sino.
 

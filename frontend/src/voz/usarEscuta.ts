@@ -14,15 +14,18 @@ export type EstadoEscuta =
   | { tipo: "carregando" }
   | { tipo: "esperando" }
   | { tipo: "captando"; inicio: number; continua: boolean }
-  | { tipo: "pausada" }
+  | { tipo: "pausada"; interrompivel: boolean }
   | { tipo: "erro"; motivo: string };
 
 /** O que a faixa mostra sobre o som que chega. */
 export type Sinal = { nivel: number; mudo: boolean; quase: boolean; microfone: string };
+/** "nome": enquanto ela fala, só o nome é ouvido, para você poder interromper. */
+export type Pausa = false | "nome" | true;
 export type Entrega = (wav: Blob, continua: boolean) => void;
 
 const GAVETA = "cortana-escuta-ligada";
 const ANTES = 20; // blocos guardados antes da chamada (1,6 s), para conferir o nome
+const ANTES_NA_FALA = 12; // ao interromper, menos: antes do nome vem a voz dela
 const ATRASO = 25; // com 2 s de som na fila, o computador não está dando conta
 const SEM_SOM = 0.0002; // abaixo disto por 5 s desde que ligou, o microfone não está mandando som
 const QUARTO_QUIETO = 375; // depois que já houve som, só 30 s de zero absoluto contam como defeito
@@ -37,7 +40,7 @@ export function anotar(evento: string, dados: Record<string, string | number | b
 }
 
 /** Uma escuta em andamento, do clique em ligar até desligar. */
-function abrir(mudar: (e: EstadoEscuta) => void, entregar: Entrega, sinalizar: (s: Sinal) => void) {
+function abrir(mudar: (e: EstadoEscuta) => void, entregar: Entrega, sinalizar: (s: Sinal) => void, interromper: () => void) {
   const ouvido = new Worker(new URL("./ouvido.worker.ts", import.meta.url), { type: "module" });
   const atencao = new Atencao();
   let turno: Turno | undefined;
@@ -45,7 +48,8 @@ function abrir(mudar: (e: EstadoEscuta) => void, entregar: Entrega, sinalizar: (
   let recentes: Float32Array[] = []; // o que ainda pode virar pergunta; o resto é esquecido
   let resto = new Float32Array(0);
   let naFila = 0, ignorar = 0;
-  let pronto = false, pausada = false, fechada = false, som = false;
+  let pronto = false, pausada: Pausa = false, fechada = false, som = false;
+  let adiada: Pausa | undefined; // pausa pedida no meio da sua fala: vale quando ela terminar
   let soltar: (() => void) | undefined, liberar: (() => void) | undefined;
   const sinal: Sinal = { nivel: 0, mudo: false, quase: false, microfone: "" };
   let teveSom = false, quietos = 0, blocos = 0, quaseEm = -Infinity, melhor = 0, maisAlto = 0;
@@ -60,9 +64,11 @@ function abrir(mudar: (e: EstadoEscuta) => void, entregar: Entrega, sinalizar: (
     recentes = [];
   };
   const falhar = (motivo: string) => { if (!fechada) { anotar("erro", { motivo }); fechar(); mudar({ tipo: "erro", motivo }); } };
-  const mostrar = () => { if (pronto && som) mudar({ tipo: pausada ? "pausada" : "esperando" }); };
+  const mostrar = () => { if (pronto && som) mudar(pausada ? { tipo: "pausada", interrompivel: pausada === "nome" } : { tipo: "esperando" }); };
   const esperar = () => {
     turno = undefined;
+    if (adiada !== undefined) pausada = adiada;
+    adiada = undefined;
     recentes = [];
     atencao.zerar();
     ignorar = naFila; // notas de som anterior a este ponto não valem mais
@@ -88,7 +94,7 @@ function abrir(mudar: (e: EstadoEscuta) => void, entregar: Entrega, sinalizar: (
     if (data.tipo === "pronto") { pronto = true; return mostrar(); }
     naFila--;
     if (ignorar > 0) return void ignorar--;
-    if (pausada) return;
+    if (pausada === true) return;
     if (turno) {
       const passo = turno.passo(data.fala);
       if (passo === "fim") encerrar();
@@ -98,10 +104,16 @@ function abrir(mudar: (e: EstadoEscuta) => void, entregar: Entrega, sinalizar: (
     melhor = Math.max(melhor, data.palavra);
     if (data.palavra >= QUASE) quaseEm = blocos;
     if (atencao.chamou(data.palavra)) {
-      anotar("chamou", { nota: +data.palavra.toFixed(2), nivel: +maisAlto.toFixed(4) });
+      const naFala = pausada === "nome";
+      anotar(naFala ? "interrompeu" : "chamou", { nota: +data.palavra.toFixed(2), nivel: +maisAlto.toFixed(4) });
       melhor = 0;
       quaseEm = -Infinity;
+      if (naFala) {
+        pausada = false; // quando a fala parar, a pausa já terá acabado, e a pergunta não se perde
+        recentes = recentes.slice(-ANTES_NA_FALA);
+      }
       captar(false);
+      if (naFala) interromper();
     }
   };
 
@@ -123,7 +135,7 @@ function abrir(mudar: (e: EstadoEscuta) => void, entregar: Entrega, sinalizar: (
   };
 
   const ouvir = (parte: Float32Array) => {
-    if (!pronto || pausada) return; // em pausa, o som é jogado fora
+    if (!pronto || pausada === true) return; // em pausa, o som é jogado fora
     const junto = new Float32Array(resto.length + parte.length);
     junto.set(resto);
     junto.set(parte, resto.length);
@@ -169,7 +181,9 @@ function abrir(mudar: (e: EstadoEscuta) => void, entregar: Entrega, sinalizar: (
     cancelar: () => { if (turno) esperar(); },
     /** Ouve a próxima fala sem exigir o nome. */
     seguir: () => { if (pronto && som && !pausada && !turno) captar(true); },
-    pausar(sim: boolean) {
+    pausar(sim: Pausa) {
+      // O resumo da manhã pode começar enquanto você fala. A sua frase vai até o fim.
+      if (turno) { adiada = sim; return; }
       if (sim === pausada) return;
       pausada = sim;
       resto = new Float32Array(0);
@@ -185,7 +199,8 @@ export function usarEscuta() {
   const [estado, setEstado] = useState<EstadoEscuta>({ tipo: "desligada" });
   const [sinal, setSinal] = useState<Sinal>({ nivel: 0, mudo: false, quase: false, microfone: "" });
   const atual = useRef<ReturnType<typeof abrir>>(undefined);
-  const pausada = useRef(true);
+  const pausada = useRef<Pausa>(true);
+  const interromper = useRef(() => {});
   const destino = useRef<Entrega>(() => {});
 
   const ligar = useCallback(() => {
@@ -195,7 +210,7 @@ export function usarEscuta() {
       if (atual.current !== minha) return;
       if (e.tipo === "erro") atual.current = undefined;
       setEstado(e);
-    }, (wav, continua) => destino.current(wav, continua), setSinal);
+    }, (wav, continua) => destino.current(wav, continua), setSinal, () => interromper.current());
     atual.current = minha;
     minha.pausar(pausada.current);
   }, []);
@@ -231,8 +246,8 @@ export function usarEscuta() {
     };
   }, [ligar]);
 
-  const pausar = useCallback((sim: boolean) => { pausada.current = sim; atual.current?.pausar(sim); }, []);
-  const entregarPara = useCallback((f: Entrega) => { destino.current = f; }, []);
+  const pausar = useCallback((sim: Pausa) => { pausada.current = sim; atual.current?.pausar(sim); }, []);
+  const entregarPara = useCallback((f: Entrega, parar: () => void) => { destino.current = f; interromper.current = parar; }, []);
   const encerrar = useCallback(() => atual.current?.encerrar(), []);
   const cancelar = useCallback(() => atual.current?.cancelar(), []);
   const seguir = useCallback(() => atual.current?.seguir(), []);
