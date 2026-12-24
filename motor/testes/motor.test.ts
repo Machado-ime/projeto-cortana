@@ -99,8 +99,8 @@ test("resumo da semana: domingo às 19h até segunda às 12h, uma vez, inclusive
 });
 
 test("resumo da semana: títulos e listas para a tela, sem mudar os dados", () => {
-  assert.equal(arrumarSemana("RESUMO DA SEMANA: domingo, 27/12/2026\n\n== TAREFAS ABERTAS ==\nATRASADAS\n  [1] Velha (prazo: sex 25/12/2026)\n\n== AGENDA: HOJE E PRÓXIMOS 7 DIAS ==\nFALHOU, não foi lida: sem internet"),
-    "## Resumo da semana: domingo, 27/12/2026\n\n### TAREFAS ABERTAS\n**ATRASADAS**\n- [1] Velha (prazo: sex 25/12/2026)\n\n### AGENDA: HOJE E PRÓXIMOS 7 DIAS\nFALHOU, não foi lida: sem internet");
+  assert.equal(arrumarSemana("RESUMO DA SEMANA: domingo, 27/12/2026\n\n== TAREFAS ABERTAS ==\nATRASADAS\n  [1] Velha (prazo: sex 25/12/2020)\n\n== AGENDA: HOJE E PRÓXIMOS 7 DIAS ==\nFALHOU, não foi lida: sem internet"),
+    "## Resumo da semana: domingo, 27/12/2026\n\n### Tarefas abertas\n**Atrasadas**\n- Velha (sex 25/12/2020)\n\n### Agenda: hoje e próximos 7 dias\nFALHOU, não foi lida: sem internet");
 });
 
 test("comandos com / e contexto da conversa", () => {
@@ -195,7 +195,9 @@ test("conversa sem duplicar, sem ferramentas nativas e sem chave de API", async 
   const o = pedidos[0].options;
   assert.deepEqual([o.tools, o.settingSources, o.permissionMode, o.strictMcpConfig, o.resume], [[], [], "dontAsk", true, undefined]);
   assert.ok(!("ANTHROPIC_API_KEY" in o.env));
+  m.avisos.avisar({ id: "tarefa-4", tipo: "tarefa", numero: 4, texto: "Lembrete: Ligar" });
   await chamar("/motor/mensagem", msg(2)); await terminar();
+  assert.match(pedidos[1].prompt, /\n- Lembrete: Ligar \(tarefa 4\)\n/); // o número só o Claude vê
   assert.equal(pedidos[1].options.resume, "s1");
   assert.deepEqual([m.estado().plano?.semana?.uso, m.estado().dia.lido], [42, false]);
 });
@@ -274,7 +276,7 @@ test("o resumo da semana sai sem o Claude, uma vez, espera a resposta e mostra a
     await m.conferirSemana(em(27, 19, 30)); await m.conferirSemana(em(28, 9));
     const [feito, ...resto] = da("semana-");
     assert.deepEqual([feito.id, feito.de, resto.length, m.estado().mensagens.at(-1)!.id], ["semana-2026-12-27", "cortana", 0, "semana-2026-12-27"]);
-    assert.match(feito.texto, /### AGENDA\nNenhum compromisso\./);
+    assert.match(feito.texto, /### Agenda\nNenhum compromisso\./);
     assert.equal(pedidos.length, antes + 1); // só a pergunta chamou o Claude
 
     // Na semana seguinte, a leitura quebra de vez perto do fim do prazo: a falha aparece.

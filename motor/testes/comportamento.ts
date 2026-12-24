@@ -169,7 +169,7 @@ async function rodar(caso: Caso, n: number) {
   }
   const texto = motor.estado().mensagens.slice(caso.manha ? 0 : 1).map((m) => m.texto).join("\n");
   const lista = JSON.parse(readFileSync(process.env.CORTANA_TAREFAS!, "utf-8"));
-  const itens = caso.confere({ texto, usadas, pedidos, tarefas: lista.tarefas ?? lista, vencimentos: JSON.parse(readFileSync(process.env.CORTANA_VENCIMENTOS!, "utf-8")).itens, planos: motor.estado().roteiros });
+  const itens: Record<string, boolean> = { ...caso.confere({ texto, usadas, pedidos, tarefas: lista.tarefas ?? lista, vencimentos: JSON.parse(readFileSync(process.env.CORTANA_VENCIMENTOS!, "utf-8")).itens, planos: motor.estado().roteiros }), "sem o código da tarefa": !/\[\d+\]/.test(texto) };
   return { certo: Object.values(itens).every(Boolean), itens, texto, usadas };
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { motivoDaRecusa } from "../src/motor/anexo";
-import { abreAGoogleAgenda, avancar, comandoBarrado, conversaVazia, nomeDaAtividade, paraRepetir, semMarcas, sobreOPedido, sugestoes, tituloDoDia, ultimaFalhou, type EstadoDoMotor, type Mensagem } from "../src/motor/conversa";
-import { duracao, nomeDoPrograma, tamanho, uso, velocidade } from "../src/motor/sistema";
+import { abreAGoogleAgenda, avancar, comandoBarrado, conversaVazia, nomeDaAtividade, paraRepetir, semMarcas, semNumero, sobreOPedido, sugestoes, tituloDoDia, ultimaFalhou, type EstadoDoMotor, type Mensagem } from "../src/motor/conversa";
+import { duracao, nomeDoModelo, nomeDoPrograma, tamanho, uso, velocidade } from "../src/motor/sistema";
 
 const estado = (e: Partial<EstadoDoMotor> = {}): EstadoDoMotor => ({ mensagens: [], execucao: null, pedidos: [], avisos: [], modelo: "m", ...e });
 
@@ -63,6 +63,9 @@ describe("conversa", () => {
     for (const nao of ["não", "Nao", "cancela", "deixa pra lá"]) expect(sobreOPedido(nao), nao).toBe("nao");
     for (const outra of ["é para sexta", "sim, mas às 15h", "não é hoje, é amanhã", ""]) expect(sobreOPedido(outra), outra).toBe("corrigir");
   });
+  it("no cartão de aprovação, o número da tarefa não aparece", () => {
+    expect(["[3] Relatório", "Concluir: [12] Ler [4] artigos", "Criar: Revisar [1]", "Tarefa: x"].map(semNumero)).toEqual(["Relatório", "Concluir: Ler [4] artigos", "Criar: Revisar [1]", "Tarefa: x"]);
+  });
   it("tentar de novo leva o mesmo arquivo", () => {
     const extras = { anexo: { nome: "a.pdf", dados: "eA==" } };
     let c = avancar(conversaVazia, { tipo: "enviar", chave: "a1", texto: "oi", hora: 1, extras });
@@ -111,6 +114,9 @@ describe("sistema", () => {
     expect([1066197, 90000, 5400, 59].map(duracao)).toEqual(["12 dias e 8 h", "1 dia e 1 h", "1 h 30 min", "0 min"]);
     expect([uso({ total: 200, livre: 50 }), uso({ total: 0, livre: 0 })]).toEqual([75, 0]);
     expect(["vmmemWSL", "Notion"].map(nomeDoPrograma)).toEqual(["Ubuntu, com a Cortana", "Notion"]);
+  });
+  it("diz o nome do modelo, e um que não conhece fica como veio", () => {
+    expect(["claude-nome-4-2", "claude-nome-4-2-20260101", "claude-outro-6", "claude-nome-4-2[1m]", "outro", ""].map(nomeDoModelo)).toEqual(["Claude Nome 4.2", "Claude Nome 4.2", "Claude Outro 6", "Claude Nome 4.2", "outro", ""]);
   });
 });
 

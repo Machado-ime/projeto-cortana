@@ -2,6 +2,7 @@
 // Regras puras, sem tela e sem rede.
 
 import type { Conversa, Dia } from "./conversa";
+import { chave, diaEHora, maiuscula } from "./tarefas.ts";
 
 export type Novidade = { id: string; titulo: string; texto: string };
 
@@ -31,15 +32,9 @@ export function linhaDoDia(dia: Dia | undefined, agora: Date): string {
   if (!dia.lido) return "Agenda ainda não lida";
   if (dia.atual && dia.atual.ate > agora.getTime()) return `Agora, até ${hora(new Date(dia.atual.ate))}: ${dia.atual.titulo}`;
   if (!dia.proximo || dia.proximo.de <= agora.getTime()) return dia.proximo ? "" : "Sem compromissos nos próximos 7 dias";
-  const de = new Date(dia.proximo.de), { titulo } = dia.proximo;
-  const dias = Math.round((new Date(de).setHours(0, 0, 0, 0) - new Date(agora).setHours(0, 0, 0, 0)) / 86_400_000);
-  if (!dias) return `Em ${falta(de.getTime() - agora.getTime())}, às ${hora(de)}: ${titulo}`;
-  const quando = dias === 1 ? "amanhã" : de.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" });
-  return `${quando[0].toUpperCase()}${quando.slice(1)}, às ${hora(de)}: ${titulo}`;
+  const { de, titulo } = dia.proximo, quando = diaEHora(de, agora);
+  return `${chave(new Date(de)) === chave(agora) ? `Em ${falta(de - agora.getTime())}, ${quando}` : maiuscula(quando)}: ${titulo}`;
 }
 
 /** Quando a janela do plano renova. */
-export function renovacao(volta: number, agora: Date): string {
-  const d = new Date(volta);
-  return d.toDateString() === agora.toDateString() ? `Renova às ${hora(d)}` : `Renova ${d.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" })}, às ${hora(d)}`;
-}
+export const renovacao = (volta: number, agora: Date) => `Renova ${diaEHora(volta, agora)}`;

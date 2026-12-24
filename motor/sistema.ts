@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 
 type Parte = { total: number; livre: number }; // em bytes
 export type Leitura = {
-  sistema: string; processador: string; nucleos: number; cpu: number; memoria: Parte; ligadoHa: number; // segundos
+  sistema: string; processador: string; cpu: number; memoria: Parte; ligadoHa: number; // segundos
   discos: ({ letra: string } & Parte)[]; atividadeDoDisco: number;
   rede: { desce: number; sobe: number }; // bytes por segundo
   bateria: { carga: number; tomada: boolean } | null;
@@ -63,7 +63,7 @@ while ($true) {
   if (-not ($luz.BatteryChargeStatus -band 128) -and $luz.BatteryLifePercent -le 1) { $bateria = @{ carga = [Math]::Round($luz.BatteryLifePercent * 100); tomada = ($luz.PowerLineStatus -eq 'Online') } }
   $discos = @([IO.DriveInfo]::GetDrives() | Where-Object { $letras -contains $_.Name.Substring(0, 2) -and $_.IsReady } | ForEach-Object { @{ letra = $_.Name.Substring(0, 2); total = $_.TotalSize; livre = $_.TotalFreeSpace } })
   $saida.WriteLine((ConvertTo-Json -Compress -Depth 4 @{
-    sistema = $so.Caption; processador = $chip; nucleos = [Environment]::ProcessorCount
+    sistema = $so.Caption; processador = $chip
     cpu = [Math]::Min(100, $cpu.NextValue()); memoria = @{ total = $so.TotalVisibleMemorySize * 1024; livre = $livre.NextValue() }
     ligadoHa = ((Get-Date) - $so.LastBootUpTime).TotalSeconds; discos = $discos
     atividadeDoDisco = [Math]::Max(0, 100 - $parado.NextValue()); rede = $rede; bateria = $bateria; programas = $programas

@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Aviso } from "../motor/conversa";
+import { diaEHora } from "../motor/tarefas";
 import type { Cortana } from "../usarCortana";
 import type { Notificacoes } from "../usarNotificacoes";
-
-const hora = (ms: number) => new Date(ms).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 function Item({ aviso, cortana }: { aviso: Aviso; cortana: Cortana }) {
   const [enviando, setEnviando] = useState(false);
@@ -14,7 +13,7 @@ function Item({ aviso, cortana }: { aviso: Aviso; cortana: Cortana }) {
   return (
     <li>
       <p>{aviso.texto}</p>
-      <time>{hora(aviso.hora)}</time>
+      <time>{diaEHora(aviso.hora)}</time>
       <div className="acoes">
         {aviso.tipo === "tarefa" && <>{botao("Concluir", "concluir")}{botao("Adiar 10 min", "adiar", 10)}{botao("Adiar 1 hora", "adiar", 60)}</>}
         {aviso.tipo === "vencimento" && botao("Já resolvi", "concluir")}

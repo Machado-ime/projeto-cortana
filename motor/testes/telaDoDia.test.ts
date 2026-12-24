@@ -70,13 +70,16 @@ test("o dia em texto traz só o que falta, com o plano, e nunca esconde uma falh
   assert.match(proposto, /Motor \(Braço, até hoje\)[\s\S]*Há outras 2 tarefas abertas[\s\S]*\n\n\*\*Proposta de plano, esperando o seu sim em Tarefas\*\*\n- 10:00 às 11:00: Relatório\. Comece por: abrir o arquivo\n- 16:00 às 17:00: Motor[^\n]+$/);
   assert.doesNotMatch(proposto.split("**Proposta")[0], /Relatório|16:00/); // enquanto é proposta, não conta como horário
   assert.match(diaEmTexto(dados, plano("proposta"), "hoje", new Date(2026, 11, 24, 18, 0)), /Há uma proposta de plano esperando o seu sim, em Tarefas\.$/); // os horários dela já passaram
+  const tarde = diaEmTexto({ ...dados, tarefas: [tarefa(2, "Ligar", { prazo: "2026-12-24", lembrete: "2026-12-24T13:30" })] }, plano("aprovado"), "hoje", new Date(2026, 11, 24, 14, 10));
+  assert.match(tarde, /\*\*Horários\*\*\n- Agora, até 15:30: Banca \[Sala 12\]\n- 16:00 às 17:00: Motor[^\n]*\n\n\*\*Passou da hora\*\*\n- Relatório \(era às 10:00\)\n- Ligar \(era às 13:30\)\n\n/);
   const comSobra = diaEmTexto(dados, [...plano("aprovado"), { ...plano("aprovado")[0], dia: "2026-12-23", blocos: [{ id: "o", de: "09:00", ate: "10:00", titulo: "Lavar o carro", tipo: "outro" }] }], "hoje", AGORA);
   assert.match(comSobra, /atrasada, era ontem\)\n\n\*\*Ficou de ontem\*\*\n- Lavar o carro\n\n\*\*Projetos/);
   const amanha = diaEmTexto({ ...dados, projetos: undefined }, [], "amanha", AGORA);
-  assert.equal(amanha, ["Sexta-feira, 25 de dezembro: 0 de 1 feitas.", "**Horários**\n- 20:00 às 24:00: Ceia", "**Rotina**\n- Estudar", "**Refeições**\n- Almoço: Peixe", "Há outras 3 tarefas abertas, para outro dia ou sem data.", "Ainda não há plano para amanhã. Diga \"me organiza\", e eu monto."].join("\n\n"));
+  assert.equal(amanha, ["Sexta-feira, 25 de dezembro: 1 para fazer.", "**Horários**\n- 20:00 às 24:00: Ceia", "**Rotina**\n- Estudar", "**Refeições**\n- Almoço: Peixe", "Há outras 3 tarefas abertas, para outro dia ou sem data.", "Ainda não há plano para amanhã. Diga \"me organiza\", e eu monto."].join("\n\n"));
   const vazio: DiaNaTela = { hoje: dados.hoje, agenda: { em: AGORA.getTime(), compromissos: [] }, tarefas: [] };
   assert.match(diaEmTexto(vazio, [], "hoje", AGORA), /^Quinta-feira, 24 de dezembro\.\n\nNada marcado\.\n\nAinda não há plano/);
-  assert.match(diaEmTexto({ ...vazio, tarefas: [tarefa(4, "Pago", { feita: true })] }, [], "hoje", AGORA), /1 de 1 feitas\.\n\nNão falta nada\./);
+  assert.match(diaEmTexto({ ...vazio, tarefas: [tarefa(4, "Pago", { feita: true })] }, [], "hoje", AGORA), /dezembro: tudo feito\.\n\nAinda/);
+  assert.match(diaEmTexto(vazio, [], "hoje", new Date(2026, 11, 24, 21, 0)), /Nada marcado\.\n\nDiga "me organiza", e eu monto o dia de amanhã\.$/); // à noite, planejar hoje já não serve
   assert.match(diaEmTexto({ ...vazio, agenda: { em: AGORA.getTime() - 600_000, compromissos: [] } }, [], "hoje", AGORA), /A agenda é a das 08:50: agora não deu para ler de novo\./);
   const falhou = diaEmTexto({ ...vazio, agenda: { falha: "A agenda não foi lida", compromissos: [] }, tarefas: { falha: "danificado" }, refeicoes: { falha: "desligada" } }, [], "hoje", AGORA);
   assert.match(falhou, /^Quinta[^\n]+\n\nA agenda não foi lida\n\nA lista de tarefas não foi lida: danificado\n\nAs refeições não foram lidas: desligada/);
@@ -129,6 +132,9 @@ test("no motor: ler, mudar e fazer hoje pela tela", async () => {
     assert.deepEqual([await clicar("tarefa", { acao: "adicionar", descricao: "Ler", prazo: hoje }), await clicar("tarefa", { acao: "adicionar", descricao: "Ler", prazo: hoje }, "http://outro.site"), await clicar("tarefa", { acao: "concluir", numero: 9 })], [200, 403, 409]);
     const d = await fetch(`${site}/motor/dia`).then((r) => r.json());
     assert.deepEqual([d.hoje, d.tarefas.map((t: Tarefa) => t.descricao), typeof d.agenda.falha, d.refeicoes], [hoje, ["Ler"], "string", undefined]);
+    const abrir = (caminho: string) => fetch(`${site}/motor/${caminho}`).then((r) => r.json());
+    assert.deepEqual((await abrir("ligacoes")).map((x: { nome: string; atencao?: true }) => [x.nome, x.atencao]), [["Agenda", true], ["E-mail", undefined], ["Projetos", undefined], ["Celular", undefined]]);
+    assert.equal(await abrir("projetos"), null); // ainda sem cópia
     await rodar(VENCIMENTOS, ["adicionar", "--repete=mensal", "Luz", "hoje"]);
     const vencem = async () => (await fetch(`${site}/motor/dia`).then((r) => r.json())).vencimentos, luz = { numero: 1, data: hoje };
     m.avisos.avisar({ id: `vencimento-1-${hoje}/0`, tipo: "vencimento", numero: 1, texto: "Luz" });
@@ -138,7 +144,7 @@ test("no motor: ler, mudar e fazer hoje pela tela", async () => {
     assert.equal(await clicar("vencimento", { ...luz, acao: "resolver" }, "http://outro.site"), 403);
     assert.equal(await clicar("mensagem", { id: "pergunta-1", texto: "O que eu tenho que fazer hoje?" }), 202);
     while (m.estado().execucao) await new Promise((ok) => setTimeout(ok, 20));
-    assert.match(m.estado().mensagens.at(-1)!.texto, /0 de 2 feitas\.\n\nA agenda ainda não foi configurada[\s\S]*\*\*Para hoje\*\*\n- Luz \(vence hoje\)\n- Ler\n/);
+    assert.match(m.estado().mensagens.at(-1)!.texto, /: 2 para fazer\.\n\nA agenda ainda não foi configurada[\s\S]*\*\*Para hoje\*\*\n- Luz \(vence hoje\)\n- Ler\n/);
     assert.equal(await clicar("refeicao", { texto: "1 ovo", refeicao: "almoço" }), 409); // sem a Nutrição instalada
     const incluir = (mais: object) => clicar("roteiro", { acao: "incluir", dia: amanha, minutos: 30, ...mais });
     assert.deepEqual([await incluir({}), await incluir({ tarefa: 1, projeto: 2 }), await incluir({ tarefa: 1, minutos: 5 }), await incluir({ tarefa: 1 }), await incluir({ tarefa: 1 })], [400, 400, 400, 200, 409]);

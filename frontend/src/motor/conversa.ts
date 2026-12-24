@@ -101,6 +101,9 @@ export function sobreOPedido(texto: string): "sim" | "nao" | "corrigir" {
   return /^(n|nao|nega|negar|negado|cancela|cancelar|deixa|deixa pra la|esquece|nao precisa|nao quero)$/.test(t) ? "nao" : "corrigir";
 }
 
+/** "Concluir: [3] Relatório": no pedido, o número é só das ferramentas. */
+export const semNumero = (texto: string) => texto.replace(/^((?:\p{L}+: )?)\[\d+\] /u, "$1");
+
 /** O botão só abre a Google Agenda, seja qual for o endereço recebido. */
 export function abreAGoogleAgenda(link: string): boolean {
   return link.startsWith("https://calendar.google.com/calendar/render?");

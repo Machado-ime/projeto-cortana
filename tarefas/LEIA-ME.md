@@ -15,6 +15,7 @@ python3 tarefas/tarefas.py editar 1 --prazo amanhã --descricao "Entregar o rela
 python3 tarefas/tarefas.py apagar 1
 ```
 
+- `listar` separa em atrasadas, hoje, próximos 7 dias, depois e sem prazo. Sem prazo, vale o dia do lembrete.
 - Prazos: `hoje`, `amanhã`, dia da semana, `25/12` ou `25/12/2026`.
 - `editar` muda só o que você mandar. `--sem-prazo` e `--sem-lembrete` tiram.
 - `apagar` não tem volta. O que você já fez é `concluir`.

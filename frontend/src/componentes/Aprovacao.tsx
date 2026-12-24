@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import type { Pedido } from "../motor/conversa";
+import { semNumero, type Pedido } from "../motor/conversa";
 
 type Decidir = (aprovar: boolean, correcao?: string, marcados?: number[]) => Promise<void>;
 
@@ -20,7 +20,7 @@ export function Aprovacao({ pedido, ligada, aoDecidir }: { pedido: Pedido; ligad
       {itens ? (
         <ul className="itens-do-pedido">
           {itens.map((texto, n) => {
-            const [nome, ...detalhes] = texto.split("\n");
+            const [nome, ...detalhes] = semNumero(texto).split("\n");
             return (
               <li key={n}><label>
                 <input type="checkbox" checked={!fora.includes(n)} disabled={enviando} onChange={() => setFora((f) => (f.includes(n) ? f.filter((x) => x !== n) : [...f, n]))} />
@@ -29,7 +29,7 @@ export function Aprovacao({ pedido, ligada, aoDecidir }: { pedido: Pedido; ligad
             );
           })}
         </ul>
-      ) : <p className="detalhe-do-pedido" tabIndex={0}>{pedido.detalhe}</p>}
+      ) : <p className="detalhe-do-pedido" tabIndex={0}>{semNumero(pedido.detalhe)}</p>}
       {correcao === undefined ? (
         <div className="acoes">
           <button type="button" className="discreto aprovar" disabled={parado || marcados?.length === 0} onClick={() => void decidir(true)}>

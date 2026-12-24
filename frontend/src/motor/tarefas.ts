@@ -47,6 +47,11 @@ export function nomeDoDia(dia: string, hoje: string): string {
   const [a, m, d] = dia.split("-");
   return `${NOMES[semana(dia)].slice(0, 3)} ${d}/${m}${a === hoje.slice(0, 4) ? "" : `/${a}`}`;
 }
+/** "às 14:05", "ontem, às 14:05" ou "sex 25/12, às 14:05". Só para o que é lido na hora: guardado, o "ontem" envelhece. */
+export function diaEHora(ms: number, agora = new Date()): string {
+  const d = new Date(ms), dia = nomeDoDia(chave(d), chave(agora));
+  return `${dia === "hoje" ? "" : `${dia}, `}às ${d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+}
 
 /** Na ordem do dia. O nome curto cabe embaixo da bolinha. */
 export const REFEICOES: [nome: string, curto: string][] = [["café da manhã", "café"], ["colação", "colação"], ["almoço", "almoço"], ["lanche", "lanche"], ["jantar", "jantar"], ["ceia", "ceia"]];

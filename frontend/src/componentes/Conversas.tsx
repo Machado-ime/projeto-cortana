@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Antiga } from "../motor/conversa";
+import { diaEHora } from "../motor/tarefas";
 import { buscarConversas, pedir, type Cortana } from "../usarCortana";
-
-const quando = (ms: number) => new Date(ms).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** As conversas guardadas neste computador: procurar, voltar a uma e apagar. */
 export function ConversasAnteriores({ cortana, aoAbrir }: { cortana: Cortana; aoAbrir: () => void }) {
@@ -34,7 +33,7 @@ export function ConversasAnteriores({ cortana, aoAbrir }: { cortana: Cortana; ao
       {!lista.length && <p>{busca ? "Nenhuma conversa com esse texto." : "Nenhuma ainda. Quando você começa uma nova, a atual vem para cá."}</p>}
       <ul>{lista.map((c) => (
         <li key={c.id}>
-          <span>{c.titulo}<small>{c.trecho ? `${quando(c.fim)}: ${c.trecho}` : `${quando(c.fim)}, ${c.quantas} ${c.quantas === 1 ? "mensagem" : "mensagens"}`}</small></span>
+          <span>{c.titulo}<small>{c.trecho ? `${diaEHora(c.fim)}: ${c.trecho}` : `${diaEHora(c.fim)}, ${c.quantas} ${c.quantas === 1 ? "mensagem" : "mensagens"}`}</small></span>
           <span className="acoes">
             {apagando === c.id
               ? <><button type="button" className="discreto" onClick={() => apagar(c.id)}>Sim, apagar</button><button type="button" className="discreto" onClick={() => setApagando(undefined)}>Cancelar</button></>

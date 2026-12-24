@@ -2,10 +2,19 @@
 
 type Parte = { total: number; livre: number };
 export type Leitura = {
-  sistema: string; processador: string; nucleos: number; cpu: number; memoria: Parte; ligadoHa: number;
+  sistema: string; processador: string; cpu: number; memoria: Parte; ligadoHa: number;
   discos: ({ letra: string } & Parte)[]; atividadeDoDisco: number; rede: { desce: number; sobe: number };
   bateria: { carga: number; tomada: boolean } | null; programas: { nome: string; memoria: number }[]; ubuntu?: Parte;
 };
+
+/** Uma das coisas que a Cortana usa: a agenda, o Gmail, a Nutrição... */
+export type Ligacao = { nome: string; situacao: string; atencao?: true };
+
+/** "claude-nome-4-2" vira "Claude Nome 4.2". */
+export function nomeDoModelo(modelo: string): string {
+  const [, nome, a, b] = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?=$|-|\[)/.exec(modelo) ?? [];
+  return nome ? `Claude ${nome[0].toUpperCase()}${nome.slice(1)} ${b ? `${a}.${b}` : a}` : modelo;
+}
 
 const numero = (n: number, casas: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: casas });
 /** 1 GB = 1024 MB, como o Windows mostra. */

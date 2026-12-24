@@ -28,7 +28,7 @@ export const SEMANA: Janela = (agora) => {
 
 /** O texto de "resumo.py semana" com títulos e listas, para ler na tela. */
 export function arrumarSemana(saida: string): string {
-  return arrumar(saida).replace(/^RESUMO DA SEMANA: (.*)$/m, "## Resumo da semana: $1").replace(/^== (.*) ==$/gm, "### $1");
+  return arrumar(saida).replace(/^RESUMO DA SEMANA: (.*)$/m, "## Resumo da semana: $1").replace(/^== (.)(.*) ==$/gm, (_, a: string, resto: string) => `### ${a}${resto.toLowerCase()}`);
 }
 /** Alguma parte não foi lida? */
 export const temFalha = (saida: string) => /^FALHOU, /m.test(saida);

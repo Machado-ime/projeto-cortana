@@ -33,7 +33,7 @@ describe("linha do dia", () => {
     expect(linhaDoDia({ lido: true, proximo }, em(18, 25))).toBe("Em 1 h 35 min, às 20:00: Judô");
     expect(linhaDoDia({ lido: true, atual: { titulo: "Banca", ate: em(19).getTime() }, proximo }, em(18, 25))).toBe("Agora, até 19:00: Banca");
     expect(linhaDoDia({ lido: true, proximo }, em(23, 50, 22))).toBe("Amanhã, às 20:00: Judô");
-    expect(linhaDoDia({ lido: true, proximo }, em(9, 0, 20))).toMatch(/^Qua\.?, 23\/12, às 20:00: Judô$/);
+    expect(linhaDoDia({ lido: true, proximo }, em(9, 0, 20))).toBe("Qua 23/12, às 20:00: Judô");
   });
   it("sem leitura, não parece dia livre", () => {
     expect(linhaDoDia({ lido: false }, em(9))).toBe("Agenda ainda não lida");
@@ -42,6 +42,6 @@ describe("linha do dia", () => {
   });
   it("diz quando o plano renova", () => {
     expect(renovacao(em(21, 30).getTime(), em(18))).toBe("Renova às 21:30");
-    expect(renovacao(em(22, 0, 25).getTime(), em(18))).toMatch(/^Renova sex\.?, 25\/12, às 22:00$/);
+    expect(renovacao(em(22, 0, 25).getTime(), em(18))).toBe("Renova sex 25/12, às 22:00");
   });
 });

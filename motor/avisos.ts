@@ -104,7 +104,7 @@ export class Avisos {
           const marcado = new Date(v.lembrete);
           const quando = marcado.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
           const atrasado = agora.getTime() - marcado.getTime() > ATRASO ? ` (atrasado, era para ${quando})` : "";
-          this.entregar({ id: v.id, tipo: "tarefa", numero: v.numero, texto: `Lembrete${atrasado}: [${v.numero}] ${limpar(v.descricao)}` }, agora);
+          this.entregar({ id: v.id, tipo: "tarefa", numero: v.numero, texto: `Lembrete${atrasado}: ${limpar(v.descricao)}` }, agora);
           await this.rodar(TAREFAS, ["avisado", String(v.numero), v.lembrete]);
         }
       });

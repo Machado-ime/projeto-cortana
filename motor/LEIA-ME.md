@@ -58,7 +58,7 @@ Peça "me organiza" ou "o que eu faço hoje?". Ela escolhe de 1 a 3 coisas, da l
 - **Fechar o dia:** o que não foi feito vai para amanhã, volta para a lista ou é dado como feito, com um clique. Se sobrou algo, às 21h chega um aviso no sino, sem voz.
 - **Esvaziar a cabeça:** conte tudo de uma vez, fora de ordem. Ela separa em tarefas, rotinas, contas e compromissos, e pede um só Aprovar para as tarefas (`skills/esvaziar-a-cabeca`).
 - No resumo da semana sai quanto do planejado foi feito e o próximo passo de cada projeto.
-- As tarefas dos projetos são copiadas enquanto o OpenProject está ligado, para valer com ele desligado: a cada 10 minutos, depois de uma mudança pela conversa e antes de desligar.
+- As tarefas dos projetos são copiadas enquanto o OpenProject está ligado, para valer com ele desligado: a cada 10 minutos, depois de uma mudança pela conversa e antes de desligar. É essa cópia (`/motor/projetos`) que o painel Projetos mostra.
 - **Para o HUD:** `roteiros`, no estado, traz hoje e amanhã. O clique vai para `/motor/roteiro`, com `dia`, `acao` (`aprovar`, `descartar`, `feito`, `desfazer`, `tirar`, `mover`, `levar`, `reajustar`), `id` e `de` (hora nova). `levar` passa o item, ou todos os que sobraram, para o dia `para`; `reajustar` encaixa o que atrasou no resto do dia. `incluir` põe uma `tarefa` ou um passo de `projeto`, pelo número, no primeiro espaço livre, com `minutos`.
 
 ## Painel Tarefas
@@ -82,7 +82,7 @@ Com a tela aberta, o motor deixa um Claude aberto antes da pergunta (`aberto.ts`
 
 ## Respostas instantâneas
 
-Perguntas simples são respondidas pelo código, na hora, sem o Claude: o dia ("o que eu tenho que fazer hoje?"), a agenda (hoje, amanhã, semana), as tarefas abertas e os vencimentos. O dia é o mesmo do painel Tarefas, só com o que falta, e a agenda é lida de novo na hora. Só vale se a frase inteira for reconhecida; qualquer palavra a mais vai para o Claude, que recebe essas respostas junto com a mensagem seguinte. Se a leitura falhar, aparece a falha. As frases estão em `instantaneas.ts`.
+Perguntas simples são respondidas pelo código, na hora, sem o Claude: o dia ("o que eu tenho que fazer hoje?"), a agenda (hoje, amanhã, semana), as tarefas abertas e os vencimentos. O dia é o mesmo do painel Tarefas, só com o que falta, e a agenda é lida de novo na hora. Só vale se a frase inteira for reconhecida; qualquer palavra a mais vai para o Claude, que recebe essas respostas junto com a mensagem seguinte. Se a leitura falhar, aparece a falha. O número de cada tarefa, que só serve para as ferramentas, não aparece. As frases estão em `instantaneas.ts`.
 
 ## Arquivos anexados
 
@@ -111,7 +111,9 @@ O motor confere os lembretes a cada 30 segundos e os vencimentos a cada 10 minut
 
 ## Painel Sistema
 
-O motor roda no Ubuntu, que só enxerga a própria fatia do computador. Por isso, quem mede é o PowerShell do Windows: processador, memória, armazenamento, bateria, rede e os programas que mais ocupam memória. Só lê, a cada 3 segundos, e só com o painel aberto e a aba visível; ao fechar, o PowerShell termina. Os números ficam neste computador e não vão para o Claude. Temperatura e placa de vídeo não aparecem: a primeira costuma exigir administrador, e a segunda pesaria mais.
+`/motor/ligacoes` diz como está cada coisa que ela usa: agenda, e-mail, Nutrição, projetos e celular.
+
+O motor roda no Ubuntu, que só enxerga a própria fatia do computador. Por isso, quem mede o computador é o PowerShell do Windows: processador, memória, disco, bateria, rede e os programas que mais ocupam memória. Só lê, a cada 3 segundos, e só com o painel aberto e a aba visível; ao fechar, o PowerShell termina. Os números ficam neste computador e não vão para o Claude. Temperatura e placa de vídeo não aparecem: a primeira costuma exigir administrador, e a segunda pesaria mais.
 
 O que mostrar segue o [Ward](https://github.com/Rudolf-Barbu/Ward) (Java, MIT), sem código copiado.
 

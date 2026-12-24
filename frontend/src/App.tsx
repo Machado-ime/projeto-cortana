@@ -116,10 +116,12 @@ export function App() {
             aoEscrever={(texto) => { setRascunho({ texto }); if (matchMedia("(max-width: 1020px)").matches) abrir(); }} />
         ) : (
           <>
-            {esfera}
+            <div className="palco">
+              {esfera}
+              {modulo && <Detalhe key={modulo} modulo={modulo} cortana={cortana} aoFechar={() => abrir()} />}
+            </div>
             <div className="estado">{situacao}{conexao === "conectada" && <LinhaDoDia dia={cortana.conversa.dia} />}</div>
             {ouvir}
-            {modulo && <Detalhe key={modulo} modulo={modulo} cortana={cortana} aoFechar={() => abrir()} />}
           </>
         )}
       </main>

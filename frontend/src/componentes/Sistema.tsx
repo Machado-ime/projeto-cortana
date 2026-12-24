@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { renovacao } from "../motor/novidades";
-import { duracao, nomeDoPrograma, tamanho, uso, velocidade, type Leitura } from "../motor/sistema";
+import { duracao, nomeDoModelo, nomeDoPrograma, tamanho, uso, velocidade, type Leitura, type Ligacao } from "../motor/sistema";
 import type { Plano } from "../motor/conversa";
-import type { Cortana } from "../usarCortana";
+import { buscar, type Cortana } from "../usarCortana";
 
 /** Recebe os números enquanto o painel está aberto e a aba, visível. */
 function usarSistema(): { leitura?: Leitura; falha?: string } {
@@ -42,15 +42,19 @@ function UsoDoPlano({ plano }: { plano?: Plano }) {
     <>
       <h3>Plano do Claude <small>o mesmo limite do Claude Code e do claude.ai</small></h3>
       {!janelas.length && <p>Aparece depois da primeira resposta da Cortana.</p>}
-      {janelas.map((j) => (j.volta > agora.getTime()
-        ? <Medidor key={j.nome} nome={j.nome} valor={j.uso} alto={j.uso >= 85 ? "perto do fim" : undefined} detalhe={renovacao(j.volta, agora)} />
-        : <p key={j.nome}>{j.nome}: já renovou. O valor novo vem com a próxima resposta.</p>))}
+      <div className="medidores">
+        {janelas.map((j) => (j.volta > agora.getTime()
+          ? <Medidor key={j.nome} nome={j.nome} valor={j.uso} alto={j.uso >= 85 ? "perto do fim" : undefined} detalhe={renovacao(j.volta, agora)} />
+          : <p key={j.nome}>{j.nome}: já renovou. O valor novo vem com a próxima resposta.</p>))}
+      </div>
     </>
   );
 }
 
 export function Sistema({ cortana }: { cortana: Cortana }) {
   const { leitura: l, falha } = usarSistema();
+  const [ligacoes, setLigacoes] = useState<Ligacao[]>();
+  useEffect(() => { if (cortana.conexao === "conectada") void buscar<Ligacao[]>("ligacoes").then(setLigacoes, () => {}); }, [cortana.conexao, cortana.conversa.mensagens]);
   return (
     <div className="sistema" tabIndex={0}>
       {falha && <p role="alert">{falha} Feche e abra este painel para tentar de novo.</p>}
@@ -58,33 +62,33 @@ export function Sistema({ cortana }: { cortana: Cortana }) {
       {l && (
         <>
           <h3>Computador <small>{l.sistema.replace("Microsoft ", "")}</small></h3>
-          <Medidor nome="Processador" valor={l.cpu} alto={l.cpu >= 90 ? "no limite" : undefined} detalhe={`${l.processador.replace(/\((R|TM)\)/g, "")}, ${l.nucleos} núcleos lógicos`} />
-          <Medidor nome="Memória" valor={uso(l.memoria)} alto={uso(l.memoria) >= 90 ? "quase cheia" : undefined} detalhe={`${tamanho(l.memoria.livre)} livres de ${tamanho(l.memoria.total)}`} />
-          {l.discos.map((d) => (
-            <Medidor key={d.letra} nome={`Armazenamento ${d.letra}`} valor={uso(d)} alto={uso(d) >= 90 ? "quase cheio" : undefined} detalhe={`${tamanho(d.livre)} livres de ${tamanho(d.total)}`} />
-          ))}
-          {l.bateria && <Medidor nome="Bateria" valor={l.bateria.carga} alto={l.bateria.carga <= 20 && !l.bateria.tomada ? "baixa" : undefined} detalhe={l.bateria.tomada ? "Na tomada" : "Fora da tomada"} />}
+          <div className="medidores">
+            <Medidor nome="Processador" valor={l.cpu} alto={l.cpu >= 90 ? "no limite" : undefined} detalhe={l.processador.replace(/\((R|TM)\)|^\d+th Gen /g, "")} />
+            <Medidor nome="Memória" valor={uso(l.memoria)} alto={uso(l.memoria) >= 90 ? "quase cheia" : undefined} detalhe={`${tamanho(l.memoria.livre)} livres de ${tamanho(l.memoria.total)}`} />
+            {l.discos.map((d) => (
+              <Medidor key={d.letra} nome={`Disco ${d.letra}`} valor={uso(d)} alto={uso(d) >= 90 ? "quase cheio" : undefined} detalhe={`${tamanho(d.livre)} livres de ${tamanho(d.total)}`} />
+            ))}
+            {l.bateria && <Medidor nome="Bateria" valor={l.bateria.carga} alto={l.bateria.carga <= 20 && !l.bateria.tomada ? "baixa" : undefined} detalhe={l.bateria.tomada ? "Na tomada" : "Fora da tomada"} />}
+          </div>
           <dl>
             <dt>Internet</dt><dd>recebendo {velocidade(l.rede.desce)}, enviando {velocidade(l.rede.sobe)}</dd>
-            <dt>Disco</dt><dd>{Math.round(l.atividadeDoDisco)}% do tempo ocupado</dd>
+            <dt>Disco em uso</dt><dd>{Math.round(l.atividadeDoDisco)}% do tempo</dd>
             <dt>Ligado há</dt><dd>{duracao(l.ligadoHa)}</dd>
           </dl>
           {l.programas.length > 0 && (
-            <>
-              <h3>Quem mais usa memória</h3>
+            <details>
+              <summary>Quem mais usa memória</summary>
               <dl className="programas">{l.programas.map((p) => <div key={p.nome}><dt>{nomeDoPrograma(p.nome)}</dt><dd>{tamanho(p.memoria)}</dd></div>)}</dl>
-            </>
+            </details>
           )}
         </>
       )}
       <UsoDoPlano plano={cortana.conversa.plano} />
-      <h3>Cortana <small>dentro do Ubuntu</small></h3>
+      <h3>Ligações <small>o que a Cortana usa</small></h3>
       <dl>
-        {l?.ubuntu && <><dt>Memória</dt><dd>{tamanho(l.ubuntu.total - l.ubuntu.livre)} em uso, de até {tamanho(l.ubuntu.total)} que o Ubuntu pode pegar do Windows</dd></>}
-        <dt>Motor</dt><dd>{cortana.conexao === "conectada" ? "no ar, neste computador" : "sem conexão"}</dd>
-        <dt>Modelo</dt><dd>{cortana.conversa.modelo || "desconhecido"}</dd>
-        <dt>Conta</dt><dd>login do seu plano do Claude</dd>
-        <dt>Mudanças</dt><dd>só com o seu clique em Aprovar</dd>
+        {ligacoes?.map((x) => <Fragment key={x.nome}><dt>{x.nome}</dt><dd className={x.atencao && "alerta"}>{x.situacao}</dd></Fragment>)}
+        <dt>Respostas</dt><dd>{nomeDoModelo(cortana.conversa.modelo) || "ainda não sei o modelo"}, pelo seu plano</dd>
+        {l?.ubuntu && <><dt>Ubuntu</dt><dd>{tamanho(l.ubuntu.total - l.ubuntu.livre)} de memória, de até {tamanho(l.ubuntu.total)}</dd></>}
       </dl>
     </div>
   );

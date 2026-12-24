@@ -51,7 +51,7 @@ test("lembretes: listar e adiar", async () => {
   const s = sino(), l = criarAcoesDeLembretes(a, s);
   await rodar(TAREFAS, ["lembrar", "1", "25/12/2099 14:30"]);
   assert.match(await l.adiar(1, 60), /15:30/);
-  assert.equal(vistos[0], "Adiar lembrete\n[1] Tarefa 1\nAdiar: 60 min");
+  assert.equal(vistos[0], "Adiar lembrete\nTarefa 1\nAdiar: 60 min");
   assert.match(await l.lembretes(), /15:30 +\[1\]/);
   await assert.rejects(l.adiar(9, 60), /Não existe/);
   assert.deepEqual(s.saiu, ["tarefa 1"]); // adiou pela conversa: o aviso sai do sino
@@ -97,8 +97,8 @@ test("cada lembrete sai uma vez, sobrevive a reinício e volta quando adiado", a
   await Promise.all([a.conferir(), a.conferir()]); // o relógio não se atropela
   await a.conferir(); await novo().conferir();
   assert.equal(vistos.length, 2);
-  assert.match(vistos[0], /^Lembrete \(atrasado, era para .+\): \[2\] Tarefa 2$/);
-  assert.equal(vistos[1], "Lembrete: [1] Tarefa 1");
+  assert.match(vistos[0], /^Lembrete \(atrasado, era para .+\): Tarefa 2$/);
+  assert.equal(vistos[1], "Lembrete: Tarefa 1");
   assert.equal(statSync(arquivo).mode & 0o777, 0o600);
   const b = novo();
   const [um, dois] = [1, 2].map((n) => b.naoLidos().find((x) => x.numero === n)!.id);
@@ -179,7 +179,7 @@ test("no motor: o aviso entra na conversa uma vez, e o clique responde", async (
   await m.ligar();
   try {
     await m.avisos.conferir(); await m.avisos.conferir();
-    assert.deepEqual(m.estado().mensagens.map((x) => [x.de, x.texto]), [["aviso", "Lembrete: [1] Tarefa 1"]]);
+    assert.deepEqual(m.estado().mensagens.map((x) => [x.de, x.texto]), [["aviso", "Lembrete: Tarefa 1"]]);
     const { id } = m.estado().avisos[0];
     const clicar = (dados: unknown, origin = "http://localhost:5197") => new Promise<number>((ok, falha) => {
       request({ host: "127.0.0.1", port: 5197, path: "/motor/aviso", method: "POST", headers: { host: "localhost:5197", origin, "content-type": "application/json" } },

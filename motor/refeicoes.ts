@@ -7,9 +7,12 @@ import { homedir } from "node:os";
 import { maiuscula, nomeDoDia, type Entendida, type Refeicoes } from "../frontend/src/motor/tarefas.ts";
 import { limpar } from "./ferramentas.ts";
 
+const endereco = () => `http://127.0.0.1:${process.env.MEAL_PLANNER_PORTA || 5180}/`;
+export const nutricaoNoAr = () => fetch(endereco(), { signal: AbortSignal.timeout(2_000) }).then(() => true, () => false);
+
 async function api(rota: string, corpo?: object): Promise<any> {
   const chave = await readFile(`${process.env.MEAL_PLANNER_SEGREDOS || `${homedir()}/.config/cortana/meal-planner`}/cortana.token`, "utf-8");
-  const r = await fetch(`http://127.0.0.1:${process.env.MEAL_PLANNER_PORTA || 5180}/api/${rota}`, {
+  const r = await fetch(`${endereco()}api/${rota}`, {
     headers: { authorization: `Bearer ${chave.trim()}`, "content-type": "application/json" }, redirect: "error", signal: AbortSignal.timeout(4_000), ...(corpo && { method: "POST", body: JSON.stringify(corpo) }),
   });
   if (r.status === 404 && rota.startsWith("plano?")) return { refeicoes: [] }; // semana sem planejamento

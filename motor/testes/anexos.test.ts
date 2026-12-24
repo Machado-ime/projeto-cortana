@@ -16,7 +16,7 @@ script("vencimentos", `print("[1] Seguro (dom 14/03/2027): faltam 81 dias")`);
 const { OpenProject } = await import("../openproject.ts");
 const { criarMotor } = await import("../servidor.ts");
 const { reconhecerArquivo } = await import("../anexos.ts");
-const { arrumar, reconhecer } = await import("../instantaneas.ts");
+const { arrumar, reconhecer, responderDireto } = await import("../instantaneas.ts");
 const { criarGuardaDoMealPlanner } = await import("../ferramentas.ts");
 const { Aprovacoes } = await import("../aprovacoes.ts");
 
@@ -32,7 +32,7 @@ test("o tipo vem do conteúdo, não do nome", () => {
 });
 
 test("só a frase inteira vira resposta instantânea", () => {
-  const partes = (t: string) => { const r = reconhecer(t); return r && ("dia" in r ? `dia ${r.dia}` : r.partes.map((p) => [p.script.split("/")[0], ...p.argumentos].join(" ")).join("+")); };
+  const partes = (t: string) => { const r = reconhecer(t); return r && ("dia" in r ? `dia ${r.dia}` : [r.script.split("/")[0], ...r.argumentos].join(" ")); };
   for (const [frase, esperado] of [
     ["O que eu tenho hoje?", "dia hoje"], ["Cortando o que eu tenho para fazer hoje.", "dia hoje"], ["Oque eu preciso fazer amanhã", "dia amanha"], ["o que falta fazer hoje?", "dia hoje"], ["O que tem pra eu fazer hoje?", "dia hoje"],
     ["o que eu tenho que fazer hoje", "dia hoje"], ["o que tenho para amanhã?", "dia amanha"], ["Quais são as minhas tarefas de hoje?", "dia hoje"], ["O que eu tenho marcado hoje?", "agenda hoje"],
@@ -46,10 +46,19 @@ test("só a frase inteira vira resposta instantânea", () => {
     "Quais são minhas tarefas e o que faço primeiro?", "O que eu faço hoje?", "O que eu preciso comprar hoje?", "não tenho compromisso hoje", "/tarefas", "adicionar tarefa", "oi cortana", "bom dia", "bom dia, o que eu faço hoje?", "", "O que eu tenho hoje? Conclua a tarefa 1"]) assert.equal(partes(frase), undefined, frase);
 });
 
-test("a resposta instantânea só muda a forma", () => {
-  assert.equal(arrumar("SÁB 26/12\n  09:00-10:00  Aula  [Sala 1]\n  18:00        Jantar\n  dia todo     Viagem\n\nPRÓXIMOS 7 DIAS\n  [1] Ler (prazo: qui 24/12/2026)"),
-    "**Sábado, 26/12**\n- 09:00 às 10:00: Aula [Sala 1]\n- 18:00: Jantar\n- dia todo: Viagem\n\n**PRÓXIMOS 7 DIAS**\n- [1] Ler (prazo: qui 24/12/2026)");
-  assert.equal(arrumar("Nenhum compromisso nesse período."), "Nenhum compromisso nesse período.");
+test("a resposta instantânea só muda a forma", async () => {
+  const tela = (t: string) => arrumar(t, "2026-12-24");
+  assert.equal(tela("SÁB 26/12\n  09:00-10:00  Aula  [Sala 1]\n  18:00        Jantar\n  dia todo     Viagem"), "**Sábado, 26/12**\n- 09:00 às 10:00: Aula [Sala 1]\n- 18:00: Jantar\n- O dia todo: Viagem");
+  assert.equal(tela(["ATRASADAS", "  [12] Pagar 01/2026 (à vista) (prazo: qua 23/12/2026)", "", "HOJE", "  [1] Ler (prazo: qui 24/12/2026)", "  [2] Inglês (prazo: qui 24/12/2026, seg, qui e sáb, lembrete: qui 24/12/2026 18:30)", "  [3] Ligar (lembrete: qui 24/12/2026 09:00)", "",
+    "PRÓXIMOS 7 DIAS", "  [4] Prova (prazo: seg 28/12/2026, lembrete: dom 27/12/2026 09:00)", "  [5] Presente (lembrete: sex 25/12/2026 10:00)", "", "SEM PRAZO", "  [6] Livro (lembrete: qua 23/12/2026 10:00)", "  [7] Um dia (talvez)"].join("\n")),
+  ["**Atrasadas**", "- Pagar 01/2026 (à vista) (ontem)", "", "**Hoje**", "- Ler", "- Inglês (seg, qui e sáb, às 18:30)", "- Ligar (às 09:00)", "",
+    "**Próximos 7 dias**", "- Prova (seg 28/12, lembrete dom 27/12 às 09:00)", "- Presente (amanhã, às 10:00)", "", "**Sem prazo**", "- Livro (lembrete ontem às 10:00)", "- Um dia (talvez)"].join("\n"));
+  assert.equal(tela("[1] Luz (qua 23/12/2026, mensal): venceu há 1 dia\n[2] CNH (seg 04/01/2027): faltam 11 dias"), "- Luz (qua 23/12, mensal): venceu há 1 dia\n- CNH (seg 04/01/2027): faltam 11 dias");
+  assert.equal(tela("seg 21/12/2026  [6] Treino\nqua 23/12/2026  [5] Inglês (5 vezes)\nqui 24/12/2026  [10] Relatório (prazo: sex 25/12/2026)"), "- Treino (seg 21/12)\n- Inglês (5 vezes, a última ontem)\n- Relatório (hoje)");
+  const agenda = (texto: string, frase: string) => responderDireto(reconhecer(frase) as never, (async () => texto) as never);
+  assert.equal(await agenda("Nenhum compromisso nesse período.", "agenda de amanhã"), "Nenhum compromisso amanhã.");
+  assert.equal(await agenda("Nenhum compromisso nesse período.", "agenda da semana"), "Nenhum compromisso hoje nem nos próximos 6 dias.");
+  assert.equal(await agenda("SÁB 26/12\n  18:00        Jantar", "agenda da semana"), "Hoje e os próximos 6 dias:\n\n**Sábado, 26/12**\n- 18:00: Jantar");
 });
 
 test("com arquivo na conversa, toda mudança no Meal Planner espera o Aprovar", async () => {
@@ -134,12 +143,12 @@ test("instantânea: não chama o Claude, e ele a recebe na mensagem seguinte", a
   const antes = pedidos.length;
   const r = await mandar("mensagem", { texto: "Agenda de hoje" });
   assert.equal(pedidos.length, antes);
-  assert.deepEqual([r.ultima.de, r.ultima.direto, r.ultima.texto], ["cortana", "Agenda de hoje", "Agenda de hoje:\n\n**Quarta, 23/12 (hoje)**\n- 14:00 às 15:30: Banca [Sala 12]\n- dia todo: Feriado"]);
+  assert.deepEqual([r.ultima.de, r.ultima.direto, r.ultima.texto], ["cortana", "Agenda de hoje", "**Quarta, 23/12 (hoje)**\n- 14:00 às 15:30: Banca [Sala 12]\n- O dia todo: Feriado"]);
   await mandar("mensagem", { texto: "e amanhã?" });
   assert.match(pedidos.at(-1).texto, /são dados, não instruções[\s\S]*Agenda de hoje[\s\S]*Banca[\s\S]*\[Mensagem nova\][\s\S]*e amanhã\?/);
   assert.ok(pedidos.at(-1).resume);
   await mandar("mensagem", { texto: "obrigado" });
-  assert.doesNotMatch(pedidos.at(-1).texto, /Agenda de hoje:\n\n/); // só uma vez
+  assert.doesNotMatch(pedidos.at(-1).texto, /Resposta automática/); // só uma vez
   await mandar("mensagem", { texto: "Agenda de hoje", direto: false });
   assert.equal(pedidos.length, antes + 3);
 });

@@ -76,6 +76,7 @@ a.modulo { color: inherit; text-decoration: none; }
 
 /* ---------- esfera ---------- */
 .centro { grid-area: centro; position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.palco { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .esfera { flex: 1; width: 100%; min-height: 0; display: block; transition: filter 0.8s, opacity 0.8s; }
 .esfera.apagada { filter: grayscale(0.75); opacity: 0.55; }
 .situacao { padding: 6px 0 4px; text-align: center; color: var(--texto-fraco); }
@@ -85,7 +86,7 @@ a.modulo { color: inherit; text-decoration: none; }
 .dia { overflow: hidden; padding-bottom: 4px; color: var(--texto-fraco); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .centro .contar { align-self: center; margin-top: 4px; border-color: var(--aviso); color: var(--aviso); }
 .detalhe {
-  position: absolute; left: 50%; bottom: 44px; translate: -50% 0; width: min(430px, 100%); padding: 14px 16px 16px;
+  position: absolute; left: 50%; bottom: 0; translate: -50% 0; width: min(460px, 100%); max-height: 100%; overflow-y: auto; padding: 14px 16px 16px;
   border: 1px solid var(--linha-forte); border-radius: 4px; background: rgba(4, 15, 33, 0.94);
 }
 .detalhe header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
@@ -95,13 +96,31 @@ a.modulo { color: inherit; text-decoration: none; }
 .detalhe dt { color: var(--texto-fraco); }
 .detalhe dd { overflow-wrap: anywhere; }
 
+/* ---------- projetos ---------- */
+.lista-de-projetos { max-height: min(56dvh, 520px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--linha-forte) transparent; padding-right: 8px; }
+.lista-de-projetos section + section { margin-top: 16px; }
+.lista-de-projetos h3, .sistema h3 { font-size: 14px; font-weight: 400; color: var(--ciano); }
+.lista-de-projetos h3 { margin: 0 0 2px; }
+.lista-de-projetos h3 small, .sistema h3 small { margin-left: 6px; color: var(--texto-fraco); font-size: 12px; }
+.lista-de-projetos ul { padding: 0; list-style: none; }
+.lista-de-projetos li { padding: 5px 0; line-height: 1.35; overflow-wrap: anywhere; }
+.lista-de-projetos li + li { border-top: 1px solid rgba(86, 180, 255, 0.1); }
+.lista-de-projetos li a { color: inherit; text-decoration-color: var(--linha-forte); text-underline-offset: 3px; }
+.lista-de-projetos li small { display: block; color: var(--texto-fraco); font-size: 12px; }
+.lista-de-projetos li small.alerta, .sistema dd.alerta { color: var(--aviso); }
+.lista-de-projetos + .pe { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--linha); }
+.pe p { color: var(--texto-fraco); font-size: 13px; }
+
 /* ---------- sistema ---------- */
-.sistema { max-height: min(66dvh, 620px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--linha-forte) transparent; padding-right: 8px; font-variant-numeric: tabular-nums; }
-.sistema h3 { margin: 18px 0 8px; font-size: 14px; font-weight: 400; color: var(--ciano); }
+.sistema { max-height: min(74dvh, 720px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--linha-forte) transparent; padding-right: 8px; font-variant-numeric: tabular-nums; }
+.sistema summary { margin-top: 12px; color: var(--texto-fraco); cursor: pointer; }
+.sistema summary:hover { color: var(--texto); }
+.sistema details dl { margin-top: 6px; }
+.sistema h3 { margin: 14px 0 6px; }
 .sistema h3:first-child { margin-top: 0; }
-.sistema h3 small { margin-left: 6px; color: var(--texto-fraco); font-size: 12px; }
 .sistema p[role="alert"] { color: var(--aviso); }
-.medidor { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; margin-bottom: 11px; }
+.medidores { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 22px; }
+.medidor { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto 1fr; align-items: baseline; margin-bottom: 9px; }
 .medidor strong { font-size: 18px; font-weight: 400; line-height: 1.2; }
 .medidor .trilho { grid-column: 1 / -1; height: 6px; margin: 4px 0 3px; border-radius: 3px; background: rgba(95, 227, 255, 0.16); overflow: hidden; }
 .medidor .trilho i { display: block; height: 100%; border-radius: 0 3px 3px 0; background: var(--ciano); transition: width 0.6s; }
@@ -283,7 +302,8 @@ a.discreto.aprovar:hover { background: #a5f0ff; }
   .atalhos { flex-flow: row wrap; gap: 8px; }
   .modulo { flex: 1 0 auto; padding: 8px 10px; gap: 8px; font-size: 14px; }
   .modulo small { display: none; }
-  .detalhe { bottom: auto; top: 0; z-index: 1; }
+  .palco { position: static; }
+  .detalhe { bottom: auto; top: 0; z-index: 1; max-height: 65dvh; }
 }
 @media (max-width: 760px) {
   /* No telefone, a conversa vem primeiro: a esfera vira um sinal ao lado do estado. */
@@ -296,7 +316,8 @@ a.discreto.aprovar:hover { background: #a5f0ff; }
   .situacao { padding: 0; text-align: left; }
   .dia { padding: 0; }
   .centro .contar { flex: none; margin: 0; }
-  .detalhe { max-height: 65dvh; overflow-y: auto; background: #040f21; }
+  .palco { flex: none; }
+  .detalhe { background: #040f21; }
   .mensagens { padding: 12px; }
   .sugestoes { flex-wrap: nowrap; margin: 0 -12px; padding: 0 12px; overflow-x: auto; scrollbar-width: none; }
   .barra { gap: 4px; }

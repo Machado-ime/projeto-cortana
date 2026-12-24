@@ -2,15 +2,15 @@
 // os vencimentos, respondidas direto dos dados, sem chamar o Claude. Só vale se a
 // frase inteira for reconhecida; qualquer palavra a mais vai para o Claude.
 
+import { chave, maiuscula, nomeDoDia } from "../frontend/src/motor/tarefas.ts";
 import { rodar as rodarScript, TAREFAS } from "./ferramentas.ts";
 import { VENCIMENTOS } from "./lembretes.ts";
 
-type Parte = { titulo: string; script: string; argumentos: string[] };
-/** `dia`: o dia inteiro, como no painel Tarefas (telaDoDia.ts). `partes`: o que os scripts mostram. */
-export type Instantanea = { atividade: string } & ({ dia: "hoje" | "amanha" } | { partes: Parte[] });
+type Leitura = { script: string; argumentos: string[]; titulo?: string };
+/** `dia`: o dia inteiro, como no painel Tarefas (telaDoDia.ts). As outras mostram o que um script leu. */
+export type Instantanea = { atividade: string } & ({ dia: "hoje" | "amanha" } | Leitura);
 
-const agenda = (titulo: string, periodo: string): Parte => ({ titulo, script: "agenda/agenda.py", argumentos: [periodo] });
-const AGENDAS: Record<string, Parte> = { hoje: agenda("Agenda de hoje", "hoje"), amanha: agenda("Agenda de amanhã", "amanha"), semana: agenda("Agenda de hoje e dos próximos 6 dias", "semana") };
+const QUANDO_DA_AGENDA: Record<string, string> = { hoje: "hoje", amanha: "amanhã", semana: "hoje nem nos próximos 6 dias" };
 
 const MOSTRE = "(?:(?:quais|qual)(?: sao| e)? |(?:me )?(?:mostra|mostre|lista|liste|listar|ver) )?";
 const QUANDO = "(?:(?:de|para|pra) )?(?:(?:da|na|a|essa|esta|nessa|nesta|dessa|desta) )?(?<quando>hoje|amanha|semana)";
@@ -51,28 +51,42 @@ export function reconhecer(texto: string): Instantanea | undefined {
   const quando = (formas: RegExp[]) => formas.map((r) => r.exec(t)?.groups?.quando).find(Boolean);
   const dia = quando(DO_DIA), agendado = quando(DA_AGENDA);
   if (dia) return { atividade: "Lendo o seu dia", dia: dia as "hoje" | "amanha" };
-  if (agendado) return { atividade: "Lendo a agenda", partes: [AGENDAS[agendado]] };
+  if (agendado) return { atividade: "Lendo a agenda", script: "agenda/agenda.py", argumentos: [agendado], ...(agendado === "semana" && { titulo: "Hoje e os próximos 6 dias" }) };
   const serve = (formas: RegExp[]) => formas.some((r) => r.test(t));
-  if (serve(DAS_TAREFAS)) return { atividade: "Lendo as tarefas", partes: [{ titulo: "Tarefas abertas", script: TAREFAS, argumentos: ["listar"] }] };
-  if (serve(DOS_VENCIMENTOS)) return { atividade: "Lendo os vencimentos", partes: [{ titulo: "Vencimentos", script: VENCIMENTOS, argumentos: ["listar"] }] };
+  if (serve(DAS_TAREFAS)) return { atividade: "Lendo as tarefas", script: TAREFAS, argumentos: ["listar"] };
+  if (serve(DOS_VENCIMENTOS)) return { atividade: "Lendo os vencimentos", script: VENCIMENTOS, argumentos: ["listar"] };
   return undefined;
 }
 
 const DIAS: Record<string, string> = { SEG: "Segunda", TER: "Terça", QUA: "Quarta", QUI: "Quinta", SEX: "Sexta", "SÁB": "Sábado", DOM: "Domingo" };
 
-/** Troca o alinhamento por espaços dos scripts por títulos e listas. Não muda os dados. */
-export function arrumar(saida: string): string {
+const DATA = String.raw`\p{L}{3} \d\d/\d\d/\d{4}`; // "qui 24/12/2026"
+const NOTAS = new RegExp(String.raw` \((?=prazo|lembrete)(?:prazo: (${DATA})(?:, )?)?(.*?)(?:(?:, )?lembrete: (${DATA}) (\d\d:\d\d))?\)$`, "u");
+const FEITA = new RegExp(String.raw`^(${DATA}) {2}\[\d+\] (.*?)(?: \((\d+ vezes)\))?(?: \(prazo: .*\))?$`, "u");
+
+/** Do texto dos scripts para a tela: títulos e listas, as datas como se fala e sem os números das
+ *  tarefas, que só servem aos programas. Não muda os dados. */
+export function arrumar(saida: string, hoje = chave(new Date())): string {
+  const iso = (data: string) => data.slice(-10).split("/").reverse().join("-");
+  // Na lista de hoje, "(prazo: qui 24/12/2026, todo dia, lembrete: qui 24/12/2026 18:30)" vira "(todo dia, às 18:30)".
+  const notas = (_: string, prazo?: string, repete?: string, avisar?: string, hora?: string) => {
+    const lembrete = avisar && iso(avisar), dia = prazo ? iso(prazo) : lembrete! >= hoje ? lembrete : undefined;
+    const juntas = [dia && dia !== hoje && nomeDoDia(dia, hoje), repete, lembrete && (lembrete === dia ? `às ${hora}` : `lembrete ${nomeDoDia(lembrete, hoje)} às ${hora}`)].filter(Boolean).join(", ");
+    return juntas && ` (${juntas})`;
+  };
+  const semAno = new RegExp(String.raw`(\p{L}{3} \d\d/\d\d)/${hoje.slice(0, 4)}`, "gu");
+  const item = (t: string) => `- ${t.trim().replace(/^\[\d+\] /, "").replace(NOTAS, notas).replace(semAno, "$1")
+    .replace(/^(\d\d:\d\d)-(\d\d:\d\d) +/, "$1 às $2: ").replace(/^(\d\d:\d\d) {2,}/, "$1: ").replace(/^dia todo +/, "O dia todo: ").replace(/ {2,}/g, " ")}`;
   return saida.split("\n").map((linha) => {
-    const dia = /^(\S{3}) (\d\d\/\d\d.*)$/.exec(linha);
+    const dia = /^(\S{3}) (\d\d\/\d\d.*)$/.exec(linha), feita = FEITA.exec(linha);
+    if (feita) return `- ${feita[2]} (${feita[3] ? `${feita[3]}, a última ` : ""}${nomeDoDia(iso(feita[1]), hoje)})`;
     if (dia && DIAS[dia[1]]) return `**${DIAS[dia[1]]}, ${dia[2]}**`;
-    if (/^( {2}|\[\d)/.test(linha)) return `- ${linha.trim().replace(/^(\d\d:\d\d)-(\d\d:\d\d) +/, "$1 às $2: ").replace(/^(dia todo|\d\d:\d\d) {2,}/, "$1: ").replace(/ {2,}/g, " ")}`;
-    return /^[\p{Lu}\d ]+$/u.test(linha) ? `**${linha}**` : linha;
+    return /^( {2}|\[\d)/.test(linha) ? item(linha) : /^[\p{Lu}\d ]+$/u.test(linha) ? `**${maiuscula(linha.toLowerCase())}**` : linha;
   }).join("\n");
 }
 
-/** Uma leitura que falha aparece como falha, nunca como dia vazio. Se todas falham, é erro. */
-export async function responderDireto(partes: Parte[], rodar = rodarScript): Promise<string> {
-  const lidas = await Promise.allSettled(partes.map((p) => rodar(p.script, p.argumentos)));
-  if (lidas.every((l) => l.status === "rejected")) throw new Error(lidas.map((l) => (l as PromiseRejectedResult).reason.message).join(" "));
-  return lidas.map((l, i) => `${partes[i].titulo}:\n\n${l.status === "fulfilled" ? arrumar(l.value) : `Não consegui ler. ${l.reason.message}`}`).join("\n\n");
+/** Uma leitura que falha é erro, nunca dia vazio. */
+export async function responderDireto({ script, argumentos, titulo }: Leitura, rodar = rodarScript): Promise<string> {
+  const texto = arrumar(await rodar(script, argumentos)).replace("nesse período", QUANDO_DA_AGENDA[argumentos[0]] ?? "nesse período");
+  return titulo && texto.includes("\n") ? `${titulo}:\n\n${texto}` : texto;
 }

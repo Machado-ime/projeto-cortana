@@ -37,7 +37,7 @@ export function criarAcoesDeLembretes(aprovacoes: Aprovacoes, sino: Sino) {
     concluidas: (dias: number) => rodar(TAREFAS, ["concluidas", "--dias", String(dias)]),
     vencimentos: () => rodar(VENCIMENTOS, ["listar"]),
     async adiar(numero: number, minutos: number) {
-      return mudar("Adiar lembrete", `[${numero}] ${await descricaoDa(numero)}\nAdiar: ${minutos} min`, () => eDepois(rodar(TAREFAS, ["adiar", String(numero), String(minutos)]), () => sino.daTarefa(numero)));
+      return mudar("Adiar lembrete", `${await descricaoDa(numero)}\nAdiar: ${minutos} min`, () => eDepois(rodar(TAREFAS, ["adiar", String(numero), String(minutos)]), () => sino.daTarefa(numero)));
     },
     async adicionarVencimentos(vencimentos: Vencimento[]) {
       const itens = vencimentos.map(({ nome, data, repete }) => {

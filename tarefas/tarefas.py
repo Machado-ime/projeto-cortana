@@ -496,12 +496,18 @@ def montar_lista(tarefas, hoje):
         "SEM PRAZO": [],
     }
     abertas = [t for t in tarefas if not t["concluida"]]
+
+    def quando(tarefa):
+        # Sem prazo, vale o dia do lembrete, se ele ainda não passou.
+        lembrete = (tarefa.get("lembrete") or "")[:10]
+        return tarefa["prazo"] or (lembrete if lembrete >= hoje.isoformat() else "")
+
     # Datas no formato 2026-12-25 ficam na ordem certa mesmo como texto.
-    for tarefa in sorted(abertas, key=lambda t: t["prazo"] or ""):
-        if tarefa["prazo"] is None:
+    for tarefa in sorted(abertas, key=quando):
+        if not quando(tarefa):
             grupo = "SEM PRAZO"
         else:
-            faltam = (date.fromisoformat(tarefa["prazo"]) - hoje).days
+            faltam = (date.fromisoformat(quando(tarefa)) - hoje).days
             if faltam < 0:
                 grupo = "ATRASADAS"
             elif faltam == 0:
@@ -510,7 +516,7 @@ def montar_lista(tarefas, hoje):
                 grupo = "PRÓXIMOS 7 DIAS"
             else:
                 grupo = "DEPOIS"
-        grupos[grupo].append("  " + descrever(tarefa))
+        grupos[grupo].append("  " + descrever(tarefa, com_lembrete=True))
 
     partes = [
         "\n".join([titulo, *linhas]) for titulo, linhas in grupos.items() if linhas
@@ -518,13 +524,17 @@ def montar_lista(tarefas, hoje):
     return "\n\n".join(partes) or "Nenhuma tarefa aberta."
 
 
-def descrever(tarefa):
+def descrever(tarefa, com_lembrete=False):
+    notas = []
+    if tarefa["prazo"]:
+        notas.append(f'prazo: {mostrar_dia(date.fromisoformat(tarefa["prazo"]))}')
+    if tarefa.get("repete"):
+        notas.append(mostrar_repeticao(tarefa["repete"]))
+    if com_lembrete and tarefa.get("lembrete"):
+        notas.append(f'lembrete: {mostrar_momento(datetime.fromisoformat(tarefa["lembrete"]))}')
     # Limpa também aqui: tarefas antigas podem ter sido salvas com quebra de linha.
     texto = f'[{tarefa["numero"]}] {em_uma_linha(tarefa["descricao"])}'
-    if tarefa["prazo"]:
-        repete = f', {mostrar_repeticao(tarefa["repete"])}' if tarefa.get("repete") else ""
-        texto += f' (prazo: {mostrar_dia(date.fromisoformat(tarefa["prazo"]))}{repete})'
-    return texto
+    return texto + (f' ({", ".join(notas)})' if notas else "")
 
 
 def para_a_tela(tarefas, hoje):

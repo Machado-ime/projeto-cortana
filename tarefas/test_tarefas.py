@@ -181,10 +181,16 @@ class Lembretes(unittest.TestCase):
         t.tirar_lembrete(self.lista, 1)
         self.assertEqual(self.vencidos(AGORA), [])
 
-    def test_o_lembrete_nao_muda_a_saida_de_listar(self):
-        antes = t.montar_lista(self.lista, SABADO)
-        t.lembrar(self.lista, 1, AGORA)
-        self.assertEqual(t.montar_lista(self.lista, SABADO), antes)
+    def test_a_lista_mostra_o_lembrete_e_sem_prazo_ele_diz_o_dia(self):
+        t.adicionar(self.lista, "Pagar", SABADO)
+        t.lembrar(self.lista, 2, datetime(2026, 12, 18, 9))  # já tocou
+        t.lembrar(self.lista, 1, datetime(2026, 12, 21, 9))
+        self.assertEqual(
+            t.montar_lista(self.lista, SABADO),
+            "HOJE\n  [2] Pagar (prazo: sab 19/12/2026, lembrete: sex 18/12/2026 09:00)\n\n"
+            "PRÓXIMOS 7 DIAS\n  [1] Ligar (lembrete: seg 21/12/2026 09:00)",
+        )
+        self.assertIn("SEM PRAZO\n  [1] Ligar", t.montar_lista(self.lista, date(2026, 12, 22)))
 
 
 class DataDeConclusao(unittest.TestCase):
