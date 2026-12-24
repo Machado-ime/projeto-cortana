@@ -9,6 +9,23 @@ O que mudou depois do primeiro uso real, em que o chamado não funcionou.
 - O registro (`journalctl --user -u cortana | grep escuta`) guarda o que ela fez: ligou, com qual microfone, chamou, com que nota. Nunca guarda o som nem o que foi dito.
 - Se o detector chamou mas o nome não veio na transcrição, a tela mostra o que ouviu e pergunta se era com ela. Some em 12 s, e nada é enviado sem o clique.
 
+Quem nunca escolheu vê um convite para ligar a escuta perto do campo de texto. "Agora não" o tira de vez.
+
+### Sensibilidade
+O detector passou a aceitar uma nota de 0,3 em um bloco (antes, 0,5 em dois seguidos). A chamada fraca, abaixo da regra antiga, só vale se a transcrição trouxer o nome, e se não trouxer nada aparece na tela. Enquanto ela fala, só a chamada forte interrompe.
+
+Com 72 frases de vozes sintéticas, contando as que o detector percebe e, depois, as que a transcrição também confirma:
+
+| Condição | Regra antiga, detector | Regra nova, detector | Regra nova, confirmadas |
+|---|---|---|---|
+| Limpo | 64 | 70 | 69 |
+| Volume a 10% | 63 | 68 | 66 |
+| Volume a 3% | 60 | 68 | 67 |
+| Com ruído | 58 | 64 | 61 |
+| Volume a 20%, com ruído | 59 | 65 | 56 |
+
+Em 3,2 horas de brasileiros lendo (FLEURS), o detector disparou 23 vezes (antes, 6) e a transcrição recusou todas. Das 24 frases com palavras parecidas, até 2 dispararam e nenhuma passou.
+
 ## A conversa contínua
 Depois de responder a uma pergunta falada, ela ouve por 8 s sem exigir o nome. Silêncio, "obrigado", "só isso" ou "Encerrar" voltam a exigi-lo. Nessa janela, a fala de outra pessoa também conta.
 

@@ -1,7 +1,7 @@
 // Regras da chamada pelo nome, sem microfone e sem tela.
 
-export const LIMIAR = 0.5; // nota mínima do modelo; medida em voz/FASE_D.md
-const SEGUIDAS = 2; // blocos de 80 ms seguidos acima da nota
+export const LIMIAR = 0.3; // nota mínima do modelo; medida em voz/FASE_E.md
+const FORTE = 0.5; // com dois blocos de 80 ms seguidos acima disto, a chamada é quase certa
 const SILENCIO = 14; // 1,1 s quieto encerra a pergunta
 const ESPERA = 75; // 6 s sem dizer nada desiste
 const ESPERA_NA_SEQUENCIA = 100; // 8 s, para dar tempo de pensar na próxima pergunta
@@ -10,12 +10,15 @@ const MAXIMO = 750; // 1 minuto
 /** Percebe a palavra pelas notas do detector. */
 export class Atencao {
   private vez = 0;
-  zerar(): void { this.vez = 0; }
-  chamou(nota: number): boolean {
-    this.vez = nota >= LIMIAR ? this.vez + 1 : 0;
-    if (this.vez < SEGUIDAS) return false;
-    this.vez = 0;
-    return true;
+  private desde = 0; // blocos desde a primeira nota acima do limiar
+  zerar(): void { this.vez = 0; this.desde = 0; }
+  /** Uma chamada fraca espera três blocos para ver se vira forte. */
+  chamou(nota: number): "forte" | "fraca" | undefined {
+    this.vez = nota >= FORTE ? this.vez + 1 : 0;
+    if (this.vez >= 2) { this.zerar(); return "forte"; }
+    if (this.desde || nota >= LIMIAR) this.desde++;
+    if (this.desde > 3 && this.vez === 0) { this.zerar(); return "fraca"; }
+    return undefined;
   }
 }
 
@@ -59,8 +62,9 @@ function distancia(a: string, b: string): number {
 /**
  * Tira "Cortana" do começo do que foi transcrito e devolve só a pergunta.
  * Devolve undefined se o nome não está lá: foi uma ativação por engano.
+ * Em uma chamada fraca, "cortina" é só cortina.
  */
-export function tirarChamado(texto: string): string | undefined {
+export function tirarChamado(texto: string, forte = true): string | undefined {
   const palavras = texto.trim().split(/\s+/);
   for (let i = 0; i < Math.min(6, palavras.length); i++) {
     // Às vezes a transcrição separa: "Corta na". Vale o que ficar mais parecido.
@@ -68,7 +72,7 @@ export function tirarChamado(texto: string): string | undefined {
       // "Ei, Cortana" às vezes vem grudado: "Eikortana".
       const p = simples(palavras.slice(i, i + n).join("")).replace(/^ei(?=[ck]ort)/, "");
       const noComeco = i === 0 || (i === 1 && CUMPRIMENTOS.has(simples(palavras[0])));
-      if (noComeco && NOME_MAL_OUVIDO.has(p)) return 2;
+      if (forte && noComeco && NOME_MAL_OUVIDO.has(p)) return 2;
       return OUTRAS.has(p) ? Infinity : distancia(p, "cortana");
     });
     const juntas = duas === 0 && uma > 0 ? 2 : uma <= 2 ? 1 : 0;

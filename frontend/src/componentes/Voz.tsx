@@ -57,7 +57,16 @@ export function PainelVoz({ voz }: { voz: Voz }) {
 /** A faixa da escuta: visível sempre que o microfone estiver aberto. */
 export function PainelEscuta({ escuta }: { escuta: Escuta }) {
   const { estado, sinal } = escuta;
-  if (estado.tipo === "desligada") return null;
+  if (estado.tipo === "desligada") {
+    if (!escuta.convidar) return null;
+    return (
+      <div className="voz">
+        <p>Quer me chamar dizendo “Cortana”? O microfone fica ligado, e o som só é examinado neste aparelho até você dizer meu nome.</p>
+        <button type="button" className="discreto aprovar" onClick={escuta.alternar}>Ligar a escuta</button>
+        <button type="button" className="discreto" onClick={escuta.dispensar}>Agora não</button>
+      </div>
+    );
+  }
   if (estado.tipo === "erro") {
     return <div className="voz alerta" role="alert"><p>{estado.motivo}</p><button type="button" className="discreto" onClick={escuta.ligar}>Ligar de novo</button><button type="button" className="discreto" onClick={escuta.desligar}>Fechar</button></div>;
   }

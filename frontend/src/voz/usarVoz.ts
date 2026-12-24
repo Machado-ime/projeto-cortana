@@ -92,19 +92,19 @@ export function usarVoz(entregar: (texto: string) => void) {
    * Som já gravado pela escuta. Sem o nome, nada é enviado: a tela mostra o que
    * ouviu e você decide. Na sequência de uma conversa, o nome não é exigido.
    */
-  const receber = useCallback((wav: Blob, continua: boolean) => {
+  const receber = useCallback((wav: Blob, continua: boolean, forte: boolean) => {
     if (ocupada.current) return;
     ocupada.current = true;
     vez.current++;
     const comecou = Date.now();
     void processar(wav, (texto) => {
-      const semNome = tirarChamado(texto), segundos = +((Date.now() - comecou) / 1000).toFixed(1);
+      const semNome = tirarChamado(texto, forte), segundos = +((Date.now() - comecou) / 1000).toFixed(1);
       anotar("transcrita", { continua, nome: semNome !== undefined, vazia: !texto, segundos });
       if (continua) {
         const pergunta = semNome ?? texto;
         return pergunta && !encerraConversa(pergunta) ? { pergunta } : undefined;
       }
-      return semNome !== undefined ? { pergunta: semNome } : texto ? { duvida: texto } : undefined;
+      return semNome !== undefined ? { pergunta: semNome } : texto && forte ? { duvida: texto } : undefined; // chamada fraca sem o nome: foi engano, e nada aparece
     });
   }, [processar]);
 

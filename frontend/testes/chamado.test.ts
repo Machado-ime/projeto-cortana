@@ -12,9 +12,13 @@ describe("chamada pelo nome", () => {
   it("sem o nome no começo, foi engano", () => {
     for (const t of ["", "Amanhã tem aula de cálculo.", "Banana é bom.", "A cortina rasgou.", "Ele estava cortando a grama.", "Corta a banana na metade.", "Quarta-feira eu vou.", "um dois três quatro cinco seis sete Cortana"]) expect(tirarChamado(t)).toBeUndefined();
   });
-  it("uma nota alta isolada não chama", () => {
-    const a = new Atencao();
-    expect([0.99, 0.1, 0.99, 0.99].map((n) => a.chamou(n))).toEqual([false, false, false, true]);
+  it("duas notas altas seguidas são uma chamada forte; uma nota isolada, fraca", () => {
+    const rodar = (...notas: number[]) => { const a = new Atencao(); return notas.map((n) => a.chamou(n)).filter(Boolean); };
+    expect(rodar(0.35, 0.1, 0.99, 0.99, 0, 0, 0, 0)).toEqual(["forte"]);
+    expect(rodar(0.35, 0.1, 0.1, 0.1, 0, 0)).toEqual(["fraca"]);
+    expect(rodar(0.25, 0.25, 0.25, 0.25, 0.25)).toEqual([]);
+    expect(tirarChamado("Cortina nova para a sala.", false)).toBeUndefined();
+    expect(tirarChamado("Cortana, bom dia.", false)).toBe("Bom dia.");
   });
   it("encerra depois da pergunta e desiste se ninguém falar", () => {
     const rodar = (falas: number[]) => { const t = new Turno(); return falas.map((f) => t.passo(f)).findIndex((r) => r !== "segue"); };

@@ -21,7 +21,7 @@ export type EstadoEscuta =
 export type Sinal = { nivel: number; mudo: boolean; quase: boolean; microfone: string };
 /** "nome": enquanto ela fala, só o nome é ouvido, para você poder interromper. */
 export type Pausa = false | "nome" | true;
-export type Entrega = (wav: Blob, continua: boolean) => void;
+export type Entrega = (wav: Blob, continua: boolean, forte: boolean) => void;
 
 const GAVETA = "cortana-escuta-ligada";
 const ANTES = 20; // blocos guardados antes da chamada (1,6 s), para conferir o nome
@@ -44,6 +44,7 @@ function abrir(mudar: (e: EstadoEscuta) => void, entregar: Entrega, sinalizar: (
   const ouvido = new Worker(new URL("./ouvido.worker.ts", import.meta.url), { type: "module" });
   const atencao = new Atencao();
   let turno: Turno | undefined;
+  let forte = true; // o detector teve certeza da chamada
   let continua = false; // a pergunta atual veio sem o nome, na sequência da conversa
   let recentes: Float32Array[] = []; // o que ainda pode virar pergunta; o resto é esquecido
   let resto = new Float32Array(0);
@@ -84,7 +85,7 @@ function abrir(mudar: (e: EstadoEscuta) => void, entregar: Entrega, sinalizar: (
     if (!turno) return;
     const wav = montarWav(recentes), era = continua;
     esperar();
-    entregar(wav, era);
+    entregar(wav, era, forte);
   };
 
   ouvido.onerror = () => falhar("Não consegui abrir a escuta neste navegador.");
@@ -103,9 +104,11 @@ function abrir(mudar: (e: EstadoEscuta) => void, entregar: Entrega, sinalizar: (
     }
     melhor = Math.max(melhor, data.palavra);
     if (data.palavra >= QUASE) quaseEm = blocos;
-    if (atencao.chamou(data.palavra)) {
-      const naFala = pausada === "nome";
-      anotar(naFala ? "interrompeu" : "chamou", { nota: +data.palavra.toFixed(2), nivel: +maisAlto.toFixed(4) });
+    const chamada = atencao.chamou(data.palavra), naFala = pausada === "nome";
+    // Enquanto ela fala, só uma chamada forte interrompe.
+    if (chamada && (chamada === "forte" || !naFala)) {
+      forte = chamada === "forte";
+      anotar(naFala ? "interrompeu" : "chamou", { nota: +Math.max(melhor, data.palavra).toFixed(2), forte, nivel: +maisAlto.toFixed(4) });
       melhor = 0;
       quaseEm = -Infinity;
       if (naFala) {
@@ -193,6 +196,7 @@ function abrir(mudar: (e: EstadoEscuta) => void, entregar: Entrega, sinalizar: (
 }
 
 const lembrada = () => { try { return localStorage.getItem(GAVETA) === "sim"; } catch { return false; } };
+const nuncaEscolheu = () => { try { return localStorage.getItem(GAVETA) === null; } catch { return false; } };
 const lembrar = (sim: boolean) => { try { localStorage.setItem(GAVETA, sim ? "sim" : "nao"); } catch { /* sem armazenamento, só não lembra */ } };
 
 export function usarEscuta() {
@@ -210,7 +214,7 @@ export function usarEscuta() {
       if (atual.current !== minha) return;
       if (e.tipo === "erro") atual.current = undefined;
       setEstado(e);
-    }, (wav, continua) => destino.current(wav, continua), setSinal, () => interromper.current());
+    }, (...entrega) => destino.current(...entrega), setSinal, () => interromper.current());
     atual.current = minha;
     minha.pausar(pausada.current);
   }, []);
@@ -252,7 +256,11 @@ export function usarEscuta() {
   const cancelar = useCallback(() => atual.current?.cancelar(), []);
   const seguir = useCallback(() => atual.current?.seguir(), []);
 
-  return { estado, sinal, ligada: !["desligada", "erro"].includes(estado.tipo), alternar, ligar, desligar, pausar, entregarPara, encerrar, cancelar, seguir };
+  // Quem nunca escolheu vê o convite; quem já ligou ou desligou, não.
+  const convidar = estado.tipo === "desligada" && nuncaEscolheu();
+  const dispensar = useCallback(() => { lembrar(false); setEstado({ tipo: "desligada" }); }, []);
+
+  return { estado, sinal, convidar, dispensar, ligada: !["desligada", "erro"].includes(estado.tipo), alternar, ligar, desligar, pausar, entregarPara, encerrar, cancelar, seguir };
 }
 
 export type Escuta = ReturnType<typeof usarEscuta>;
