@@ -7,7 +7,8 @@ import { CORREIO, temGmail } from "./correio.ts";
 import { limpar, rodar as rodarScript, TAREFAS } from "./ferramentas.ts";
 import { VENCIMENTOS } from "./lembretes.ts";
 
-export type Aviso = { id: string; tipo: "tarefa" | "vencimento" | "compromisso" | "plano" | "email" | "falha"; numero?: number; texto: string; hora: number; lido: boolean };
+/** `ate`: quando deixa de fazer sentido e sai do sino sozinho. */
+export type Aviso = { id: string; tipo: "tarefa" | "vencimento" | "compromisso" | "plano" | "email" | "falha"; numero?: number; texto: string; hora: number; ate?: number; lido: boolean };
 type Novo = Omit<Aviso, "hora" | "lido">;
 
 const GUARDAR = 200; // os mais antigos saem
@@ -67,10 +68,21 @@ export class Avisos {
     if (!this.lista.some((a) => a.id === novo.id)) this.entregar(novo, agora);
   }
 
+  /** O assunto acabou ou foi resolvido em outro lugar: sai do sino sem esperar o clique. */
+  private dispensar(serve: (a: Aviso) => boolean): void {
+    const saem = this.naoLidos().filter(serve);
+    for (const a of saem) a.lido = true;
+    if (saem.length) this.gravar();
+  }
+  daTarefa(numero: number): void { this.dispensar((a) => a.tipo === "tarefa" && a.numero === numero); }
+  doVencimento(numero: number, data = "", menos = ""): void { this.dispensar((a) => a.id.startsWith(`vencimento-${numero}-${data}`) && a.id !== menos); }
+  doBloco(id: string): void { this.dispensar((a) => a.id.startsWith(`compromisso-bloco-${id}-`)); }
+
   private async fonte(nome: string, agora: Date, ler: () => Promise<void>): Promise<void> {
     try {
       await ler();
       this.falhas.delete(nome);
+      this.dispensar((a) => a.id.startsWith(`falha-${nome}-`)); // voltou a funcionar
     } catch (erro) {
       const vezes = (this.falhas.get(nome) ?? 0) + 1;
       this.falhas.set(nome, vezes);
@@ -85,6 +97,7 @@ export class Avisos {
     if (this.ocupado) return;
     this.ocupado = true;
     try {
+      this.dispensar((a) => !!a.ate && a.ate <= agora.getTime());
       await this.fonte("lembretes", agora, async () => {
         for (const v of JSON.parse(await this.rodar(TAREFAS, ["vencidos"])) as { id: string; numero: number; descricao: string; lembrete: string }[]) {
           const marcado = new Date(v.lembrete);
@@ -100,15 +113,14 @@ export class Avisos {
           const importantes = JSON.parse(await this.rodar(CORREIO, ["avisos"])) as { id: string; de: string; assunto: string }[];
           for (const e of importantes) this.avisar({ id: `email-${e.id}`, tipo: "email", texto: `E-mail de ${limpar(e.de).slice(0, 60)}: ${limpar(e.assunto).slice(0, 140)}` }, agora);
           // Lido no Gmail, sai daqui também.
-          const antigos = this.naoLidos().filter((a) => a.tipo === "email" && !importantes.some((e) => a.id === `email-${e.id}`));
-          for (const a of antigos) a.lido = true;
-          if (antigos.length) this.gravar();
+          this.dispensar((a) => a.tipo === "email" && !importantes.some((e) => a.id === `email-${e.id}`));
         });
       }
       if (agora.getHours() < SILENCIO_ATE || agora.getTime() - this.vencimentosEm < ENTRE_VENCIMENTOS) return;
       this.vencimentosEm = agora.getTime();
       await this.fonte("vencimentos", agora, async () => {
         for (const v of JSON.parse(await this.rodar(VENCIMENTOS, ["avisos"])) as { id: string; numero: number; chave: string; texto: string }[]) {
+          this.doVencimento(v.numero, v.chave.slice(0, 10), v.id); // "vence hoje" fica no lugar de "faltam 2 dias"
           this.entregar({ id: v.id, tipo: "vencimento", numero: v.numero, texto: `Vencimento: ${limpar(v.texto)}` }, agora);
           await this.rodar(VENCIMENTOS, ["avisado", String(v.numero), v.chave]);
         }
@@ -124,8 +136,9 @@ export class Avisos {
     if (!aviso) return false;
     aviso.lido = true; // antes de rodar: um clique duplo não age duas vezes
     try {
-      if (acao !== "lido") {
-        if (aviso.tipo !== "tarefa") throw new Error("Só lembretes de tarefa podem ser concluídos ou adiados.");
+      if (acao === "concluir" && aviso.tipo === "vencimento") await this.rodar(VENCIMENTOS, ["resolver", String(aviso.numero), "--data", /\d{4}-\d\d-\d\d/.exec(id)![0]]);
+      else if (acao !== "lido") {
+        if (aviso.tipo !== "tarefa") throw new Error("Esse aviso só pode ser dispensado.");
         await this.rodar(TAREFAS, acao === "concluir" ? ["concluir", String(aviso.numero)] : ["adiar", String(aviso.numero), String(minutos)]);
       }
     } catch (erro) {

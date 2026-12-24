@@ -21,6 +21,7 @@ Prazos: `hoje`, `amanhã`, dia da semana, `25/12` ou `25/12/2026`. Ainda não d�
 python3 tarefas/tarefas.py lembrar 1 "sexta 14:30"
 python3 tarefas/tarefas.py adiar 1 10
 python3 tarefas/tarefas.py lembretes
+python3 tarefas/tarefas.py lembretes --hoje
 python3 tarefas/tarefas.py tirar-lembrete 1
 python3 tarefas/tarefas.py concluidas --dias 7
 ```

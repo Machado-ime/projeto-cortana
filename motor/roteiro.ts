@@ -11,6 +11,7 @@ import { recusa, type Aprovacoes } from "./aprovacoes.ts";
 import { duracao, espacosLivres, type Dia, type Evento } from "./dia.ts";
 import { distribuir, espacos, FOLGA, hora, no, ocupam, type Espaco } from "./encaixe.ts";
 import { descricaoDa, limpar, prazoPorExtenso, rodar as rodarScript, TAREFAS, type Responder } from "./ferramentas.ts";
+import { VENCIMENTOS } from "./lembretes.ts";
 import { linhaDoPasso, type OpenProject } from "./openproject.ts";
 
 type Guardado = { id: string; de: string; ate: string; titulo: string; passo?: string; tarefa?: number; projeto?: number; feito?: true };
@@ -133,8 +134,8 @@ export class Roteiros {
     this.salvar(agora);
   }
 
-  /** Um clique da tela, que já é a aprovação. */
-  async agir(dia: string, acao: (typeof ACOES)[number], { id, de }: { id?: string; de?: string } = {}, agora = new Date()): Promise<void> {
+  /** Um clique da tela, que já é a aprovação. Devolve o número da tarefa do item, se ele tem uma. */
+  async agir(dia: string, acao: (typeof ACOES)[number], { id, de }: { id?: string; de?: string } = {}, agora = new Date()): Promise<number | undefined> {
     if (acao === "mover") await this.agenda.conferir(agora);
     const d = this.dias[dia];
     const plano = d?.proposta ?? d?.aprovado;
@@ -144,7 +145,7 @@ export class Roteiros {
       // O que já foi feito hoje continua no plano novo.
       const feitos = d.aprovado?.blocos.filter((b) => b.feito) ?? [];
       this.dias[dia] = acao === "aprovar" ? { aprovado: { ...plano, blocos: [...feitos, ...plano.blocos].sort((a, b) => a.de.localeCompare(b.de)) } } : { aprovado: d.aprovado };
-      return this.salvar(agora);
+      return void this.salvar(agora);
     }
     const bloco = plano.blocos.find((b) => b.id === id);
     if (!bloco) throw new Error("Esse item não está mais no plano.");
@@ -162,12 +163,13 @@ export class Roteiros {
     } else {
       if (d.proposta) throw new Error("Aprove o plano antes.");
       const feito = acao === "feito";
-      if (!!bloco.feito === feito) return;
+      if (!!bloco.feito === feito) return bloco.tarefa;
       // A lista primeiro: se ela falhar, o plano não diz que está feito.
       if (bloco.tarefa) await this.rodar(TAREFAS, [feito ? "concluir" : "reabrir", String(bloco.tarefa)]);
       if (feito) bloco.feito = true; else delete bloco.feito;
     }
     this.salvar(agora);
+    return bloco.tarefa;
   }
 
   // ---------- mostrar ----------
@@ -212,10 +214,10 @@ export class Roteiros {
   }
 
   /** Blocos aprovados que acabaram de começar. */
-  comecando(agora = new Date()): { id: string; texto: string }[] {
+  comecando(agora = new Date()): { id: string; texto: string; ate: number }[] {
     const dia = chave(agora);
     return (this.dias[dia]?.aprovado?.blocos ?? []).filter((b) => { const ha = agora.getTime() - no(data(dia), b.de); return !b.feito && ha >= 0 && ha < NO_COMECO; })
-      .map((b) => ({ id: `compromisso-bloco-${b.id}-${b.de}`, texto: `Agora, até ${b.ate}: ${b.titulo}${b.passo ? `. Comece por: ${b.passo}` : ""}` }));
+      .map((b) => ({ id: `compromisso-bloco-${b.id}-${b.de}`, ate: no(data(dia), b.ate), texto: `Agora, até ${b.ate}: ${b.titulo}${b.passo ? `. Comece por: ${b.passo}` : ""}` }));
   }
 
   /** O planejado e o feito nos 7 dias até `fim`, para o resumo da semana. Vazio se não houve plano. */
@@ -246,7 +248,7 @@ export class Roteiros {
     await this.agenda.conferir(agora);
     const eventos = this.doDia(dia, agora), hoje = dia === chave(agora), projetos = this.projetos();
     const livres = eventos && espacosLivres(eventos, hoje ? agora : no8(dia));
-    const tarefas = await this.rodar(TAREFAS, ["listar"]).catch((e: Error) => `NÃO FORAM LIDAS: ${limpar(e.message)}`);
+    const [tarefas, vencimentos] = await Promise.all([[TAREFAS, "listar"], [VENCIMENTOS, "proximos", "--dias", "7"]].map(([script, ...a]) => this.rodar(script, a).catch((e: Error) => `NÃO DEU PARA LER: ${limpar(e.message)}`)));
     // O último plano aprovado antes deste dia: o que ficou pode voltar.
     const [quando, ultimo] = Object.entries(this.dias).filter(([d, x]) => d < dia && x.aprovado).sort().at(-1) ?? [];
     const ficou = ultimo?.aprovado!.blocos.filter((b) => !b.feito) ?? [];
@@ -256,6 +258,7 @@ export class Roteiros {
       `== AGENDA ==\n${!eventos ? "NÃO FOI LIDA. Isso não quer dizer dia livre." : eventos.map((e) => `${e.diaTodo ? "dia todo" : `${hora(e.de.getTime())}-${hora(e.ate.getTime())}`} ${e.titulo}${e.livre ? " (não ocupa)" : ""}`).join("\n") || "Nenhum compromisso."}`,
       livres && `Sem compromisso${hoje ? " de agora" : ""} até as 23h: ${livres.map((l) => `${hora(l.de.getTime())}-${hora(l.ate.getTime())} (${duracao(l.ate.getTime() - l.de.getTime())})`).join("; ") || "nada"}`,
       `== TAREFAS ==\n${tarefas}`,
+      !vencimentos.startsWith("Nada vence") && `== VENCIMENTOS EM 7 DIAS ==\n${vencimentos}`,
       `== PROJETOS (OpenProject) ==\n${projetos ? `Lidos em ${new Date(projetos.em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}\n${projetos.tarefas.map((p) => linhaDoPasso(p)).join("\n") || "Nenhuma tarefa aberta."}` : "Ainda não foram lidos. São lidos sozinhos quando o OpenProject está ligado."}`,
       ficou.length && `== FICOU DO PLANO DE ${extenso(quando!)} ==\n${ficou.map((b) => `- ${b.titulo}${b.tarefa ? ` (tarefa ${b.tarefa})` : ""}`).join("\n")}`,
       atual && `== PLANO QUE JÁ EXISTE (${this.dias[dia].proposta ? "proposta" : "aprovado"}) ==\n${atual.blocos.map((b) => `${linha(b)}${b.feito ? " (feito)" : ""}`).join("\n")}`,

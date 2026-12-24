@@ -1,13 +1,14 @@
-// O PAINEL TAREFAS: a lista, a agenda dos próximos 7 dias, as refeições e os próximos
-// passos dos projetos em uma leitura só. Não usa IA. O que não puder ser lido vem dizendo
+// O PAINEL TAREFAS: a lista, os vencimentos, a agenda dos próximos 7 dias, as refeições e os
+// próximos passos dos projetos em uma leitura só. Não usa IA. O que não puder ser lido vem dizendo
 // que não foi lido, para uma falha nunca parecer um dia livre ou uma lista vazia.
 
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import type { DiaNaTela, Refeicoes, Tarefa } from "../frontend/src/motor/tarefas.ts";
+import type { DiaNaTela, Refeicoes, Tarefa, Vencimento } from "../frontend/src/motor/tarefas.ts";
 import type { Dia } from "./dia.ts";
 import { hora } from "./encaixe.ts";
 import { limpar, rodar as rodarScript, TAREFAS } from "./ferramentas.ts";
+import { VENCIMENTOS } from "./lembretes.ts";
 import type { Roteiros } from "./roteiro.ts";
 
 const DIAS = 7;
@@ -15,15 +16,13 @@ const chave = (d: Date) => d.toLocaleDateString("en-CA"); // 2026-12-24
 
 export async function lerODia({ dia, roteiros, refeicoes, rodar = rodarScript }: { dia: Dia; roteiros: Pick<Roteiros, "projetos">; refeicoes?: (dias: string[]) => Promise<Refeicoes>; rodar?: typeof rodarScript }, agora = new Date()): Promise<DiaNaTela> {
   const dias = Array.from({ length: DIAS }, (_, n) => chave(new Date(agora.getFullYear(), agora.getMonth(), agora.getDate() + n)));
-  const [tarefas, comida] = await Promise.all([
-    rodar(TAREFAS, ["json"]).then((texto) => JSON.parse(texto) as Tarefa[]).catch((e: Error) => ({ falha: limpar(e.message) })),
-    refeicoes?.(dias), dia.conferir(agora),
-  ]);
+  const lista = <T>(script: string, ...argumentos: string[]) => rodar(script, argumentos).then((texto) => JSON.parse(texto) as T[]).catch((e: Error) => ({ falha: limpar(e.message) }));
+  const [tarefas, vencimentos, comida] = await Promise.all([lista<Tarefa>(TAREFAS, "json"), lista<Vencimento>(VENCIMENTOS, "json", "--dias", String(DIAS - 1)), refeicoes?.(dias), dia.conferir(agora)]);
   const compromissos = (dia.eventos(agora) ?? []).filter((e) => dias.includes(chave(e.de))).map((e) => ({
     dia: chave(e.de), de: hora(e.de.getTime()), ate: chave(e.ate) > chave(e.de) ? "24:00" : hora(e.ate.getTime()), titulo: e.titulo,
     ...(e.diaTodo && { diaTodo: true as const }), ...(e.livre && { livre: true as const }),
   }));
-  return { hoje: dias[0], agenda: { ...dia.leitura(agora), compromissos }, tarefas, projetos: roteiros.projetos(), refeicoes: comida };
+  return { hoje: dias[0], agenda: { ...dia.leitura(agora), compromissos }, tarefas, vencimentos, projetos: roteiros.projetos(), refeicoes: comida };
 }
 
 /** O que foi comido hoje e o que está planejado, pela API da Nutrição, com a chave da Cortana. Só lê. */

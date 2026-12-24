@@ -7,9 +7,12 @@ Uso:
   vencimentos.py adicionar "Domínio do site" 29/02/2024 --repete anual
   vencimentos.py listar
   vencimentos.py proximos --dias 14
+  vencimentos.py resolver 1                (já paguei ou já renovei)
+  vencimentos.py reabrir 1                 (desfaz o último "resolver")
   vencimentos.py remover 1
 
-Para o programa que mostra os avisos (ver LEIA-ME.md):
+Para os programas que usam a lista (ver LEIA-ME.md):
+  vencimentos.py json --dias 7
   vencimentos.py avisos
   vencimentos.py avisado 1 2027-03-14/30
 
@@ -22,7 +25,7 @@ import json
 import os
 import re
 import sys
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 # Reaproveita o que a lista de tarefas já sabe fazer com datas e arquivos.
@@ -36,9 +39,11 @@ ARQUIVO = Path(
 
 # De quantos em quantos meses cada tipo se repete.
 MESES = {"mensal": 1, "anual": 12}
-# Quantos dias antes avisar.
-AVISAR_UNICO = [30, 2]
-AVISAR_REPETIDO = [2]
+# Quantos dias antes avisar. O 0 é no próprio dia.
+AVISAR_UNICO = [30, 2, 0]
+AVISAR_REPETIDO = [2, 0]
+# Por quantos dias cobrar o que venceu e ainda não foi marcado como resolvido.
+COBRAR = 7
 
 
 # ---------- 1. Ler o arquivo ----------
@@ -83,6 +88,32 @@ def ultima_e_proxima(item, hoje):
     return ocorrencia(item, vez), ocorrencia(item, vez + 1)
 
 
+# "resolvidos" guarda as datas que você já pagou ou renovou e o dia em que marcou.
+# O que se repete volta na próxima data; o único sai da lista no dia seguinte.
+
+
+def em_aberto(item, hoje):
+    """A última data que passou e a próxima, sem as já resolvidas."""
+    if item.get("resolvidos"):
+        desde = date.fromisoformat(item["resolvidos"][-1]["data"]) + timedelta(days=1)
+    else:
+        # Antes de ser cadastrado, o item não tinha o que cobrar.
+        desde = date.fromisoformat(item["criado"])
+    ultima, proxima = ultima_e_proxima(item, max(hoje, desde))
+    return ultima if ultima and ultima >= desde else None, proxima
+
+
+def vez_atual(item, hoje):
+    """A data que a lista mostra, ou None se o único já foi resolvido.
+
+    O que passou sem ser resolvido vem antes da próxima data, por uma semana.
+    """
+    ultima, proxima = em_aberto(item, hoje)
+    if ultima and (proxima is None or (hoje - ultima).days <= COBRAR):
+        return ultima
+    return proxima
+
+
 def faltam_por_extenso(dias):
     if dias == 0:
         return "vence hoje"
@@ -106,16 +137,18 @@ def ordem(chave):
 def avisos_pendentes(item, hoje):
     """Avisos a dar agora, do mais antigo ao mais novo.
 
-    Com o computador desligado no dia certo, o aviso sai na volta. Se os avisos
-    de 30 e de 2 dias se perderam, sai um só.
+    Com o computador desligado no dia certo, o aviso sai na volta. Se mais de um
+    se perdeu, sai um só.
     """
     antecedencias = AVISAR_UNICO if item["repete"] == "nao" else AVISAR_REPETIDO
     pendentes = []
-    for data in ultima_e_proxima(item, hoje):
-        # Antes de ser cadastrado, o item não tinha o que avisar.
-        if data is None or data < date.fromisoformat(item["criado"]):
+    for data in em_aberto(item, hoje):
+        if data is None:
             continue
         faltam = (data - hoje).days
+        # Você já soube desta data, e ela passou faz tempo: avisar de novo só atrapalha.
+        if faltam < -COBRAR and (item["avisado"] or "").startswith(data.isoformat()):
+            continue
         chegaram = [a for a in antecedencias if faltam <= a]
         if not chegaram:
             continue
@@ -184,6 +217,42 @@ def remover(dados, numero):
     return item
 
 
+def resolver(dados, numero, data, hoje):
+    """Já foi pago ou renovado. Sem data, vale a que a lista mostra."""
+    item = achar(dados, numero)
+    try:
+        vez = date.fromisoformat(data) if data else vez_atual(item, hoje)
+    except ValueError:
+        raise ValueError("Use a data que veio na lista, como 2027-03-14.") from None
+    if vez is None or vez not in em_aberto(item, hoje):
+        de = f" de {mostrar_data(vez)}" if vez else ""
+        raise ValueError(f"O vencimento {numero}{de} já está resolvido.")
+    feitos = item.setdefault("resolvidos", [])
+    feitos.append({"data": vez.isoformat(), "em": hoje.isoformat()})
+    del feitos[:-24]  # dois anos, no que é todo mês
+    return item
+
+
+def reabrir(dados, numero, data=None):
+    """Desfaz o último "resolver" ou, com a data, o dela e os que vieram depois."""
+    item = achar(dados, numero)
+    feitos = item.get("resolvidos", [])
+    ficam = [r for r in feitos if r["data"] < data] if data else feitos[:-1]
+    if ficam == feitos:
+        raise ValueError(f"O vencimento {numero} já está em aberto.")
+    item["resolvidos"] = ficam
+    return item
+
+
+def tirar_encerrados(dados, hoje):
+    """O único resolvido fica na lista até o fim do dia, para dar tempo de desfazer."""
+    def encerrado(item):
+        feitos = item["repete"] == "nao" and item.get("resolvidos")
+        return feitos and feitos[-1]["em"] < hoje.isoformat()
+
+    dados["itens"] = [i for i in dados["itens"] if not encerrado(i)]
+
+
 def marcar_avisado(dados, numero, chave):
     item = achar(dados, numero)
     try:
@@ -204,33 +273,51 @@ def mostrar_data(data):
 
 
 def descrever(item, hoje):
-    ultima, proxima = ultima_e_proxima(item, hoje)
-    data = proxima or ultima
+    vez = vez_atual(item, hoje)
+    data = vez or date.fromisoformat(item["data"])
     repete = "" if item["repete"] == "nao" else f', {item["repete"]}'
-    return (
-        f'[{item["numero"]}] {em_uma_linha(item["nome"])} '
-        f"({mostrar_data(data)}{repete}): {faltam_por_extenso((data - hoje).days)}"
-    )
+    falta = faltam_por_extenso((data - hoje).days) if vez else "resolvido"
+    return f'[{item["numero"]}] {em_uma_linha(item["nome"])} ({mostrar_data(data)}{repete}): {falta}'
 
 
 def montar(itens, hoje, vazio):
     def quando(item):
-        ultima, proxima = ultima_e_proxima(item, hoje)
-        return proxima or ultima
+        return vez_atual(item, hoje) or date.max  # o já resolvido fica no fim
 
     return "\n".join(descrever(i, hoje) for i in sorted(itens, key=quando)) or vazio
 
 
 def proximos(dados, dias, hoje):
-    """O que vence de hoje até daqui a tantos dias, e os únicos já vencidos."""
+    """O que vence de hoje até daqui a tantos dias, e o que venceu sem ser resolvido."""
     if dias < 0:
         raise ValueError("O número de dias não pode ser negativo.")
     achados = []
     for item in dados["itens"]:
-        _, proxima = ultima_e_proxima(item, hoje)
-        if proxima is None or (proxima - hoje).days <= dias:
+        vez = vez_atual(item, hoje)
+        if vez and (vez - hoje).days <= dias:
             achados.append(item)
     return achados
+
+
+def para_a_tela(dados, dias, hoje):
+    """Os próximos e os resolvidos hoje, com o que o painel Tarefas mostra."""
+    perto = proximos(dados, dias, hoje)
+    saida = []
+    for item in dados["itens"]:
+        vezes = [
+            (r["data"], True) for r in item.get("resolvidos", []) if r["em"] == hoje.isoformat()
+        ]
+        if item in perto:
+            vezes.append((vez_atual(item, hoje).isoformat(), False))
+        for data, resolvido in vezes:
+            saida.append({
+                "numero": item["numero"],
+                "nome": em_uma_linha(item["nome"]),
+                "data": data,
+                "repete": {"mensal": "todo mês", "anual": "todo ano"}.get(item["repete"]),
+                "resolvido": resolvido,
+            })
+    return sorted(saida, key=lambda v: (v["data"], v["numero"]))
 
 
 # ---------- 6. Ligar o que você digita às ações ----------
@@ -244,9 +331,20 @@ def ler_comando():
     novo.add_argument("data", help="14/03 ou 14/03/2027")
     novo.add_argument("--repete", choices=["nao", "mensal", "anual"], default="nao")
     comandos.add_parser("listar", help="mostra todos")
-    perto = comandos.add_parser("proximos", help="mostra os que vencem logo")
-    perto.add_argument("--dias", type=int, default=14)
-    comandos.add_parser("remover", help="apaga um").add_argument("numero", type=int)
+    for nome, ajuda in [
+        ("proximos", "mostra os que vencem logo"),
+        ("json", "os que vencem logo e os resolvidos hoje, em JSON"),
+    ]:
+        comandos.add_parser(nome, help=ajuda).add_argument("--dias", type=int, default=14)
+    for nome, ajuda in [
+        ("resolver", "já foi pago ou renovado"),
+        ("reabrir", 'desfaz o "resolver"'),
+        ("remover", "apaga um"),
+    ]:
+        comando = comandos.add_parser(nome, help=ajuda)
+        comando.add_argument("numero", type=int)
+        if nome != "remover":
+            comando.add_argument("--data", help="2027-03-14; sem ela, a que a lista mostra")
     comandos.add_parser("avisos", help="avisos a dar agora, em JSON")
     avisado = comandos.add_parser("avisado", help="registra que o aviso foi dado")
     avisado.add_argument("numero", type=int)
@@ -261,6 +359,8 @@ def ler(pedido, dados, hoje):
     if pedido.comando == "proximos":
         achados = proximos(dados, pedido.dias, hoje)
         return montar(achados, hoje, f"Nada vence em {pedido.dias} dias.")
+    if pedido.comando == "json":
+        return json.dumps(para_a_tela(dados, pedido.dias, hoje), ensure_ascii=False)
     if pedido.comando == "avisos":
         avisos = [a for i in dados["itens"] for a in avisos_pendentes(i, hoje)]
         return json.dumps(avisos, ensure_ascii=False)
@@ -274,6 +374,14 @@ def mudar(pedido, dados, hoje):
         return f"Adicionado: {descrever(item, hoje)}"
     if pedido.comando == "remover":
         return f"Removido: {descrever(remover(dados, pedido.numero), hoje)}"
+    if pedido.comando == "resolver":
+        item = resolver(dados, pedido.numero, pedido.data, hoje)
+        feito = mostrar_data(date.fromisoformat(item["resolvidos"][-1]["data"]))
+        proxima = vez_atual(item, hoje)
+        fim = f"A próxima data: {mostrar_data(proxima)}." if proxima else "Sai da lista amanhã."
+        return f'Resolvido: [{pedido.numero}] {em_uma_linha(item["nome"])}, de {feito}. {fim}'
+    if pedido.comando == "reabrir":
+        return f"Em aberto de novo: {descrever(reabrir(dados, pedido.numero, pedido.data), hoje)}"
     marcar_avisado(dados, pedido.numero, pedido.chave)
     return "Aviso registrado."
 
@@ -282,10 +390,13 @@ def main():
     pedido = ler_comando()
     hoje = date.today()
     try:
-        texto = ler(pedido, carregar(), hoje)
+        dados = carregar()
+        tirar_encerrados(dados, hoje)
+        texto = ler(pedido, dados, hoje)
         if texto is None:
             with trancado(ARQUIVO):
-                dados = carregar()
+                dados = carregar()  # outra mudança pode ter terminado na espera
+                tirar_encerrados(dados, hoje)
                 texto = mudar(pedido, dados, hoje)
                 gravar_json(ARQUIVO, dados)
         print(texto)

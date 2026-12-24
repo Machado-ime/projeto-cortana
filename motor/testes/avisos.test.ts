@@ -33,28 +33,35 @@ function quem(resposta: "aprovado" | "negado") {
   return { a, vistos };
 }
 
+/** O sino que as ações da conversa avisam, só anotando. */
+function sino() {
+  const saiu: string[] = [];
+  return { saiu, daTarefa: (n: number) => void saiu.push(`tarefa ${n}`), doVencimento: (n: number, data = "") => void saiu.push(`vencimento ${n} ${data}`.trim()) };
+}
+
 test("nada muda sem o Aprovar", async () => {
   const antes = [ler("CORTANA_TAREFAS"), ler("CORTANA_VENCIMENTOS")];
-  const a = criarAcoesDeLembretes(quem("negado").a);
+  const s = sino(), a = criarAcoesDeLembretes(quem("negado").a, s);
   for (const r of [a.adiar(1, 10), a.adicionarVencimentos([{ nome: "Seguro", data: "14/03/2099", repete: "nao" }])]) assert.match(await r, /NADA FOI ALTERADO/);
-  assert.deepEqual([ler("CORTANA_TAREFAS"), ler("CORTANA_VENCIMENTOS")], antes);
+  assert.deepEqual([ler("CORTANA_TAREFAS"), ler("CORTANA_VENCIMENTOS"), s.saiu], [...antes, []]);
 });
 
 test("lembretes: listar e adiar", async () => {
   const { a, vistos } = quem("aprovado");
-  const l = criarAcoesDeLembretes(a);
+  const s = sino(), l = criarAcoesDeLembretes(a, s);
   await rodar(TAREFAS, ["lembrar", "1", "25/12/2099 14:30"]);
   assert.match(await l.adiar(1, 60), /15:30/);
   assert.equal(vistos[0], "Adiar lembrete\n[1] Tarefa 1\nAdiar: 60 min");
   assert.match(await l.lembretes(), /15:30 +\[1\]/);
   await assert.rejects(l.adiar(9, 60), /Não existe/);
+  assert.deepEqual(s.saiu, ["tarefa 1"]); // adiou pela conversa: o aviso sai do sino
 });
 
 test("vencimentos: adicionar vários de uma vez, listar e remover", async () => {
   const { a, vistos } = quem("aprovado");
-  const l = criarAcoesDeLembretes(a);
+  const l = criarAcoesDeLembretes(a, sino());
   await l.adicionarVencimentos([{ nome: "--repete=anual\nSeguro", data: "14/03/2099", repete: "nao" }]);
-  assert.equal(vistos[0], "Adicionar vencimento\n--repete=anual Seguro\nData: sáb 14/03/2099\nRepete: não\nAvisos: 30 e 2 dias antes");
+  assert.equal(vistos[0], "Adicionar vencimento\n--repete=anual Seguro\nData: sáb 14/03/2099\nRepete: não\nAvisos: 30 e 2 dias antes e no dia");
   assert.deepEqual([ler("CORTANA_VENCIMENTOS").itens[0].nome, ler("CORTANA_VENCIMENTOS").itens[0].repete], ["--repete=anual Seguro", "nao"]);
   await l.adicionarVencimentos([{ nome: "Luz", data: "10/01/2099", repete: "mensal" }, { nome: "IPVA", data: "20/01/2099", repete: "anual" }]);
   assert.match(vistos[1], /^Adicionar 2 vencimentos\nLuz\n[\s\S]*\n\nIPVA\n/);
@@ -64,6 +71,21 @@ test("vencimentos: adicionar vários de uma vez, listar e remover", async () => 
   assert.match(vistos[2], /^Remover vencimento\n\[1\] --repete=anual Seguro/);
   assert.equal(ler("CORTANA_VENCIMENTOS").itens.length, 2);
   await assert.rejects(l.removerVencimento(1), /Não existe/);
+});
+
+test("vencimentos resolvidos pela conversa: um cartão, a data que ele viu, e o aviso sai do sino", async () => {
+  const hoje = local(new Date()).slice(0, 10), br = hoje.split("-").reverse().join("/");
+  const item = (numero: number, nome: string, repete: string) => ({ numero, nome, data: hoje, repete, criado: "2020-01-01", avisado: null });
+  writeFileSync(process.env.CORTANA_VENCIMENTOS!, JSON.stringify({ proximo: 3, itens: [item(1, "Luz (casa): 01/02/2020", "mensal"), item(2, "Multa", "nao")] }));
+  const { a, vistos } = quem("aprovado");
+  const s = sino(), l = criarAcoesDeLembretes(a, s);
+  const feito = await l.resolverVencimentos([1, 2]);
+  assert.match(vistos[0], new RegExp(`^Marcar 2 vencimentos como resolvidos\n\\[1\\] Luz \\(casa\\): 01/02/2020 \\(\\S+ ${br}, mensal\\): vence hoje\nVolta na próxima data\\.\n\n\\[2\\] Multa \\(\\S+ ${br}\\): vence hoje\nSai da lista\\.$`));
+  assert.match(feito, /^Resolvido: \[1\] .+ A próxima data: .+\nResolvido: \[2\] Multa/);
+  assert.deepEqual(s.saiu, [`vencimento 1 ${hoje}`, `vencimento 2 ${hoje}`]);
+  await assert.rejects(l.resolverVencimentos([2]), /já está resolvido/);
+  await assert.rejects(l.resolverVencimentos([9]), /Não existe/);
+  assert.equal(vistos.length, 1);
 });
 
 test("cada lembrete sai uma vez, sobrevive a reinício e volta quando adiado", async () => {
@@ -99,7 +121,7 @@ test("queda entre guardar e marcar: o aviso não se perde nem se duplica", async
   assert.deepEqual([ids.length, new Set(ids).size], [2, 1]); // o mesmo id: a conversa ignora o segundo
 });
 
-test("vencimentos: um aviso, nunca de madrugada", async () => {
+test("vencimentos: nunca de madrugada; o do dia fica no lugar do anterior, e o clique resolve", async () => {
   const amanha = local(new Date(Date.now() + 86_400_000)).slice(0, 10);
   writeFileSync(process.env.CORTANA_VENCIMENTOS!, JSON.stringify({ proximo: 2, itens: [{ numero: 1, nome: "Seguro", data: amanha, repete: "nao", criado: "2020-01-01", avisado: null }] }));
   const vistos: string[] = [];
@@ -109,8 +131,33 @@ test("vencimentos: um aviso, nunca de madrugada", async () => {
   await a.conferir(DIA); await a.conferir(new Date(DIA.getTime() + 3_600_000));
   assert.equal(vistos.length, 1);
   assert.match(vistos[0], /^Vencimento: Seguro: falta 1 dia/);
-  await assert.rejects(a.responder(a.naoLidos()[0].id, "concluir"), /Só lembretes/);
-  assert.equal(await a.responder(a.naoLidos()[0].id, "lido"), true);
+  const [antigo] = a.naoLidos();
+  await assert.rejects(a.responder(antigo.id, "adiar"), /só pode ser dispensado/);
+  a.avisar({ id: `vencimento-1-${amanha}/0`, tipo: "vencimento", numero: 1, texto: "Vencimento: Seguro: vence hoje" });
+  a.doVencimento(1, amanha, `vencimento-1-${amanha}/0`);
+  assert.deepEqual(a.naoLidos().map((x) => x.id), [`vencimento-1-${amanha}/0`]);
+  assert.equal(await a.responder(`vencimento-1-${amanha}/0`, "concluir"), true);
+  assert.equal(ler("CORTANA_VENCIMENTOS").itens[0].resolvidos[0].data, amanha);
+  assert.equal(await a.responder(antigo.id, "lido"), false); // já tinha saído
+});
+
+test("o que passou ou foi resolvido em outro lugar sai do sino sozinho", async () => {
+  writeFileSync(process.env.CORTANA_TAREFAS!, "{quebrado");
+  const a = new Avisos(`${pasta}/a5.json`, () => {}), textos = () => a.naoLidos().map((x) => x.texto);
+  for (let i = 0; i < 3; i++) await a.conferir(DIA);
+  a.avisar({ id: "compromisso-1", tipo: "compromisso", texto: "Aula", ate: DIA.getTime() + 60_000 });
+  a.avisar({ id: "compromisso-bloco-b1-0-14:00", tipo: "compromisso", texto: "Ler" });
+  a.avisar({ id: "tarefa-1-x", tipo: "tarefa", numero: 1, texto: "Um" });
+  a.avisar({ id: "tarefa-12-x", tipo: "tarefa", numero: 12, texto: "Doze" });
+  a.avisar({ id: "vencimento-1-2099-01-01/2", tipo: "vencimento", numero: 1, texto: "Luz" });
+  a.avisar({ id: "vencimento-12-2099-01-01/2", tipo: "vencimento", numero: 12, texto: "Água" });
+  await a.conferir(DIA);
+  assert.deepEqual(textos().slice(1), ["Aula", "Ler", "Um", "Doze", "Luz", "Água"]);
+  writeFileSync(process.env.CORTANA_TAREFAS!, "[]");
+  await a.conferir(new Date(DIA.getTime() + 60_000)); // a lista voltou a abrir, e a aula acabou
+  a.doBloco("b1-0"); a.daTarefa(1); a.doVencimento(1);
+  assert.deepEqual(textos(), ["Doze", "Água"]);
+  assert.equal(new Avisos(`${pasta}/a5.json`, () => {}).naoLidos().length, 2);
 });
 
 test("falha repetida aparece uma vez e não impede a outra fonte", async () => {

@@ -21,7 +21,7 @@ export function lerPlano(info: unknown, agora = Date.now()): Plano | undefined {
 }
 
 /** Um aviso por janela, quando ela está perto do fim. */
-export function avisosDoPlano(p: Plano): { id: string; texto: string }[] {
+export function avisosDoPlano(p: Plano): { id: string; texto: string; ate: number }[] {
   return ([["cinco", "das 5 horas", p.cinco], ["semana", "da semana", p.semana]] as const).flatMap(([id, nome, j]) => (j && j.uso >= AVISAR && j.volta > p.lido
-    ? [{ id: `plano-${id}-${Math.round(j.volta / HORA)}`, texto: `O limite ${nome} do seu plano do Claude está em ${j.uso}%. Se acabar, eu paro de responder até ${new Date(j.volta).toLocaleString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}.` }] : []));
+    ? [{ id: `plano-${id}-${Math.round(j.volta / HORA)}`, ate: j.volta, texto: `O limite ${nome} do seu plano do Claude está em ${j.uso}%. Se acabar, eu paro de responder até ${new Date(j.volta).toLocaleString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}.` }] : []));
 }

@@ -164,6 +164,15 @@ class Lembretes(unittest.TestCase):
         t.marcar(self.lista, 1, False, depois)
         self.assertEqual(self.vencidos(depois), [])
 
+    def test_so_os_de_hoje(self):
+        t.adicionar(self.lista, "Amanhã", None)
+        t.lembrar(self.lista, 1, datetime(2026, 12, 19, 14, 30))
+        t.lembrar(self.lista, 2, datetime(2026, 12, 20, 9))
+        hoje = AGORA.date()
+        self.assertEqual(t.montar_lembretes(self.lista, hoje), "sab 19/12/2026 14:30  [1] Ligar")
+        self.assertEqual(len(t.montar_lembretes(self.lista).splitlines()), 2)
+        self.assertEqual(t.montar_lembretes(self.lista, date(2026, 12, 21)), "Nenhum lembrete hoje.")
+
     def test_sem_lembrete(self):
         for minutos in (10, 0, -5):
             with self.subTest(minutos), self.assertRaises(ValueError):
@@ -343,6 +352,7 @@ class Comandos(unittest.TestCase):
         self.assertEqual(saida, "Lembrete: sex 25/12/2099 14:30  [4] Antiga\n")
         self.assertIn("15:30", self.rodar("adiar", "4", "60").stdout)
         self.assertIn("15:30", self.rodar("lembretes").stdout)
+        self.assertEqual(self.rodar("lembretes", "--hoje").stdout, "Nenhum lembrete hoje.\n")
         self.assertIn("mudou", self.rodar("avisado", "4", "2099-12-25T14:30").stdout)
         self.assertIn("registrado", self.rodar("avisado", "4", "2099-12-25T15:30").stdout)
         self.assertIn("Sem lembrete", self.rodar("tirar-lembrete", "4").stdout)

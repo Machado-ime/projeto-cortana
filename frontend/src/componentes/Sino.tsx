@@ -17,6 +17,7 @@ function Item({ aviso, cortana }: { aviso: Aviso; cortana: Cortana }) {
       <time>{hora(aviso.hora)}</time>
       <div className="acoes">
         {aviso.tipo === "tarefa" && <>{botao("Concluir", "concluir")}{botao("Adiar 10 min", "adiar", 10)}{botao("Adiar 1 hora", "adiar", 60)}</>}
+        {aviso.tipo === "vencimento" && botao("Já resolvi", "concluir")}
         {botao("Dispensar", "lido")}
       </div>
     </li>

@@ -81,7 +81,7 @@ export function comandoBarrado(texto: string): boolean {
 
 // O que a Cortana está fazendo, pelo nome da ferramenta em uso.
 const ATIVIDADES: Record<string, string> = {
-  ler_guia: "Lendo o guia", ler_agenda: "Lendo a agenda", dados_da_manha: "Lendo agenda, tarefas e clima", ler_noticias: "Buscando notícias",
+  ler_guia: "Lendo o guia", ler_agenda: "Lendo a agenda", dados_da_manha: "Lendo agenda, tarefas, vencimentos e clima", ler_noticias: "Buscando notícias",
   preparar_compromisso: "Preparando o compromisso", pesquisar: "Pesquisando na web",
   guardar_memoria: "Preparando a memória", esquecer_memoria: "Preparando a memória",
 };

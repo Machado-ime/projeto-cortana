@@ -134,9 +134,9 @@ export class Dia {
   }
 
   /** Compromissos que começam nos próximos 15 minutos. */
-  chegando(agora = new Date()): { id: string; texto: string }[] {
+  chegando(agora = new Date()): { id: string; texto: string; ate: number }[] {
     return (this.eventos(agora) ?? [])
       .filter((e) => !e.diaTodo && e.de > agora && e.de.getTime() - agora.getTime() <= ANTES)
-      .map((e) => ({ id: `compromisso-${e.de.getTime()}-${e.titulo.slice(0, 40)}`, texto: `Daqui a ${duracao(Math.ceil((e.de.getTime() - agora.getTime()) / MINUTO) * MINUTO)}: ${e.titulo}, às ${hora(e.de)}` }));
+      .map((e) => ({ id: `compromisso-${e.de.getTime()}-${e.titulo.slice(0, 40)}`, ate: e.ate.getTime(), texto: `Daqui a ${duracao(Math.ceil((e.de.getTime() - agora.getTime()) / MINUTO) * MINUTO)}: ${e.titulo}, às ${hora(e.de)}` }));
   }
 }

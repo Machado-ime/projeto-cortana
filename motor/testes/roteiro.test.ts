@@ -16,9 +16,10 @@ const HOJE = "2026-12-28", em = (h: number, m = 0, d = 28) => new Date(2026, 11,
 const evento = (dia: string, inicio: string | null, fim: string | null, titulo: string, livre = !inicio) => ({ dia, inicio, fim, titulo, lugar: "", livre });
 const AGENDA = [evento(HOJE, "10:00", "11:00", "Banca"), evento(HOJE, "15:00", "16:00", "Futebol na TV", true), evento(HOJE, "20:00", "21:00", "Judô"), evento(HOJE, null, null, "Recesso")];
 
+const vencem = { texto: "Nada vence em 7 dias." };
 async function ligar(agenda: () => unknown = () => AGENDA, agora = em(8)) {
   const pasta = `${mkdtempSync(`${tmpdir()}/roteiro-`)}/`, feitos: string[] = [];
-  const rodar = (async (script: string, a: string[]) => { if (script.startsWith("agenda")) return JSON.stringify(agenda()); if (a[0] !== "listar") feitos.push(a.join(" ")); return "SEM PRAZO\n  [3] Relatório"; }) as never;
+  const rodar = (async (script: string, a: string[]) => { if (script.startsWith("agenda")) return JSON.stringify(agenda()); if (script.startsWith("vencimentos")) return vencem.texto; if (a[0] !== "listar") feitos.push(a.join(" ")); return "SEM PRAZO\n  [3] Relatório"; }) as never;
   const dia = new Dia(rodar);
   await dia.conferir(agora);
   return { r: new Roteiros(pasta, dia, rodar), dia, pasta, feitos, rodar };
@@ -106,7 +107,7 @@ test("compromisso novo por cima vira conflito, e sem agenda isso é dito", async
   await r.agir(HOJE, "aprovar", {}, em(8));
   assert.equal(r.ver(em(8))[0].blocos[0].conflito, undefined);
   assert.deepEqual(dia.resumo(em(8, 1), r.aFazer(em(8, 1))), { lido: true, atual: { titulo: "Ler", ate: em(9).getTime() }, proximo: { titulo: "Banca", de: em(10).getTime() } });
-  assert.deepEqual([r.comecando(em(7, 59)).length, r.comecando(em(8, 1))[0].texto, r.comecando(em(8, 5)).length], [0, "Agora, até 09:00: Ler. Comece por: Capítulo 2", 0]);
+  assert.deepEqual([r.comecando(em(7, 59)).length, r.comecando(em(8, 1))[0].texto, r.comecando(em(8, 1))[0].ate, r.comecando(em(8, 5)).length], [0, "Agora, até 09:00: Ler. Comece por: Capítulo 2", em(9).getTime(), 0]);
   agenda = [...AGENDA, evento(HOJE, "08:30", "09:30", "Reunião")];
   await dia.conferir(em(8, 10));
   assert.equal(r.ver(em(8, 10))[0].blocos[0].conflito, true);
@@ -115,7 +116,8 @@ test("compromisso novo por cima vira conflito, e sem agenda isso é dito", async
 
 test("os dados trazem o que ficou, os projetos guardados e nada de refeição inventada", async () => {
   const { r } = await ligar();
-  assert.match(await r.dados(HOJE, em(8)), /PROJETOS \(OpenProject\) ==\nAinda não foram lidos/);
+  assert.match(await r.dados(HOJE, em(8)), /\[3\] Relatório\n\n== PROJETOS \(OpenProject\) ==\nAinda não foram lidos/);
+  vencem.texto = "[1] Luz (seg 28/12/2026, mensal): vence hoje";
   let leituras = 0;
   const op = { abertas: async () => { leituras++; return [PASSO]; } };
   await r.lerProjetos(op, em(8)); await r.lerProjetos(op, em(8, 5));
@@ -123,7 +125,7 @@ test("os dados trazem o que ficou, os projetos guardados e nada de refeição in
   await r.propor({ dia: HOJE, itens: [{ titulo: "Ler", minutos: 60 }] }, em(8));
   await r.agir(HOJE, "aprovar", {}, em(8));
   const texto = await r.dados("2026-12-29", em(8));
-  assert.match(texto, /PLANO DE ter 29\/12\/2026[\s\S]*Nenhum compromisso[\s\S]*08:00-23:00 \(15 h\)[\s\S]*\[3\] Relatório[\s\S]*#7 Testar o motor \(Tarefa, Novo, sem prazo, projeto Robô\)[\s\S]*FICOU DO PLANO DE seg 28\/12\/2026 ==\n- Ler[\s\S]*não proponha pratos/);
+  assert.match(texto, /PLANO DE ter 29\/12\/2026[\s\S]*Nenhum compromisso[\s\S]*08:00-23:00 \(15 h\)[\s\S]*\[3\] Relatório[\s\S]*VENCIMENTOS EM 7 DIAS ==\n\[1\] Luz[\s\S]*#7 Testar o motor \(Tarefa, Novo, sem prazo, projeto Robô\)[\s\S]*FICOU DO PLANO DE seg 28\/12\/2026 ==\n- Ler[\s\S]*não proponha pratos/);
 });
 
 test("pela conversa: aprovar grava, negar descarta, corrigir ou não responder deixa a proposta esperando", async () => {

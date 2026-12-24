@@ -40,6 +40,27 @@ class Juntar(unittest.TestCase):
                     r.rodar("x.py", "hoje")
 
 
+    def test_a_manha_com_os_scripts_de_verdade_e_dados_inventados(self):
+        hoje, agora = date.today().isoformat(), datetime.now()
+        with tempfile.TemporaryDirectory() as pasta:
+            tarefa = {"numero": 1, "descricao": "Ligar para a oficina", "prazo": None, "concluida": False,
+                      "lembrete": f"{hoje}T14:30"}
+            conta = {"numero": 1, "nome": "Conta de luz", "data": hoje, "repete": "mensal",
+                     "criado": hoje, "avisado": None}
+            (Path(pasta) / "t.json").write_text(json.dumps([tarefa]))
+            (Path(pasta) / "v.json").write_text(json.dumps({"proximo": 2, "itens": [conta]}))
+            falsos = {"CORTANA_TAREFAS": f"{pasta}/t.json", "CORTANA_AGENDA": f"{pasta}/nao-existe",
+                      "CORTANA_VENCIMENTOS": f"{pasta}/v.json"}
+            with mock.patch.dict(os.environ, falsos), mock.patch.object(r, "clima", lambda hoje: "Cidade X: chuva"):
+                texto = r.manha(agora)
+        titulos = [linha for linha in texto.splitlines() if linha.startswith("==")]
+        self.assertEqual(titulos, ["== AGENDA DE HOJE (FALHOU) ==", "== TAREFAS ABERTAS (lida) ==",
+                                   "== LEMBRETES DE HOJE (lida) ==", "== VENCIMENTOS EM 7 DIAS (lida) ==",
+                                   "== CLIMA DE HOJE (lida) =="])
+        for trecho in ("14:30  [1] Ligar para a oficina", "[1] Conta de luz", "vence hoje", "Cidade X: chuva"):
+            self.assertIn(trecho, texto)
+
+
 DOMINGO = datetime(2026, 12, 27, 19, 0)
 
 LISTA = """ATRASADAS

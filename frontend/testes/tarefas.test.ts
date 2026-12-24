@@ -18,6 +18,14 @@ describe("o dia montado", () => {
   it("a feita fica no lugar em que estava", () => {
     expect(numeros(montarDia(dados([tarefa(1, { prazo: HOJE }), tarefa(2, { prazo: "2026-12-20", feita: true })]), [], HOJE).lista)).toEqual([2, 1]);
   });
+  it("o que vence entra no dia dele; o que já venceu, em hoje", () => {
+    const v = (numero: number, data: string, resolvido = false) => ({ numero, nome: `V${numero}`, data, repete: null, resolvido });
+    const d = { ...dados([tarefa(1, { prazo: HOJE })]), vencimentos: [v(1, "2026-12-20"), v(2, HOJE, true), v(3, "2026-12-25")] };
+    const em = (dia: string) => { const m = montarDia(d, [], dia); return [m.vencem.map((x) => x.numero), m.feitas, m.total]; };
+    expect([em(HOJE), em("2026-12-24"), em("2026-12-25")]).toEqual([[[1, 2], 1, 3], [[], 0, 0], [[3], 0, 1]]);
+    expect(montarDia({ ...d, vencimentos: { falha: "danificado" } }, [], HOJE).vencem).toEqual([]);
+    expect(montarDia(dados([]), [], HOJE).vencem).toEqual([]); // motor antigo, sem vencimentos
+  });
   it("o lugar do compromisso sai do título", () => {
     const [a, b] = montarDia(dados([], [{ dia: HOJE, de: "08:00", ate: "09:00", titulo: "Aula [Sala 214]" }, { dia: HOJE, de: "10:00", ate: "11:00", titulo: "Prova [2] final" }]), [], HOJE).linha;
     expect([a.titulo, a.lugar, b.titulo, b.lugar]).toEqual(["Aula", "Sala 214", "Prova [2] final", undefined]);
@@ -52,7 +60,7 @@ describe("o dia montado", () => {
     expect([em(8, 30), em(10), em(12), em(20), em(21)]).toEqual([[undefined, "b"], ["b", "Judô"], [undefined, "Judô"], ["Judô", undefined], [undefined, undefined]]);
   });
   it("dias e durações por extenso", () => {
-    expect([maisDias("2026-12-31", 1), nomeDoDia(HOJE, HOJE), nomeDoDia("2026-12-24", HOJE), nomeDoDia("2026-12-25", HOJE), nomeDoDia("2027-01-02", HOJE)]).toEqual(["2027-01-01", "hoje", "amanhã", "sex 25/12", "sáb 02/01/2027"]);
+    expect([maisDias("2026-12-31", 1), nomeDoDia("2026-12-22", HOJE), nomeDoDia(HOJE, HOJE), nomeDoDia("2026-12-24", HOJE), nomeDoDia("2026-12-25", HOJE), nomeDoDia("2027-01-02", HOJE)]).toEqual(["2027-01-01", "ontem", "hoje", "amanhã", "sex 25/12", "sáb 02/01/2027"]);
     expect([duracao(45), duracao(60), duracao(90), duracao(0)]).toEqual(["45 min", "1 h", "1 h 30 min", "0 min"]);
   });
 });

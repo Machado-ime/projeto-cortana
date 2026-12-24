@@ -58,7 +58,7 @@ test("avisa só do que começa nos próximos 15 minutos, sempre com o mesmo id",
   await d.conferir(em(19, 40));
   assert.deepEqual([d.chegando(em(19, 44)), d.chegando(em(20))], [[], []]);
   const [a] = d.chegando(em(19, 45)), [b] = d.chegando(em(19, 52));
-  assert.deepEqual([a.texto, b.texto, a.id === b.id], ["Daqui a 15 min: Judô, às 20:00", "Daqui a 8 min: Judô, às 20:00", true]);
+  assert.deepEqual([a.texto, b.texto, a.id === b.id, a.ate > em(20).getTime()], ["Daqui a 15 min: Judô, às 20:00", "Daqui a 8 min: Judô, às 20:00", true, true]);
 });
 
 test("a linha da tela: o que acontece agora, o próximo, e nunca um dia livre sem leitura", async () => {

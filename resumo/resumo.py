@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Resumo da manhã do Cortana: junta agenda de hoje, tarefas abertas e clima.
+"""Resumo da manhã do Cortana: junta agenda, tarefas, lembretes, vencimentos e clima.
 
 Uso:
-  resumo.py                          mostra os três, sem mudar nada
+  resumo.py                          mostra tudo, sem mudar nada
   resumo.py semana                   resumo da semana, pronto para ler
   resumo.py configurar "Cidade, Estado"  guarda a cidade do clima (uma vez)
 """
@@ -39,7 +39,7 @@ class Falha(Exception):
     """Uma fonte não respondeu. O texto explica o motivo, sem dados secretos."""
 
 
-# ---------- 1. As três fontes ----------
+# ---------- 1. As fontes ----------
 
 
 def rodar(script, *comando):
@@ -100,6 +100,16 @@ def montar(agora, fontes):
         except Falha as motivo:
             partes.append(f"== {nome} (FALHOU) ==\nNão foi lida: {motivo}")
     return "\n\n".join(partes)
+
+
+def manha(agora):
+    return montar(agora, [
+        ("AGENDA DE HOJE", lambda: rodar("agenda/agenda.py", "hoje")),
+        ("TAREFAS ABERTAS", lambda: rodar("tarefas/tarefas.py", "listar")),
+        ("LEMBRETES DE HOJE", lambda: rodar("tarefas/tarefas.py", "lembretes", "--hoje")),
+        ("VENCIMENTOS EM 7 DIAS", lambda: rodar("vencimentos/vencimentos.py", "proximos", "--dias", "7")),
+        ("CLIMA DE HOJE", lambda: clima(agora.date())),
+    ])
 
 
 # ---------- 3. O resumo da semana ----------
@@ -207,12 +217,7 @@ def main():
         return print(semana(datetime.now()))
     if argumentos:
         sys.exit(__doc__)
-    agora = datetime.now()
-    print(montar(agora, [
-        ("AGENDA DE HOJE", lambda: rodar("agenda/agenda.py", "hoje")),
-        ("TAREFAS ABERTAS", lambda: rodar("tarefas/tarefas.py", "listar")),
-        ("CLIMA DE HOJE", lambda: clima(agora.date())),
-    ]))
+    print(manha(datetime.now()))
 
 
 if __name__ == "__main__":

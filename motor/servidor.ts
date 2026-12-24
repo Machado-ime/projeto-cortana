@@ -25,7 +25,7 @@ import { atenderFala, Fala } from "./fala.ts";
 import { Vigia } from "./falhas.ts";
 import { ambiente, COM_ARQUIVO, criarGuardaDoMealPlanner, criarServidorDeFerramentas, GUIAS, limpar, MEAL, nossa, RAIZ, rodar, SO_LEITURA_DA_MANHA } from "./ferramentas.ts";
 import { reconhecer, responderDireto, type Instantanea } from "./instantaneas.ts";
-import { ATIVIDADES as DOS_LEMBRETES, ferramentasDeLembretes } from "./lembretes.ts";
+import { ATIVIDADES as DOS_LEMBRETES, ferramentasDeLembretes, VENCIMENTOS } from "./lembretes.ts";
 import { ATIVIDADES_DA_LISTA, ferramentasDaLista, mudarNoPainel } from "./lista.ts";
 import { Memoria } from "./memoria.ts";
 import { ATIVIDADES_DO_OPENPROJECT, ferramentasDoOpenProject, OpenProject, type Situacao } from "./openproject.ts";
@@ -142,6 +142,8 @@ export function criarMotor({
   const guardaMeal = criarGuardaDoMealPlanner(aprovacoes, () => !!conversa.comAnexo);
   const dia = new Dia();
   const roteiros = new Roteiros(dados, dia);
+  /** Ele mexeu na tarefa, pela conversa ou por um clique: o plano acompanha, e o lembrete dela sai do sino. */
+  const daTarefa: Pick<Roteiros, "acompanhar"> = { acompanhar(numero, mudou) { roteiros.acompanhar(numero, mudou); avisos.daTarefa(numero); } };
   const abridor = abrir ?? (motor === query ? startup as Abrir : undefined);
   const aberto = abridor && new ClaudeAberto(abridor);
   const despertador = new Despertador(`${dados}resumo.json`);
@@ -203,8 +205,8 @@ export function criarMotor({
       allowedTools: automatico ? SO_LEITURA_DA_MANHA : ["mcp__cortana__*", `${MEAL}*`],
       mcpServers: {
         cortana: criarServidorDeFerramentas(memoria, investigar, (responder) => [
-          ...ferramentasDaLista(roteiros, aprovacoes, avisar)(responder),
-          ...ferramentasDeLembretes(aprovacoes)(responder),
+          ...ferramentasDaLista(daTarefa, aprovacoes, avisar)(responder),
+          ...ferramentasDeLembretes(aprovacoes, avisos)(responder),
           ...ferramentasDoOpenProject(openproject, aprovacoes, () => void conferirProjetos())(responder),
           ...ferramentasDoRoteiro(roteiros, aprovacoes, avisar)(responder),
           ...ferramentaDeEncaixe(responder),
@@ -372,11 +374,11 @@ export function criarMotor({
     if (await conversar(PEDIDO_DA_MANHA, true)) despertador.terminou();
   }
 
-  /** Um e-mail lido no Gmail sai do sino sozinho: a tela precisa saber. */
+  /** O que já passou, ou foi lido no Gmail, sai do sino sozinho: a tela precisa saber. */
   async function conferirAvisos(): Promise<void> {
-    const antes = avisos.naoLidos().length;
+    const quais = () => avisos.naoLidos().map((a) => a.id).join(), antes = quais();
     await avisos.conferir();
-    if (avisos.naoLidos().length < antes) avisar();
+    if (quais() !== antes) avisar();
   }
 
   /** O resumo da semana: o código lê e mostra, sem o Claude. */
@@ -535,17 +537,25 @@ export function criarMotor({
         const { id, acao, minutos = 10 } = d;
         if ((acao !== "lido" && acao !== "concluir" && acao !== "adiar") || !Number.isInteger(minutos) || (minutos as number) < 1 || (minutos as number) > 1440) return fim(400, "Pedido inválido.");
         try {
-          const { numero } = avisos.naoLidos().find((a) => a.id === id) ?? {};
+          const { tipo, numero } = avisos.naoLidos().find((a) => a.id === id) ?? {};
           if (!await avisos.responder(String(id), acao, minutos as number)) return fim(410, "Esse aviso já foi respondido.");
-          if (acao === "concluir" && numero) roteiros.acompanhar(numero, { feito: true });
+          if (acao === "concluir" && tipo === "tarefa") daTarefa.acompanhar(numero!, { feito: true });
         } catch (erro) { return fim(409, (erro as Error).message); }
         avisar();
         return fim(200);
       }
       case "/motor/tarefa": // aqui também o clique já é a aprovação
-        try { await mudarNoPainel(d, roteiros); } catch (erro) { return fim(409, (erro as Error).message); }
+        try { await mudarNoPainel(d, daTarefa); } catch (erro) { return fim(409, (erro as Error).message); }
         avisar();
         return fim(200);
+      case "/motor/vencimento": { // e aqui
+        const { acao, numero, data } = d;
+        if ((acao !== "resolver" && acao !== "reabrir") || !Number.isInteger(numero) || (numero as number) < 1 || typeof data !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(data)) return fim(400, "Pedido inválido.");
+        try { await rodar(VENCIMENTOS, [acao, String(numero), "--data", data]); } catch (erro) { return fim(409, (erro as Error).message); }
+        if (acao === "resolver") avisos.doVencimento(numero as number, data);
+        avisar();
+        return fim(200);
+      }
       case "/motor/roteiro": { // e aqui
         const dia = String(d.dia), acao = ACOES.find((a) => a === d.acao);
         if (d.acao === "incluir") {
@@ -560,7 +570,11 @@ export function criarMotor({
         // Se a mesma pergunta está aberta na conversa, responder a ela já muda o plano.
         const aberto = acao === "aprovar" || acao === "descartar" ? aprovacoes.lista().find((p) => p.titulo === tituloDoPedido(dia)) : undefined;
         if (aberto) return aprovacoes.encerrar(aberto.id, acao === "aprovar" ? "aprovado" : "negado") ? fim(200) : fim(410, "Esse pedido não vale mais.");
-        try { await roteiros.agir(dia, acao, { id: String(d.id), de: String(d.de) }); } catch (erro) { return fim(409, (erro as Error).message); }
+        try {
+          const tarefa = await roteiros.agir(dia, acao, { id: String(d.id), de: String(d.de) });
+          avisos.doBloco(String(d.id));
+          if (tarefa && acao === "feito") avisos.daTarefa(tarefa);
+        } catch (erro) { return fim(409, (erro as Error).message); }
         avisar();
         return fim(200);
       }

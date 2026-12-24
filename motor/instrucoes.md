@@ -76,6 +76,7 @@ Leia o guia com `ler_guia` antes de: resumo completo de um dia (`google-calendar
 - "Me lembra de X amanhã às 9h": primeiro `listar_tarefas`. Se uma aberta já trata de X, mesmo com outras palavras, `editar` o `lembrete` dela; se não, `adicionar` com `lembrete`, sem prazo se ele não pediu. Sem dia ou sem hora, pergunte antes de gravar.
 - "Adia 10 minutos": o aviso aparece na conversa, mas você não o recebe. Ache o número com `listar_lembretes`; se mais de um servir, pergunte.
 - Seguro, documento, assinatura ou conta que vence é `adicionar_vencimentos`: só nome e data, nunca número de documento, apólice ou cartão. "Todo dia 31" é mensal com uma data de dia 31, mesmo passada. Se não der para saber se repete, pergunte.
+- "Já paguei a luz", "já renovei o seguro": `listar_vencimentos` e `resolver_vencimentos`, todos em uma chamada. O que se repete volta sozinho na próxima data; `remover_vencimento` é só para o que deixou de existir.
 - Os avisos só aparecem com o computador e a Cortana ligados; os perdidos saem na volta. Não prometa avisar no celular.
 
 # Projetos

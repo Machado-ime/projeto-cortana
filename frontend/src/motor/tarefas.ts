@@ -1,5 +1,5 @@
-// O PAINEL TAREFAS, sem tela e sem rede: o formato do que o motor manda e as regras que
-// juntam a lista, a agenda, o plano, os projetos e as refeições em um dia só.
+// O PAINEL TAREFAS, sem tela e sem rede: o formato do que o motor manda e as regras que juntam
+// a lista, os vencimentos, a agenda, o plano, os projetos e as refeições em um dia só.
 
 /** Um compromisso da agenda. `livre`: está nela, mas não ocupa o horário. */
 export type Evento = { dia: string; de: string; ate: string; titulo: string; diaTodo?: true; livre?: true };
@@ -8,6 +8,8 @@ export type Tarefa = {
   numero: number; descricao: string; feita: boolean; prazo: string | null; volta: string | null; lembrete: string | null;
   repete: string | null; dias: number[] | null; ultimas: { dia: string; feita: boolean }[];
 };
+/** Como sai de "vencimentos.py json": o que vence nestes dias, o que já venceu e o que foi resolvido hoje. */
+export type Vencimento = { numero: number; nome: string; data: string; repete: string | null; resolvido: boolean };
 /** Uma tarefa aberta do OpenProject. `contem`: tem outras dentro, então não é um passo que se faça. */
 export type Passo = { numero: number; titulo: string; projeto: string; tipo: string; estado: string; inicio: string | null; prazo: string | null; progresso: number; com?: string; contem?: true };
 export type Refeicoes = { falha: string } | {
@@ -18,7 +20,7 @@ export type Refeicoes = { falha: string } | {
 /** O que /motor/dia devolve. O que não pôde ser lido vem com `falha`, nunca vazio. */
 export type DiaNaTela = {
   hoje: string; agenda: { em?: number; aviso?: string; falha?: string; compromissos: Evento[] };
-  tarefas: Tarefa[] | { falha: string }; projetos?: { em: number; tarefas: Passo[] }; refeicoes?: Refeicoes;
+  tarefas: Tarefa[] | { falha: string }; vencimentos?: Vencimento[] | { falha: string }; projetos?: { em: number; tarefas: Passo[] }; refeicoes?: Refeicoes;
 };
 /** Um horário do plano do dia, no estado do motor. `conflito`: um compromisso entrou por cima depois. */
 export type Bloco = { id: string; de: string; ate: string; titulo: string; tipo: "compromisso" | "tarefa" | "projeto" | "outro"; passo?: string; tarefa?: number; projeto?: number; feito?: true; conflito?: true };
@@ -35,10 +37,11 @@ export const minutos = (hora: string) => Number(hora.slice(0, 2)) * 60 + Number(
 export const minutosDe = (d: Date) => d.getHours() * 60 + d.getMinutes();
 export const duracao = (m: number) => [Math.floor(m / 60) && `${Math.floor(m / 60)} h`, (m % 60 || m < 60) && `${m % 60} min`].filter(Boolean).join(" ");
 export const porExtenso = (dia: string) => data(dia).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
-/** "hoje", "amanhã" ou "sex 25/12". O ano só aparece quando muda. */
+/** "ontem", "hoje", "amanhã" ou "sex 25/12". O ano só aparece quando muda. */
 export function nomeDoDia(dia: string, hoje: string): string {
   if (dia === hoje) return "hoje";
   if (dia === maisDias(hoje, 1)) return "amanhã";
+  if (dia === maisDias(hoje, -1)) return "ontem";
   const [a, m, d] = dia.split("-");
   return `${NOMES[semana(dia)].slice(0, 3)} ${d}/${m}${a === hoje.slice(0, 4) ? "" : `/${a}`}`;
 }
@@ -47,7 +50,7 @@ export function nomeDoDia(dia: string, hoje: string): string {
 
 /** Uma linha do tempo. Um item do plano traz `bloco`; uma tarefa com hora de avisar, `tarefa`. */
 export type Momento = { id: string; tipo: Bloco["tipo"]; de: string; ate?: string; titulo: string; lugar?: string; passo?: string; feito: boolean; livre?: true; conflito?: true; bloco?: Bloco; tarefa?: Tarefa };
-export type DiaMontado = { roteiro?: Roteiro; diaTodo: string[]; linha: Momento[]; lista: Tarefa[]; repetem: Tarefa[]; outras: Tarefa[]; feitas: number; total: number };
+export type DiaMontado = { roteiro?: Roteiro; diaTodo: string[]; linha: Momento[]; vencem: Vencimento[]; lista: Tarefa[]; repetem: Tarefa[]; outras: Tarefa[]; feitas: number; total: number };
 
 /** A tarefa que se repete cai neste dia? A vez de agora vale mesmo atrasada. */
 function cai(t: Tarefa, dia: string, hoje: string): boolean {
@@ -72,6 +75,7 @@ export function montarDia(dados: DiaNaTela, roteiros: Roteiro[], dia: string): D
   const horaDa = (t: Tarefa) => t.repete || t.lembrete?.slice(0, 10) === dia ? t.lembrete?.slice(11, 16) : undefined;
   const comHora = doDia.filter(horaDa), semHora = doDia.filter((t) => !horaDa(t)).sort(porPrazo);
   const eventos = dados.agenda.compromissos.filter((e) => e.dia === dia);
+  const vencem = (Array.isArray(dados.vencimentos) ? dados.vencimentos : []).filter((v) => v.data === dia || (dia === hoje && v.data < hoje));
   const linha: Momento[] = [
     ...eventos.filter((e) => !e.diaTodo).map((e, n) => {
       const [, titulo, lugar] = /^(.+?)(?: \[([^\]]+)\])?$/.exec(e.titulo) ?? [, e.titulo]; // o lugar vem entre colchetes
@@ -81,10 +85,10 @@ export function montarDia(dados: DiaNaTela, roteiros: Roteiro[], dia: string): D
     ...comHora.map((t) => ({ id: `tarefa-${t.numero}`, tipo: "tarefa" as const, de: horaDa(t)!, titulo: t.descricao, feito: t.feita, tarefa: t })),
   ].sort((a, b) => a.de.localeCompare(b.de) || Number(b.tipo === "compromisso") - Number(a.tipo === "compromisso"));
   // Uma proposta ainda não é compromisso com nada: só conta depois de aprovada.
-  const marcaveis = [...(roteiro?.estado === "aprovado" ? blocos.map((b) => !!b.feito) : []), ...doDia.map((t) => t.feita)];
+  const marcaveis = [...(roteiro?.estado === "aprovado" ? blocos.map((b) => !!b.feito) : []), ...doDia.map((t) => t.feita), ...vencem.map((v) => v.resolvido)];
   return {
     roteiro, linha, repetem: semHora.filter((t) => t.repete), diaTodo: eventos.filter((e) => e.diaTodo).map((e) => e.titulo),
-    lista: semHora.filter((t) => !t.repete),
+    vencem, lista: semHora.filter((t) => !t.repete),
     outras: soltas.filter((t) => !doDia.includes(t) && !t.feita).sort(porPrazo),
     feitas: marcaveis.filter(Boolean).length, total: marcaveis.length,
   };

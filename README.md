@@ -10,7 +10,7 @@ Assistente pessoal local, com motor próprio sobre o [Agent SDK do Claude](https
 | `correio/` | Leitor do Gmail (só leitura) |
 | `noticias/` | Leitor de notícias por tema (RSS e Atom) |
 | `vencimentos/` | Vencimentos e renovações, com avisos |
-| `resumo/` | Junta agenda, tarefas e clima para o resumo da manhã |
+| `resumo/` | Junta agenda, tarefas, lembretes, vencimentos e clima para o resumo da manhã |
 | `meal-planner/` | Planejamento alimentar: tela, API e IA local |
 | `voz/` | Instalação da transcrição de voz local |
 | `frontend/` | Interface própria (React + TypeScript) |

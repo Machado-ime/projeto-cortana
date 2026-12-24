@@ -1,6 +1,6 @@
 # Resumo da manhã
 
-Junta a agenda de hoje, as tarefas abertas e o clima. O script só reúne os dados e não usa IA; a Cortana escreve o resumo com o guia `skills/resumo-da-manha`.
+Junta a agenda de hoje, as tarefas abertas, os lembretes de hoje, o que vence em 7 dias e o clima. O script só reúne os dados e não usa IA; a Cortana escreve o resumo com o guia `skills/resumo-da-manha`.
 
 ## Usar
 
@@ -18,7 +18,7 @@ Trocar a cidade:
 python3 resumo/resumo.py configurar "Cidade, Estado"
 ```
 
-A cidade fica em `~/.config/cortana/cidade.json`, fora do projeto. As coordenadas dela são enviadas ao Open-Meteo, um serviço gratuito de clima. A agenda e as tarefas não são.
+A cidade fica em `~/.config/cortana/cidade.json`, fora do projeto. As coordenadas dela são enviadas ao Open-Meteo, um serviço gratuito de clima. O resto não é.
 
 ## Resumo da semana
 

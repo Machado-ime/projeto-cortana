@@ -14,7 +14,7 @@ Uso:
   tarefas.py adicionar "Ligar para a oficina" --lembrete "amanhã 9h"
   tarefas.py adiar 1 10            (10 minutos)
   tarefas.py tirar-lembrete 1
-  tarefas.py lembretes
+  tarefas.py lembretes             (ou só os de hoje: lembretes --hoje)
 
 Para os programas que usam a lista (ver LEIA-ME.md):
   tarefas.py json
@@ -447,14 +447,16 @@ def marcar_avisado(tarefas, numero, lembrete):
     return True
 
 
-def montar_lembretes(tarefas):
+def montar_lembretes(tarefas, dia=None):
     abertas = [t for t in tarefas if not t["concluida"] and t.get("lembrete")]
+    if dia:
+        abertas = [t for t in abertas if t["lembrete"].startswith(dia.isoformat())]
     linhas = []
     for tarefa in sorted(abertas, key=lambda t: t["lembrete"]):
         momento = mostrar_momento(datetime.fromisoformat(tarefa["lembrete"]))
         fim = " (já avisado)" if tarefa["lembrete"] == tarefa.get("avisado") else ""
         linhas.append(f"{momento}  {descrever(tarefa)}{fim}")
-    return "\n".join(linhas) or "Nenhum lembrete."
+    return "\n".join(linhas) or f'Nenhum lembrete{" hoje" if dia else ""}.'
 
 
 def montar_concluidas(tarefas, dias, hoje):
@@ -593,7 +595,8 @@ def ler_comando():
     comandos.add_parser("tirar-lembrete", help="apaga o lembrete").add_argument(
         "numero", type=int
     )
-    comandos.add_parser("lembretes", help="mostra os lembretes das tarefas abertas")
+    lembretes = comandos.add_parser("lembretes", help="mostra os das tarefas abertas")
+    lembretes.add_argument("--hoje", action="store_true", help="só os de hoje")
     comandos.add_parser("vencidos", help="lembretes a avisar agora, em JSON")
     avisado = comandos.add_parser("avisado", help="registra que o aviso foi dado")
     avisado.add_argument("numero", type=int)
@@ -608,7 +611,7 @@ def ler(pedido, tarefas, agora):
     if pedido.comando == "concluidas":
         return montar_concluidas(tarefas, pedido.dias, agora.date())
     if pedido.comando == "lembretes":
-        return montar_lembretes(tarefas)
+        return montar_lembretes(tarefas, agora.date() if pedido.hoje else None)
     if pedido.comando == "vencidos":
         return json.dumps(lembretes_vencidos(tarefas, agora), ensure_ascii=False)
     if pedido.comando == "json":

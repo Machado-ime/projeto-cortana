@@ -1,17 +1,18 @@
 // O PAINEL TAREFAS: o dia em uma tela. O mostrador e o cartão dizem o que fazer agora; a lista
-// junta a agenda, o plano e as tarefas. Cada clique já é a aprovação e vale na hora. Nada aqui
-// passa pelo Claude, menos "Montar meu dia".
+// junta a agenda, o plano, os vencimentos e as tarefas. Cada clique já é a aprovação e vale na
+// hora. Nada aqui passa pelo Claude, menos "Montar meu dia".
 
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { GOOGLE_AGENDA } from "../configuracao";
-import { agoraEDepois, chave, duracao, maisDias, minutos, minutosDe, montarDia, nomeDoDia, podeMarcar, porExtenso, porProjeto, type Bloco, type DiaNaTela, type Momento, type Tarefa } from "../motor/tarefas";
+import { agoraEDepois, chave, duracao, maisDias, minutos, minutosDe, montarDia, nomeDoDia, podeMarcar, porExtenso, porProjeto, type Bloco, type DiaNaTela, type Momento, type Tarefa, type Vencimento } from "../motor/tarefas";
 import type { Cortana } from "../usarCortana";
-import { marcaDa, usarDia, type Fazer } from "../usarDia";
+import { marcaDa, marcaDoVencimento, usarDia, type Fazer } from "../usarDia";
 import { EditarTarefa, Marcar, NovaTarefa } from "./CamposDaTarefa";
 import { Projetos, Refeicoes } from "./EmVolta";
 import { Mostrador } from "./Mostrador";
 
 const maiuscula = (t: string) => t[0].toUpperCase() + t.slice(1);
+const quandoVence = (v: Vencimento, hoje: string) => `${v.data < hoje ? "venceu" : "vence"} ${nomeDoDia(v.data, hoje)}`;
 const semFeira = (dia: string) => porExtenso(dia).replace("-feira", "");
 /** Abre a Google Agenda no dia: é lá que um compromisso muda. */
 const naAgenda = (dia: string) => `${GOOGLE_AGENDA}r/day/${dia.split("-").map(Number).join("/")}`;
@@ -27,7 +28,7 @@ export function Tarefas({ cortana, esfera, estado, aoEscrever, aoFechar }: Props
   const { hoje } = d, amanha = maisDias(hoje, 1);
   const semana = useMemo(() => Array.from({ length: 7 }, (_, n) => maisDias(hoje, n)).map((dia) => ({ dia, ...montarDia(d, roteiros, dia) })), [d, roteiros, hoje]);
   const montado = semana.find((x) => x.dia === escolhido) ?? semana[0];
-  const { dia, roteiro, linha, lista, repetem, outras, diaTodo, feitas, total } = montado;
+  const { dia, roteiro, linha, vencem, lista, repetem, outras, diaTodo, feitas, total } = montado;
   const ehHoje = dia === hoje, planejavel = ehHoje || dia === amanha, minuto = minutosDe(agora), proposta = roteiro?.estado === "proposta";
   const compromissos = linha.filter((m) => m.tipo === "compromisso").length;
   const painel = useRef<HTMLDivElement>(null);
@@ -37,12 +38,12 @@ export function Tarefas({ cortana, esfera, estado, aoEscrever, aoFechar }: Props
   };
   const pedirPlano = () => void cortana.enviar(roteiro ? `Refaça o plano de ${nomeDoDia(dia, hoje)} com o que mudou.` : `Me organiza: monte o plano de ${nomeDoDia(dia, hoje)}.`);
   // O que não foi lido nunca pode parecer um dia livre.
-  const semLista = !Array.isArray(d.tarefas), incompleto = !dados || !!d.agenda.falha || semLista;
-  const vazio = !linha.length && !lista.length && !repetem.length && !diaTodo.length;
+  const semVencimentos = d.vencimentos && "falha" in d.vencimentos && d.vencimentos.falha, incompleto = !dados || !!d.agenda.falha || !Array.isArray(d.tarefas) || !!semVencimentos;
+  const vazio = !linha.length && !vencem.length && !lista.length && !repetem.length && !diaTodo.length;
   const noPlano = new Set(roteiro?.blocos.map((b) => b.projeto).filter(Boolean));
   const [projeto] = porProjeto((d.projetos?.tarefas ?? []).filter((p) => !noPlano.has(p.numero)), hoje);
-  const solta = [...lista, ...repetem].find((t) => !t.feita);
-  const sugestao = solta ? { titulo: solta.descricao, de: "É a próxima da sua lista." } : projeto && { titulo: projeto.passos[0].titulo, de: `É o próximo passo de ${projeto.nome}.` };
+  const vence = vencem.find((v) => !v.resolvido), solta = [...lista, ...repetem].find((t) => !t.feita);
+  const sugestao = vence ? { titulo: vence.nome, de: maiuscula(quandoVence(vence, hoje)) + "." } : solta ? { titulo: solta.descricao, de: "É a próxima da sua lista." } : projeto && { titulo: projeto.passos[0].titulo, de: `É o próximo passo de ${projeto.nome}.` };
   const conversando = !ligada || !!cortana.ativa || cortana.conversa.pendentes.some((p) => !p.erro);
 
   const marcarBloco = (b: Bloco) => (feito: boolean) => void fazer("roteiro", { dia, acao: feito ? "feito" : "desfazer", id: b.id }, [b.id, feito]);
@@ -87,6 +88,13 @@ export function Tarefas({ cortana, esfera, estado, aoEscrever, aoFechar }: Props
     alerta: !t.feita && !t.repete && !!t.prazo && t.prazo < hoje && `atrasada, era ${nomeDoDia(t.prazo, hoje)}`,
     nota: t.repete ? <>{t.repete}<Vezes tarefa={t} /></> : t.prazo && t.prazo >= hoje && t.prazo !== dia && nomeDoDia(t.prazo, hoje),
   });
+  const doVencimento = (v: Vencimento) => {
+    const id = marcaDoVencimento(v), quando = quandoVence(v, hoje), atrasado = !v.resolvido && v.data < hoje;
+    return item({
+      id, titulo: v.nome, classe: v.resolvido ? "feito" : "", alerta: atrasado && quando, nota: [!atrasado && quando, v.repete].filter(Boolean).join(", "),
+      marca: <Marcar feito={v.resolvido} nome={v.nome} desligado={!ligada || id in marcas} aoMudar={(feito) => void fazer("vencimento", { acao: feito ? "resolver" : "reabrir", numero: v.numero, data: v.data }, [id, feito])} />,
+    });
+  };
   const seguinte = linha.findIndex((m) => minutos(m.de) > minuto);
   const antes = seguinte < 0 ? linha.length : seguinte;
 
@@ -98,7 +106,7 @@ export function Tarefas({ cortana, esfera, estado, aoEscrever, aoFechar }: Props
           <div>
             <nav aria-label="Dias">
               {semana.map((x) => {
-                const fazerNele = x.lista.length + x.repetem.length + x.linha.filter((m) => m.tipo !== "compromisso").length;
+                const fazerNele = x.vencem.length + x.lista.length + x.repetem.length + x.linha.filter((m) => m.tipo !== "compromisso").length;
                 return (
                   <button key={x.dia} type="button" aria-pressed={x.dia === dia} aria-label={porExtenso(x.dia)} onClick={() => escolher(x.dia)}>
                     <span>{porExtenso(x.dia).slice(0, 3)}</span><b>{Number(x.dia.slice(8))}</b>
@@ -162,7 +170,8 @@ export function Tarefas({ cortana, esfera, estado, aoEscrever, aoFechar }: Props
           )}
 
           {"falha" in d.tarefas && <p className="alerta">A lista de tarefas não foi lida: {d.tarefas.falha}</p>}
-          {lista.length > 0 && <section><h3>Para {nomeDoDia(dia, hoje)}</h3><ul className="linha">{lista.map(daLista)}</ul></section>}
+          {semVencimentos && <p className="alerta">Os vencimentos não foram lidos: {semVencimentos}</p>}
+          {vencem.length + lista.length > 0 && <section><h3>Para {nomeDoDia(dia, hoje)}</h3><ul className="linha">{vencem.map(doVencimento)}{lista.map(daLista)}</ul></section>}
           {repetem.length > 0 && <section><h3>Rotina</h3><ul className="linha">{repetem.map(daLista)}</ul></section>}
           {!incompleto && vazio && <p className="vazio">Nada marcado para {nomeDoDia(dia, hoje)}.<br />Escreva uma tarefa acima{planejavel && " ou peça para eu montar o seu dia"}.</p>}
           {outras.length > 0 && <details><summary>Outras tarefas: {outras.length}</summary><ul className="linha">{outras.map(daLista)}</ul></details>}
