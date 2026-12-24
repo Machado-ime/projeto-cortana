@@ -68,14 +68,15 @@ export function desenharEsfera(c: CanvasRenderingContext2D, largura: number, alt
   g.addColorStop(1, cor(140, 235, 255, 0.34 + e * 0.2));
   c.fillStyle = g; disco(R); c.fill();
 
-  // superfície de pontos
+  // superfície de pontos; 24 tons, porque montar uma cor para cada ponto custava metade do tempo deles
+  const tons = Array.from({ length: 24 }, (_, i) => { const f = i / 23; return cor(90 + f * 110, 195 + f * 45, 255, 0.1 + f * (0.5 + e * 0.35)); });
   const cg = Math.cos(tempo * 0.22), sg = Math.sin(tempo * 0.22), ci = Math.cos(0.38), si = Math.sin(0.38);
   for (const p of PONTOS) {
     const onda = 1 + Math.sin(p.y * 5 + tempo * 1.7) * (0.012 + e * 0.028);
     const x = (p.x * cg + p.z * sg) * onda, z1 = (p.z * cg - p.x * sg) * onda;
     const y = p.y * onda * ci - z1 * si, z = p.y * onda * si + z1 * ci;
     const frente = (z + 1.1) / 2.2, t = 0.5 + frente * 1.35;
-    c.fillStyle = cor(90 + frente * 110, 195 + frente * 45, 255, 0.1 + frente * (0.5 + e * 0.35));
+    c.fillStyle = tons[Math.round(frente * 23)];
     c.fillRect(x * R * 0.95 - t / 2, y * R * 0.95 - t / 2, t, t);
   }
 

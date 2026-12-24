@@ -16,6 +16,9 @@ export function Esfera({ energia, ritmo, apagada, chamando }: { energia: number;
 
     const desenhar = () => desenharEsfera(c, canvas.clientWidth, canvas.clientHeight, tempo, agora.energia, agora.quente);
     const animar = (instante: number) => {
+      quadro = requestAnimationFrame(animar);
+      // Parada, 30 quadros por segundo bastam. Conversando, vão todos os que o monitor mostrar.
+      if (alvo.current.energia < 0.6 && instante - ultimo < 30) return;
       const passo = Math.min((instante - ultimo) / 1000, 0.05), suave = Math.min(1, passo * 3.5);
       ultimo = instante;
       agora = {
@@ -25,7 +28,6 @@ export function Esfera({ energia, ritmo, apagada, chamando }: { energia: number;
       };
       tempo += passo * agora.ritmo;
       desenhar();
-      quadro = requestAnimationFrame(animar);
     };
     // Quem pede menos movimento no sistema vê a esfera parada, só mudando o brilho.
     const ajustar = () => {
