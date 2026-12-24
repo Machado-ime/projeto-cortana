@@ -63,3 +63,33 @@ test("fala: a primeira frase longa é partida para ela começar antes", () => {
   assert.equal(f[0], "Amanhã você tem três compromissos na agenda,");
   assert.match(f[1], /^começando pela reunião/);
 });
+
+test("fala: unidades, horas e quantidades por extenso", () => {
+  const casos: [string, string][] = [
+    ["Hoje faz 36 °C, com mínima de 21ºC.", "Hoje faz 36 graus, com mínima de 21 graus."],
+    ["Mín. 22 °C, máx. 31 °C e vento de 15 km/h.", "mínima 22 graus, máxima 31 graus e vento de 15 quilômetros por hora."],
+    ["Entre 22-31 °C, com 10 mm de chuva e 30–40% de chance.", "Entre 22 e 31 graus, com 10 milímetros de chuva e 30 a 40% de chance."],
+    ["Na serra faz -2 °C de madrugada.", "Na serra faz menos 2 graus de madrugada."],
+    ["O estudo leva 2 h 30 min, e o treino, 45 min.", "O estudo leva duas horas e 30 minutos, e o treino, 45 minutos."],
+    ["A prova dura 1h30min e a pausa 1 h.", "A prova dura uma hora e 30 minutos e a pausa uma hora."],
+    ["O filme tem 1,5 h de duração.", "O filme tem uma hora e meia de duração."],
+    ["A aula é às 21h, e o jantar às 22:30.", "A aula é às vinte e uma horas, e o jantar às vinte e duas e 30."],
+    ["Acordar às 02:00 e às 01:15 é cedo.", "Acordar às duas horas e às uma e 15 é cedo."],
+    ["Coma 500 g de arroz, 1 kg de batata e ande 10 km.", "Coma 500 gramas de arroz, 1 quilo de batata e ande 10 quilômetros."],
+    ["O almoço tem 412 kcal, de 2.200 kcal/dia.", "O almoço tem quatrocentas e 12 calorias, de duas mil e duzentas calorias por dia."],
+    ["Treine 2x por semana, 3x10 repetições.", "Treine duas vezes por semana, 3 por 10 repetições."],
+    ["Você tem 2 tarefas atrasadas e 1 reunião.", "Você tem duas tarefas atrasadas e uma reunião."],
+    ["São 2 novas mensagens, 12 aulas e 32 páginas.", "São duas novas mensagens, 12 aulas e trinta e duas páginas."],
+    ["Use 1/2 xícara de leite e 1 ½ colher de sal.", "Use meia xícara de leite e uma e meia colher de sal."],
+    ["Junte 3/4 de xícara de farinha e 1/2 copo de água.", "Junte três quartos de xícara de farinha e meio copo de água."],
+    ["A conta vence em 01/02 e a outra em 21/12.", "A conta vence em primeiro de fevereiro e a outra em 21 de dezembro."],
+    ["O computador tem 5,9 GB livres e 1 TB de disco.", "O computador tem 5,9 gigas livres e 1 tera de disco."],
+    ["Memória em 6,2/9,9 GB e processador a 71 °C.", "Memória em 6,2 de 9,9 gigas e processador a 71 graus."],
+    ["Corra 5 km em 28min30s, no ritmo de 5:30 min/km.", "Corra 5 quilômetros em 28 minutos e 30 segundos, no ritmo de 5 minutos e 30 segundos por quilômetro."],
+    ["Faça de 10-12 repetições até às 00:00.", "Faça de 10 a 12 repetições até à meia-noite."],
+    ["A fase 1 concluída libera a tarefa 2.", "A fase 1 concluída libera a tarefa 2."],
+    ["O placar foi 10-12, na sala 2, no dia 2 de março.", "O placar foi 10-12, na sala 2, no dia 2 de março."],
+    ["A versão 2.1.200 saiu com 2 arquivos e 2 projetos.", "A versão 2.1.200 saiu com 2 arquivos e 2 projetos."],
+  ];
+  for (const [escrito, falado] of casos) assert.equal(frases(escrito).join(" "), falado);
+});

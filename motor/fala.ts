@@ -6,6 +6,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { feminino, fracoes, horas, medidas } from "./extenso.ts";
 import { Programa } from "./programa.ts";
 
 export type Voz = "faber" | "dora";
@@ -26,20 +27,21 @@ const DIA_SOZINHO = /(?<![\p{L}\d])(SEG|TER|QUA|QUI|SEX|S[ÁA]B|DOM)(?![\p{L}\d]
 
 /** Tira a formatação e escreve por extenso o que a voz leria mal. */
 function falavel(linha: string): string {
-  return linha
+  const semFormato = linha
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1") // de um link, só o nome
     .replace(/https?:\/\/\S+/g, "link na tela")
     .replace(/^\s*(?:#{1,6}|>|[-*+•]|\d+[.)])\s+/, "")
     .replace(/^\s*\[[ xX]\]\s*/, "")
     .replace(/`([^`]*)`/g, "$1").replace(/\*\*|__|~~/g, "").replace(/(^|\s)[*_](\S[^*_]*)[*_](?=\W|$)/g, "$1$2")
     .replace(/\s*\|\s*/g, ", ").replace(/^, |, $/g, "")
-    .replace(/[\p{Extended_Pictographic}\u200d\ufe0f\u20e3]/gu, "")
+    .replace(/[\p{Extended_Pictographic}\u200d\ufe0f\u20e3]/gu, "");
+  return medidas(fracoes(semFormato)
     .replace(/R\$\s?(\d[\d.]*)(?:,(\d\d))?(?!\d)/g, (_, r: string, c?: string) => `${r.replaceAll(".", "")} reais${c && c !== "00" ? ` e ${Number(c)} centavos` : ""}`)
     .replace(DIA, (_, d: string) => DIAS[d.toUpperCase()]).replace(DIA_SOZINHO, (_, d: string) => DIAS[d])
-    .replace(FAIXA, "das $1 às $2").replace(/\b(?:das|de) (?=das )/gi, "").replace(/às 24(?::00|h)(?!\d)/g, "à meia-noite")
-    .replace(/\b([01]?\d|2[0-3])(?:h|:)([0-5]\d)(?:min)?\b/g, (_, h: string, m: string) => m === "00" ? `${Number(h)} horas` : `${Number(h)} e ${Number(m)}`)
-    .replace(/\b([01]?\d|2[0-3])h\b/g, (_, h: string) => `${Number(h)} horas`)
-    .replace(/\b(0?[1-9]|[12]\d|3[01])\/(0?[1-9]|1[0-2])(?:\/(\d{4}))?\b(?!\/)/g, (_, d: string, m: string, a?: string) => `${Number(d)} de ${MESES[Number(m) - 1]}${a ? ` de ${a}` : ""}`)
+    .replace(FAIXA, "das $1 às $2").replace(/\b(?:das|de) (?=das )/gi, "").replace(/às (?:24|00?)(?::00|h)(?!:?\d)/g, "à meia-noite")
+    .replace(/\b([01]?\d|2[0-3])(?:h|:)([0-5]\d)(?!\s?min|\d)/g, (_, h: string, m: string) => m === "00" ? horas(Number(h)) : `${feminino(String(Number(h)))} e ${Number(m)}`)
+    .replace(/\b([01]?\d|2[0-3])h\b(?!\s?\d+\s?min)/g, (_, h: string) => horas(Number(h)))
+    .replace(/(?<![\d,.])(0?[1-9]|[12]\d|3[01])\/(0?[1-9]|1[0-2])(?:\/(\d{4}))?\b(?!\/)/g, (_, d: string, m: string, a?: string) => `${Number(d) === 1 ? "primeiro" : Number(d)} de ${MESES[Number(m) - 1]}${a ? ` de ${a}` : ""}`))
     .replace(/\s+/g, " ").trim();
 }
 
