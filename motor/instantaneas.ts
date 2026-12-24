@@ -1,23 +1,26 @@
-// AS RESPOSTAS INSTANTÂNEAS: perguntas simples sobre a agenda, as tarefas e os
-// vencimentos, respondidas direto dos dados, sem chamar o Claude. Só vale se a
+// AS RESPOSTAS INSTANTÂNEAS: perguntas simples sobre o dia, a agenda, as tarefas e
+// os vencimentos, respondidas direto dos dados, sem chamar o Claude. Só vale se a
 // frase inteira for reconhecida; qualquer palavra a mais vai para o Claude.
 
 import { rodar as rodarScript, TAREFAS } from "./ferramentas.ts";
 import { VENCIMENTOS } from "./lembretes.ts";
 
 type Parte = { titulo: string; script: string; argumentos: string[] };
-export type Instantanea = { atividade: string; partes: Parte[] };
+/** `dia`: o dia inteiro, como no painel Tarefas (telaDoDia.ts). `partes`: o que os scripts mostram. */
+export type Instantanea = { atividade: string } & ({ dia: "hoje" | "amanha" } | { partes: Parte[] });
 
 const agenda = (titulo: string, periodo: string): Parte => ({ titulo, script: "agenda/agenda.py", argumentos: [periodo] });
-const HOJE = agenda("Agenda de hoje", "hoje");
-const ABERTAS: Parte = { titulo: "Tarefas abertas", script: TAREFAS, argumentos: ["listar"] };
-const AGENDAS: Record<string, Parte> = { hoje: HOJE, amanha: agenda("Agenda de amanhã", "amanha"), semana: agenda("Agenda de hoje e dos próximos 6 dias", "semana") };
+const AGENDAS: Record<string, Parte> = { hoje: agenda("Agenda de hoje", "hoje"), amanha: agenda("Agenda de amanhã", "amanha"), semana: agenda("Agenda de hoje e dos próximos 6 dias", "semana") };
 
 const MOSTRE = "(?:(?:quais|qual)(?: sao| e)? |(?:me )?(?:mostra|mostre|lista|liste|listar|ver) )?";
 const QUANDO = "(?:(?:de|para|pra) )?(?:(?:da|na|a|essa|esta|nessa|nesta|dessa|desta) )?(?<quando>hoje|amanha|semana)";
 const O_QUE = "(?:o que|oque|o q|que)(?: e que)? (?:eu )?";
 const frase = (...formas: string[]) => formas.map((f) => new RegExp(`^${f}$`));
 
+const DO_DIA = frase(
+  `${O_QUE}(?:tenho|tem|preciso|falta)(?: (?:para|pra|que|de))?(?: eu)?(?: fazer)?(?: (?:para|pra))? (?<quando>hoje|amanha)`,
+  `${MOSTRE}(?:as )?(?:minhas )?(?:tarefas|pendencias) (?:de|para|pra) (?<quando>hoje|amanha)`,
+);
 const DA_AGENDA = frase(
   `${MOSTRE}(?:a )?(?:minha )?agenda ${QUANDO}`,
   `${O_QUE}(?:tenho|tem) na (?:minha )?agenda ${QUANDO}`,
@@ -25,7 +28,6 @@ const DA_AGENDA = frase(
   `${MOSTRE}(?:os )?(?:meus )?compromissos (?:(?:que )?(?:eu )?tenho )?${QUANDO}`,
   `(?:eu )?tenho (?:algum compromisso|compromissos?|algo|alguma coisa) (?:marcad[ao] )?${QUANDO}(?: na (?:minha )?agenda)?`,
 );
-const PARA_HOJE = frase(`${O_QUE}(?:tenho|preciso) (?:(?:para|pra|que|de) )?fazer hoje`);
 const DAS_TAREFAS = frase(
   `${MOSTRE}(?:as )?(?:minhas )?(?:tarefas|pendencias)(?: pendentes| abertas| em aberto)?`,
   `quais tarefas (?:eu )?tenho(?: pendentes| abertas| em aberto)?`,
@@ -43,13 +45,12 @@ export function normalizar(texto: string): string {
 export function reconhecer(texto: string): Instantanea | undefined {
   if (texto.length > 120) return undefined;
   const t = normalizar(texto);
-  for (const r of DA_AGENDA) {
-    const quando = r.exec(t)?.groups?.quando;
-    if (quando) return { atividade: "Lendo a agenda", partes: [AGENDAS[quando]] };
-  }
+  const quando = (formas: RegExp[]) => formas.map((r) => r.exec(t)?.groups?.quando).find(Boolean);
+  const dia = quando(DO_DIA), agendado = quando(DA_AGENDA);
+  if (dia) return { atividade: "Lendo o seu dia", dia: dia as "hoje" | "amanha" };
+  if (agendado) return { atividade: "Lendo a agenda", partes: [AGENDAS[agendado]] };
   const serve = (formas: RegExp[]) => formas.some((r) => r.test(t));
-  if (serve(PARA_HOJE)) return { atividade: "Lendo a agenda e as tarefas", partes: [HOJE, ABERTAS] };
-  if (serve(DAS_TAREFAS)) return { atividade: "Lendo as tarefas", partes: [ABERTAS] };
+  if (serve(DAS_TAREFAS)) return { atividade: "Lendo as tarefas", partes: [{ titulo: "Tarefas abertas", script: TAREFAS, argumentos: ["listar"] }] };
   if (serve(DOS_VENCIMENTOS)) return { atividade: "Lendo os vencimentos", partes: [{ titulo: "Vencimentos", script: VENCIMENTOS, argumentos: ["listar"] }] };
   return undefined;
 }
@@ -67,7 +68,7 @@ export function arrumar(saida: string): string {
 }
 
 /** Uma leitura que falha aparece como falha, nunca como dia vazio. Se todas falham, é erro. */
-export async function responderDireto({ partes }: Instantanea, rodar = rodarScript): Promise<string> {
+export async function responderDireto(partes: Parte[], rodar = rodarScript): Promise<string> {
   const lidas = await Promise.allSettled(partes.map((p) => rodar(p.script, p.argumentos)));
   if (lidas.every((l) => l.status === "rejected")) throw new Error(lidas.map((l) => (l as PromiseRejectedResult).reason.message).join(" "));
   return lidas.map((l, i) => `${partes[i].titulo}:\n\n${l.status === "fulfilled" ? arrumar(l.value) : `Não consegui ler. ${l.reason.message}`}`).join("\n\n");

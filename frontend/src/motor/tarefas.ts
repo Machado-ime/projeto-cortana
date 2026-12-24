@@ -46,6 +46,11 @@ export function nomeDoDia(dia: string, hoje: string): string {
   return `${NOMES[semana(dia)].slice(0, 3)} ${d}/${m}${a === hoje.slice(0, 4) ? "" : `/${a}`}`;
 }
 
+/** Na ordem do dia. O nome curto cabe embaixo da bolinha. */
+export const REFEICOES: [nome: string, curto: string][] = [["café da manhã", "café"], ["colação", "colação"], ["almoço", "almoço"], ["lanche", "lanche"], ["jantar", "jantar"], ["ceia", "ceia"]];
+export const maiuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+export const quandoVence = (v: Vencimento, hoje: string) => `${v.data < hoje ? "venceu" : "vence"} ${nomeDoDia(v.data, hoje)}`;
+
 // ---------- o dia montado ----------
 
 /** Uma linha do tempo. Um item do plano traz `bloco`; uma tarefa com hora de avisar, `tarefa`. */
@@ -117,7 +122,8 @@ const simples = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLower
 const DIA = "seg(?:unda)?|ter(?:ca)?|qua(?:rta)?|qui(?:nta)?|sex(?:ta)?|sab(?:ado)?|dom(?:ingo)?";
 const FIM: Record<Parte, RegExp> = {
   repete: new RegExp(`(?:^| )(?:(todo dia|todos os dias)|(?:nos |em )?(dias uteis)|(toda semana|todo mes)|(?:tod[oa]s? (?:[ao]s? )?)?((?:${DIA})(?:(?:, ?| e )(?:${DIA}))+)|tod[oa]s? (?:[ao]s? )?(${DIA})s?)$`),
-  hora: /(?:^| )(?:(as |a )?(\d{1,2})(?::(\d{2})|h(\d{2})?)|(?:ao )?(meio-dia))$/,
+  // Antes da hora pode vir o começo de um período: "das 14h às 15h".
+  hora: /(?:^| )(?:(?:(?=d[ae]|\d+[h:])(das |de )?(\d{1,2})(?::(\d{2})|h(\d{2})?)?(?: ?- ?| (?:as|a|ate) ))?(as |a )?(\d{1,2})(?::(\d{2})|h(\d{2})?)|(?:ao )?(meio-dia))$/,
   dia: new RegExp(`(?:^| )(?:(?:ate|para|pra|em|n[ao]|dia) )*(?:(hoje|depois de amanha|amanha)|(${DIA})(?:-feira)?|(\\d{1,2})/(\\d{1,2})(?:/(\\d{4}))?)$|(?:^| )dia (\\d{1,2})$`),
 };
 const existe = (a: number, m: number, d: number) => { const x = new Date(a, m - 1, d); return x.getMonth() === m - 1 && x.getDate() === d ? chave(x) : undefined; };
@@ -125,11 +131,12 @@ const existe = (a: number, m: number, d: number) => { const x = new Date(a, m - 
 /**
  * Entende o fim de "dentista sexta 14h" e "estudar todo dia às 19h". Só o fim: em "ler a
  * prova de sexta", a sexta faz parte da tarefa. Sem dia escrito, vale o dia aberto no painel.
+ * Em "aula das 14h às 15h", avisa às 14h e o período continua escrito na tarefa.
  */
 export function lerFrase(texto: string, aberto: string, agora: Date, ignorar: Parte[] = []): Frase {
   let palavras = texto.normalize("NFC").trim().split(/\s+/);
   const hoje = chave(agora), lido: Parte[] = [];
-  let dia: string | undefined, hora: string | undefined, repete: string | undefined, dias: number[] | undefined;
+  let periodo = "", dia: string | undefined, hora: string | undefined, repete: string | undefined, dias: number[] | undefined;
   const proximo = (alvos: number[], desde: string) => { let d = desde; while (!alvos.includes(semana(d))) d = maisDias(d, 1); return d; };
   const numeroDo = (nome: string) => NOMES.findIndex((n) => simples(n).startsWith(nome.slice(0, 3)));
   const ler: Record<Parte, (m: RegExpExecArray) => boolean> = {
@@ -140,9 +147,11 @@ export function lerFrase(texto: string, aberto: string, agora: Date, ignorar: Pa
       return true;
     },
     hora: (m) => {
-      const h = m[5] ? 12 : Number(m[2]), min = Number(m[3] ?? m[4] ?? 0);
+      const [, das, de, deMin, deMin2, as, ate, ateMin, ateMin2, meioDia] = m;
+      const h = Number(meioDia ? 12 : de ?? ate), min = Number((de ? deMin ?? deMin2 : ateMin ?? ateMin2) ?? 0);
       // "estudar 2h" é duração; "às 2h" é horário.
-      if (h > 23 || min > 59 || (!m[1] && !m[3] && !m[5] && h < 6)) return false;
+      if (h > 23 || min > 59 || (h < 6 && das !== "das " && !as && !(de ? deMin : ateMin))) return false;
+      if (de && h * 60 + min >= Number(ate) * 60 + Number(ateMin ?? ateMin2 ?? 0)) return false;
       hora = `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
       return true;
     },
@@ -165,6 +174,7 @@ export function lerFrase(texto: string, aberto: string, agora: Date, ignorar: Pa
       if (!m) continue;
       const resto = palavras.slice(0, palavras.length - m[0].trim().split(" ").length);
       if (!resto.length || /^(d[aeo]s?|e)$/.test(simples(resto.at(-1)!)) || !ler[parte](m)) continue;
+      if (parte === "hora" && m[2]) periodo = ` ${palavras.slice(resto.length).join(" ")}`;
       palavras = resto;
       lido.push(parte);
       achou = true;
@@ -175,5 +185,5 @@ export function lerFrase(texto: string, aberto: string, agora: Date, ignorar: Pa
   let quando = dia ?? aberto;
   if (dias) { quando = proximo(dias, quando); if (passou(quando)) quando = proximo(dias, maisDias(quando, 1)); }
   else if (!dia && passou(quando)) quando = maisDias(quando, 1); // "ligar 9h", escrito às 15h, é amanhã
-  return { descricao: palavras.join(" ").replace(/[,;]$/, ""), dia: quando, hora, repete, lido };
+  return { descricao: palavras.join(" ").replace(/[,;]$/, "") + periodo, dia: quando, hora, repete, lido };
 }

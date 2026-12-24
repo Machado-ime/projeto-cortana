@@ -18,8 +18,8 @@ const LIMITE = 1_500; // uns 2 minutos de fala; o resto fica para ler
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
 const DIAS: Record<string, string> = { SEG: "segunda", TER: "terça", QUA: "quarta", QUI: "quinta", SEX: "sexta", "SÁB": "sábado", SAB: "sábado", DOM: "domingo" };
-const HORA = String.raw`(?:[01]?\d|2[0-3])(?::[0-5]\d|h(?:[0-5]\d)?)`;
-const FAIXA = new RegExp(String.raw`(?<![\d:])(${HORA})\s*(?:-|–|—|às)\s*(${HORA})(?![\d:])`, "g");
+const HORA = String.raw`(?:(?:[01]?\d|2[0-3])(?::[0-5]\d|h(?:[0-5]\d)?)|24(?::00|h))`;
+const FAIXA = new RegExp(String.raw`(?<![\d:])(${HORA})\s*(?:-|–|—|às)\s*(${HORA})(?!:?\d)`, "g");
 // "SEX 26/12", "sex, 26/12", "sex.": sozinha e em minúsculas, "ter" e "sex" podem ser outra coisa.
 const DIA = /(?<![\p{L}\d])(seg|ter|qua|qui|sex|s[áa]b|dom)(?:(\.)|(?=,?\s+\d{1,2}\/\d))/giu;
 const DIA_SOZINHO = /(?<![\p{L}\d])(SEG|TER|QUA|QUI|SEX|S[ÁA]B|DOM)(?![\p{L}\d])/gu;
@@ -36,7 +36,7 @@ function falavel(linha: string): string {
     .replace(/[\p{Extended_Pictographic}\u200d\ufe0f\u20e3]/gu, "")
     .replace(/R\$\s?(\d[\d.]*)(?:,(\d\d))?(?!\d)/g, (_, r: string, c?: string) => `${r.replaceAll(".", "")} reais${c && c !== "00" ? ` e ${Number(c)} centavos` : ""}`)
     .replace(DIA, (_, d: string) => DIAS[d.toUpperCase()]).replace(DIA_SOZINHO, (_, d: string) => DIAS[d])
-    .replace(FAIXA, "das $1 às $2").replace(/\b(?:das|de) (?=das )/gi, "")
+    .replace(FAIXA, "das $1 às $2").replace(/\b(?:das|de) (?=das )/gi, "").replace(/às 24(?::00|h)(?!\d)/g, "à meia-noite")
     .replace(/\b([01]?\d|2[0-3])(?:h|:)([0-5]\d)(?:min)?\b/g, (_, h: string, m: string) => m === "00" ? `${Number(h)} horas` : `${Number(h)} e ${Number(m)}`)
     .replace(/\b([01]?\d|2[0-3])h\b/g, (_, h: string) => `${Number(h)} horas`)
     .replace(/\b(0?[1-9]|[12]\d|3[01])\/(0?[1-9]|1[0-2])(?:\/(\d{4}))?\b(?!\/)/g, (_, d: string, m: string, a?: string) => `${Number(d)} de ${MESES[Number(m) - 1]}${a ? ` de ${a}` : ""}`)

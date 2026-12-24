@@ -2,7 +2,7 @@
 // negrito, itálico, código e links. Nunca interpreta HTML, então uma resposta
 // não consegue injetar nada na página.
 
-import { Fragment, type ReactNode } from "react";
+import { Fragment, memo, type ReactNode } from "react";
 
 const TRECHO = /(`[^`\n]+`|\*\*(?=\S)[^\n]+?\*\*|(?<![\w*])\*(?=[^\s*])[^*\n]*[^\s*]\*(?![\w*])|(?<![\w_])_(?=[^\s_])[^_\n]*[^\s_]_(?![\w_])|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<>"')\]]+)/g;
 
@@ -39,7 +39,8 @@ function lista(linhas: string[], i: number): [ReactNode, number] {
   return [numero ? <ol key={comeco} start={Number(numero)}>{itens}</ol> : <ul key={comeco}>{itens}</ul>, i];
 }
 
-export function Texto({ children }: { children: string }) {
+/** `memo`: enquanto uma resposta chega, as outras mensagens não são montadas de novo. */
+export const Texto = memo(function Texto({ children }: { children: string }) {
   const blocos: ReactNode[] = [];
   const linhas = children.replace(/\r/g, "").split("\n");
   const tabela = (i: number) => FILEIRA.test(linhas[i]) && DIVISA.test(linhas[i + 1] ?? "");
@@ -77,4 +78,4 @@ export function Texto({ children }: { children: string }) {
     }
   }
   return <>{blocos}</>;
-}
+});

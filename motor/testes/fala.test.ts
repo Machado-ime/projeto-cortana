@@ -53,6 +53,7 @@ test("fala: voz não instalada vira aviso", async () => {
 test("fala: dias da semana e faixas de horário da agenda", () => {
   assert.deepEqual(frases("QUA 23/12\n14:00-15:30 Reunião de robótica"), ["quarta 23 de dezembro.", "das 14 horas às 15 e 30 Reunião de robótica."]);
   assert.deepEqual(frases("- SEX, 26/12: prova das 8h às 10h"), ["sexta, 26 de dezembro: prova das 8 horas às 10 horas."]);
+  assert.deepEqual(frases("- 20:00 às 24:00: Ceia em família"), ["das 20 horas à meia-noite: Ceia em família."]);
   assert.deepEqual(frases("Você vai ter 3 reuniões e o prazo é na sex."), ["Você vai ter 3 reuniões e o prazo é na sexta."]);
   assert.deepEqual(frases("O placar 10-12 e o telefone 21 3333-4444 ficam iguais."), ["O placar 10-12 e o telefone 21 3333-4444 ficam iguais."]);
 });

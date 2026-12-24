@@ -88,6 +88,11 @@ describe("o que você digita", () => {
       ["Ligar 9h", "Ligar | 2026-12-24 | 09:00"], // já passou das 9h
       ["Ligar 16h", `Ligar | ${HOJE} | 16:00`],
       ["Viajar 02/01/2027", "Viajar | 2027-01-02"],
+      ["Aula das 16h às 17h30", `Aula das 16h às 17h30 | ${HOJE} | 16:00`], // um período: avisa no começo
+      ["Reunião sexta das 8 às 10h", "Reunião das 8 às 10h | 2026-12-25 | 08:00"],
+      ["Prova 14:00 - 15:30 amanhã", "Prova 14:00 - 15:30 | 2026-12-24 | 14:00"],
+      ["Plantão 22h-24h", `Plantão 22h-24h | ${HOJE} | 22:00`],
+      ["Ler o capítulo 3 às 17h", `Ler o capítulo 3 | ${HOJE} | 17:00`],
     ]) expect(ler(frase), frase).toBe(esperado);
     expect(ler("Comprar pão", "2026-12-26")).toBe("Comprar pão | 2026-12-26");
   });
@@ -103,7 +108,7 @@ describe("o que você digita", () => {
     ]) expect(ler(frase), frase).toBe(esperado);
   });
   it("não tira da tarefa o que faz parte dela", () => {
-    for (const frase of ["Estudar para a prova de sexta", "Preparar a reunião das 14h", "Estudar 2h", "sexta", "Ler as páginas 30", "Comprar o jornal de domingo", "Rever 31/02", "Pôr 25:00"]) expect(ler(frase), frase).toBe(`${frase} | ${HOJE}`);
+    for (const frase of ["Estudar para a prova de sexta", "Preparar a reunião das 14h", "Estudar 2h", "sexta", "Ler as páginas 30", "Comprar o jornal de domingo", "Rever 31/02", "Pôr 25:00", "Voltar das 15h às 14h", "Estudar de 2 a 3h"]) expect(ler(frase), frase).toBe(`${frase} | ${HOJE}`);
     expect(lerFrase("Dentista sexta 14h", HOJE, agora, ["hora"])).toEqual({ descricao: "Dentista sexta 14h", dia: HOJE, hora: undefined, repete: undefined, lido: [] });
   });
 });

@@ -48,7 +48,8 @@ export function espacosLivres(eventos: Evento[], agora: Date): { de: Date; ate: 
   return livres;
 }
 
-const linhaDo = (e: Evento) => `${e.diaTodo ? "dia todo" : e.de < e.ate ? `${hora(e.de)}-${e.ate.getHours() + e.ate.getMinutes() ? hora(e.ate) : "24:00"}` : hora(e.de)} ${e.titulo}${e.livre === e.diaTodo ? "" : e.livre ? " (livre)" : " (ocupado)"}`;
+/** Uma linha da agenda, para o Claude. */
+export const linhaDo = (e: Evento) => `${e.diaTodo ? "dia todo" : e.de < e.ate ? `${hora(e.de)}-${e.ate.getHours() + e.ate.getMinutes() ? hora(e.ate) : "24:00"}` : hora(e.de)} ${e.titulo}${e.livre === e.diaTodo ? "" : e.livre ? " (livre)" : " (ocupado)"}`;
 
 /** Atrasadas, de hoje e dos próximos 7 dias, e quantas são as outras. */
 export function tarefasPerto(lista: string): string {
@@ -75,9 +76,9 @@ export class Dia {
 
   constructor(rodar = rodarScript) { this.rodar = rodar; }
 
-  /** Relê a agenda, se já passou da hora. Conferido pelo relógio do motor. */
-  conferir(agora = new Date()): Promise<void> {
-    if (this.lendo || agora.getTime() < this.proxima) return this.lendo ?? Promise.resolve();
+  /** Relê a agenda, se já passou da hora ou se foi perguntada agora. Conferido pelo relógio do motor. */
+  conferir(agora = new Date(), perguntada = false): Promise<void> {
+    if (this.lendo || (!perguntada && agora.getTime() < this.proxima)) return this.lendo ?? Promise.resolve();
     this.lendo = this.rodar("agenda/agenda.py", ["semana", "--json"]).then((texto) => {
       const linhas = texto.split("\n");
       const avisos = linhas.filter((l) => l.startsWith("Aviso:")); // compromisso que o leitor pulou
@@ -96,7 +97,7 @@ export class Dia {
 
   /** De quando é a agenda, ou por que ela não aparece. */
   leitura(agora = new Date()): { em: number; aviso?: string } | { falha: string } {
-    return this.eventos(agora) ? { em: this.lida!.em, ...(this.lida!.aviso && { aviso: this.lida!.aviso }) } : { falha: this.falha };
+    return this.eventos(agora) ? { em: this.lida!.em, ...(this.lida!.aviso && { aviso: this.lida!.aviso }) } : { falha: /agenda/i.test(this.falha) ? this.falha : `A agenda não foi lida: ${this.falha}` };
   }
 
   /** O que vai com a mensagem. Uma falha aparece como falha, nunca como dia livre. */
@@ -113,7 +114,7 @@ export class Dia {
     const hoje = entre(maisDias(agora, 0), amanha);
     const agoraMesmo = hoje.filter((e) => !e.diaTodo && e.de <= agora && e.ate > agora);
     const proximo = hoje.find((e) => !e.diaTodo && e.de > agora);
-    const livres = espacosLivres(hoje, agora).map((l) => `${hora(l.de)}-${hora(l.ate)} (${duracao(l.ate.getTime() - l.de.getTime())})`);
+    const livres = espacosLivres(hoje, agora).map((l) => `${l.de > agora ? `${hora(l.de)}-` : "de agora até "}${hora(l.ate)} (${duracao(l.ate.getTime() - l.de.getTime())})`);
     return [
       `Agenda de hoje, lida às ${hora(new Date(this.lida!.em))}: ${hoje.map(linhaDo).join("; ") || "nenhum compromisso"}.`,
       agoraMesmo.length && `Acontecendo agora: ${agoraMesmo.map((e) => `${e.titulo}, até ${hora(e.ate)}`).join("; ")}.`,

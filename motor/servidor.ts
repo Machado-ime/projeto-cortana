@@ -35,7 +35,7 @@ import { ACOES, ATIVIDADES_DO_ROTEIRO, ferramentasDoRoteiro, Roteiros, tituloDoP
 import { avisosDoPlano, lerPlano, type Plano } from "./plano.ts";
 import { arrumarSemana, Despertador, SEMANA, temFalha } from "./resumo.ts";
 import { Sistema } from "./sistema.ts";
-import { lerODia, lerRefeicoes } from "./telaDoDia.ts";
+import { diaEmTexto, lerODia, lerRefeicoes } from "./telaDoDia.ts";
 
 const ATIVIDADES: Record<string, string> = { ...ATIVIDADES_DA_LISTA, ...DOS_LEMBRETES, ...ATIVIDADES_DO_OPENPROJECT, ...ATIVIDADES_DO_ENCAIXE, ...ATIVIDADES_DO_CORREIO, ...ATIVIDADES_DO_ROTEIRO };
 const AQUI = fileURLToPath(new URL(".", import.meta.url));
@@ -181,6 +181,7 @@ export function criarMotor({
     return Date.now() - ultima > DESCANSO || (conversa.pedidos ?? 0) >= MAXIMO_DE_PEDIDOS ? undefined : conversa.sessao;
   }
   const temMealPlanner = () => existsSync(`${mealPlanner}/.venv/bin/python`);
+  const lerDia = (perguntada = false) => lerODia({ dia, roteiros, perguntada, refeicoes: temMealPlanner() ? lerRefeicoes : undefined });
   const regras = () => `${readFileSync(`${AQUI}instrucoes.md`, "utf-8")}\n# Perfil do usuário\n\n${memoria.emTexto()}\n`;
   const chaveDaVez = () => JSON.stringify([sessaoDaVez(), regras(), temMealPlanner(), temGmail()]);
 
@@ -353,9 +354,10 @@ export function criarMotor({
     atividade = pergunta.atividade;
     avisar();
     const parou = new Promise<never>((_, falha) => controle.signal.addEventListener("abort", () => falha(new Error("interrompida"))));
+    const ler = async () => "dia" in pergunta ? diaEmTexto(await lerDia(true), roteiros.ver(), pergunta.dia) : responderDireto(pergunta.partes);
     let resposta: Omit<Mensagem, "id" | "hora">;
     try {
-      resposta = { de: "cortana", texto: await Promise.race([responderDireto(pergunta), parou]), direto: texto };
+      resposta = { de: "cortana", texto: await Promise.race([ler(), parou]), direto: texto };
     } catch (erro) {
       resposta = { de: "aviso", falha: "leitura", texto: controle.signal.aborted ? "Leitura interrompida." : `Não consegui ler seus dados: ${(erro as Error).message}` };
     }
@@ -470,7 +472,7 @@ export function criarMotor({
     const entregar = (dados: unknown) => void res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(dados));
     if (req.method === "GET" && caminho === "/motor/aparelhos") return entregar({ endereco: remoto?.endereco ?? null, ...aparelhos.ver() });
     if (req.method === "GET" && caminho === "/motor/conversas") return entregar(conversas.lista(new URLSearchParams(req.url!.split("?")[1]).get("busca")?.slice(0, 200)));
-    if (req.method === "GET" && caminho === "/motor/dia") return entregar(await lerODia({ dia, roteiros, refeicoes: temMealPlanner() ? lerRefeicoes : undefined }));
+    if (req.method === "GET" && caminho === "/motor/dia") return entregar(await lerDia());
     if (caminho === "/voz/fala") return falar(req, res);
     if (req.method === "GET" && caminho.startsWith("/voz/ativacao/")) {
       const alvo = MODELOS_DA_ESCUTA[caminho.slice("/voz/ativacao/".length)];

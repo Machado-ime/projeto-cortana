@@ -5,13 +5,13 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { after, beforeEach, test } from "node:test";
-import type { Tarefa } from "../../frontend/src/motor/tarefas.ts";
+import type { DiaNaTela, Roteiro, Tarefa } from "../../frontend/src/motor/tarefas.ts";
 import { Dia } from "../dia.ts";
 import { rodar, TAREFAS } from "../ferramentas.ts";
 import { VENCIMENTOS } from "../lembretes.ts";
 import { OpenProject } from "../openproject.ts";
 import { criarMotor } from "../servidor.ts";
-import { lerODia, lerRefeicoes } from "../telaDoDia.ts";
+import { diaEmTexto, lerODia, lerRefeicoes } from "../telaDoDia.ts";
 
 const pasta = `${mkdtempSync(`${tmpdir()}/tela-`)}/`;
 Object.assign(process.env, { CORTANA_TAREFAS: `${pasta}tarefas.json`, CORTANA_VENCIMENTOS: `${pasta}vencimentos.json`, CORTANA_AGENDA: "/nao-existe", CORTANA_GMAIL: "/nao-existe", MEAL_PLANNER_SEGREDOS: pasta }); // nunca os dados de verdade
@@ -43,9 +43,41 @@ test("o que não foi lido diz que não foi, sem derrubar o resto", async () => {
   for (const arquivo of [process.env.CORTANA_TAREFAS!, process.env.CORTANA_VENCIMENTOS!]) writeFileSync(arquivo, "{estragado");
   const d = await lerODia({ dia: agenda(new Error("sem internet")), roteiros: semProjetos }, AGORA);
   rmSync(process.env.CORTANA_VENCIMENTOS!);
-  assert.deepEqual(d.agenda, { falha: "sem internet", compromissos: [] });
+  assert.deepEqual(d.agenda, { falha: "A agenda não foi lida: sem internet", compromissos: [] });
   for (const lista of [d.tarefas, d.vencimentos]) assert.match((lista as { falha: string }).falha, /danificado/);
   assert.equal(d.refeicoes, undefined);
+});
+
+test("o dia em texto traz só o que falta, com o plano, e nunca esconde uma falha", () => {
+  const tarefa = (numero: number, descricao: string, mais: Partial<Tarefa> = {}): Tarefa => ({ numero, descricao, feita: false, prazo: null, volta: null, lembrete: null, repete: null, dias: null, ultimas: [], ...mais });
+  const compromisso = (de: string, ate: string, titulo: string, dia = "2026-12-24") => ({ dia, de, ate, titulo });
+  const passo = (numero: number, titulo: string, prazo: string | null, mais = {}) => ({ numero, titulo, projeto: "Braço", tipo: "Tarefa", estado: "Novo", inicio: null, prazo, progresso: 0, ...mais });
+  const prato = (nome: string, oQue: string, dia = "2026-12-24") => ({ dia, nome, prato: oQue });
+  const dados: DiaNaTela = {
+    hoje: "2026-12-24", agenda: { em: AGORA.getTime(), compromissos: [compromisso("08:00", "09:00", "Aula"), compromisso("14:00", "15:30", "Banca [Sala 12]"), { ...compromisso("00:00", "24:00", "Recesso"), diaTodo: true, livre: true }, compromisso("20:00", "24:00", "Ceia", "2026-12-25")] },
+    tarefas: [tarefa(1, "Relatório"), tarefa(2, "Pilhas", { prazo: "2026-12-23" }), tarefa(3, "Estudar", { prazo: "2026-12-24", repete: "todo dia", dias: [0, 1, 2, 3, 4, 5, 6] }), tarefa(4, "Pago", { feita: true }), tarefa(5, "Ler um dia")],
+    vencimentos: [{ numero: 1, nome: "Luz", data: "2026-12-24", repete: "mensal", resolvido: false }],
+    projetos: { em: 1, tarefas: [passo(7, "Garra", "2026-12-22"), passo(8, "Motor", "2026-12-24"), passo(9, "Um dia", null), passo(10, "Fase 1", "2026-12-24", { contem: true })] },
+    refeicoes: { agora: "colação", hoje: [{ nome: "lanche", itens: ["Pão"] }], planejadas: [prato("jantar", "Omelete"), prato("almoço", "Frango"), prato("café da manhã", "Ovos"), prato("lanche", "Fruta"), prato("almoço", "Peixe", "2026-12-25")], metas: [] },
+  };
+  const plano = (estado: Roteiro["estado"]): Roteiro[] => [{ dia: "2026-12-24", estado, fora: [], avisos: [], blocos: [
+    { id: "a", de: "10:00", ate: "11:00", titulo: "Relatório", tipo: "tarefa", tarefa: 1, passo: "abrir o arquivo" }, { id: "b", de: "16:00", ate: "17:00", titulo: "Motor", tipo: "projeto", projeto: 8, conflito: true }] }];
+  assert.equal(diaEmTexto(dados, plano("aprovado"), "hoje", AGORA), ["Quinta-feira, 24 de dezembro: 1 de 6 feitas.", "O dia todo: Recesso.",
+    "**Horários**\n- 10:00 às 11:00: Relatório. Comece por: abrir o arquivo\n- 14:00 às 15:30: Banca [Sala 12]\n- 16:00 às 17:00: Motor (um compromisso entrou neste horário)", "**Para hoje**\n- Luz (vence hoje)\n- Pilhas (atrasada, era ontem)",
+    "**Projetos**\n- Garra (Braço, venceu ter 22/12)", "**Rotina**\n- Estudar", "**Refeições**\n- Almoço: Frango\n- Jantar: Omelete", "Há outra tarefa aberta, para outro dia ou sem data."].join("\n\n"));
+  const proposto = diaEmTexto(dados, plano("proposta"), "hoje", AGORA);
+  assert.match(proposto, /Motor \(Braço, até hoje\)[\s\S]*Há outras 2 tarefas abertas[\s\S]*\n\n\*\*Proposta de plano, esperando o seu sim em Tarefas\*\*\n- 10:00 às 11:00: Relatório\. Comece por: abrir o arquivo\n- 16:00 às 17:00: Motor[^\n]+$/);
+  assert.doesNotMatch(proposto.split("**Proposta")[0], /Relatório|16:00/); // enquanto é proposta, não conta como horário
+  assert.match(diaEmTexto(dados, plano("proposta"), "hoje", new Date(2026, 11, 24, 18, 0)), /Há uma proposta de plano esperando o seu sim, em Tarefas\.$/); // os horários dela já passaram
+  const amanha = diaEmTexto({ ...dados, projetos: undefined }, [], "amanha", AGORA);
+  assert.equal(amanha, ["Sexta-feira, 25 de dezembro: 0 de 1 feitas.", "**Horários**\n- 20:00 às 24:00: Ceia", "**Rotina**\n- Estudar", "**Refeições**\n- Almoço: Peixe", "Há outras 3 tarefas abertas, para outro dia ou sem data.", "Ainda não há plano para amanhã. Diga \"me organiza\", e eu monto."].join("\n\n"));
+  const vazio: DiaNaTela = { hoje: dados.hoje, agenda: { em: AGORA.getTime(), compromissos: [] }, tarefas: [] };
+  assert.match(diaEmTexto(vazio, [], "hoje", AGORA), /^Quinta-feira, 24 de dezembro\.\n\nNada marcado\.\n\nAinda não há plano/);
+  assert.match(diaEmTexto({ ...vazio, tarefas: [tarefa(4, "Pago", { feita: true })] }, [], "hoje", AGORA), /1 de 1 feitas\.\n\nNão falta nada\./);
+  assert.match(diaEmTexto({ ...vazio, agenda: { em: AGORA.getTime() - 600_000, compromissos: [] } }, [], "hoje", AGORA), /A agenda é a das 08:50: agora não deu para ler de novo\./);
+  const falhou = diaEmTexto({ ...vazio, agenda: { falha: "A agenda não foi lida", compromissos: [] }, tarefas: { falha: "danificado" }, refeicoes: { falha: "desligada" } }, [], "hoje", AGORA);
+  assert.match(falhou, /^Quinta[^\n]+\n\nA agenda não foi lida\n\nA lista de tarefas não foi lida: danificado\n\nAs refeições não foram lidas: desligada/);
+  assert.doesNotMatch(falhou, /Nada marcado/);
 });
 
 test("refeições: o comido hoje, o planejado nas duas semanas, e a Nutrição desligada é dita", async () => {
@@ -84,6 +116,9 @@ test("no motor: ler, mudar e fazer hoje pela tela", async () => {
     assert.deepEqual([await clicar("vencimento", { ...luz, acao: "resolver" }), await clicar("vencimento", { ...luz, acao: "reabrir" }), (await vencem())[0].resolvido], [409, 200, false]);
     for (const ruim of [{ ...luz, acao: "remover" }, { ...luz, acao: "resolver", data: "--x" }, { ...luz, acao: "resolver", numero: "1" }]) assert.equal(await clicar("vencimento", ruim), 400);
     assert.equal(await clicar("vencimento", { ...luz, acao: "resolver" }, "http://outro.site"), 403);
+    assert.equal(await clicar("mensagem", { id: "pergunta-1", texto: "O que eu tenho que fazer hoje?" }), 202);
+    while (m.estado().execucao) await new Promise((ok) => setTimeout(ok, 20));
+    assert.match(m.estado().mensagens.at(-1)!.texto, /0 de 2 feitas\.\n\nA agenda ainda não foi configurada[\s\S]*\*\*Para hoje\*\*\n- Luz \(vence hoje\)\n- Ler\n/);
     const incluir = (mais: object) => clicar("roteiro", { acao: "incluir", dia: amanha, minutos: 30, ...mais });
     assert.deepEqual([await incluir({}), await incluir({ tarefa: 1, projeto: 2 }), await incluir({ tarefa: 1, minutos: 5 }), await incluir({ tarefa: 1 }), await incluir({ tarefa: 1 })], [400, 400, 400, 200, 409]);
     assert.deepEqual(m.estado().roteiros.map((r) => [r.estado, r.blocos[0].titulo, r.blocos[0].de]), [["aprovado", "Ler", "08:00"]]);

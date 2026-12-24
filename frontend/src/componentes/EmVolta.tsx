@@ -2,12 +2,9 @@
 // Os dois só mostram. Registrar uma refeição é pela conversa; mudar um projeto é no OpenProject.
 
 import { useState } from "react";
-import { nomeDoDia, porProjeto, type DiaNaTela, type Refeicoes as Comida } from "../motor/tarefas";
+import { maiuscula, nomeDoDia, porProjeto, REFEICOES, type DiaNaTela, type Refeicoes as Comida } from "../motor/tarefas";
 import type { Fazer } from "../usarDia";
 
-// O nome curto cabe embaixo da bolinha.
-const REFEICOES: [nome: string, curto: string][] = [["café da manhã", "café"], ["colação", "colação"], ["almoço", "almoço"], ["lanche", "lanche"], ["jantar", "jantar"], ["ceia", "ceia"]];
-const maiuscula = (t: string) => t[0].toUpperCase() + t.slice(1);
 const inteiro = (n: number) => Math.round(n).toLocaleString("pt-BR");
 const NUTRIENTES: Record<string, string> = { kcal: "calorias", proteina: "proteína", carboidrato: "carboidrato", gordura: "gordura", fibra: "fibra" };
 

@@ -73,7 +73,7 @@ export function usarFala() {
         if (ultima || signal.aborted) break;
       }
       if (!signal.aborted) setEstado({ tipo: "calada" });
-    })().catch((erro: Error) => { if (!signal.aborted) setEstado({ tipo: "erro", id, motivo: erro instanceof TypeError ? "A Cortana não respondeu. O texto continua na tela." : erro.message }); });
+    })().catch((erro: Error) => { if (!signal.aborted) setEstado({ tipo: "erro", id, motivo: erro instanceof TypeError ? "A Cortana não respondeu. O texto continua na tela." : erro.name === "EncodingError" ? "Não consegui tocar a fala. O texto continua na tela." : erro.message }); });
   }, []);
 
   const parar = useCallback(() => {

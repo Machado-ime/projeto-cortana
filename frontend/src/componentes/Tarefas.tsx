@@ -4,15 +4,13 @@
 
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { GOOGLE_AGENDA } from "../configuracao";
-import { agoraEDepois, chave, duracao, maisDias, minutos, minutosDe, montarDia, nomeDoDia, podeMarcar, porExtenso, porProjeto, type Bloco, type DiaNaTela, type Momento, type Tarefa, type Vencimento } from "../motor/tarefas";
+import { agoraEDepois, chave, duracao, maisDias, maiuscula, minutos, minutosDe, montarDia, nomeDoDia, podeMarcar, porExtenso, porProjeto, quandoVence, type Bloco, type DiaNaTela, type Momento, type Tarefa, type Vencimento } from "../motor/tarefas";
 import type { Cortana } from "../usarCortana";
 import { marcaDa, marcaDoVencimento, usarDia, type Fazer } from "../usarDia";
 import { EditarTarefa, Marcar, NovaTarefa } from "./CamposDaTarefa";
 import { Projetos, Refeicoes } from "./EmVolta";
 import { Mostrador } from "./Mostrador";
 
-const maiuscula = (t: string) => t[0].toUpperCase() + t.slice(1);
-const quandoVence = (v: Vencimento, hoje: string) => `${v.data < hoje ? "venceu" : "vence"} ${nomeDoDia(v.data, hoje)}`;
 const semFeira = (dia: string) => porExtenso(dia).replace("-feira", "");
 /** Abre a Google Agenda no dia: é lá que um compromisso muda. */
 const naAgenda = (dia: string) => `${GOOGLE_AGENDA}r/day/${dia.split("-").map(Number).join("/")}`;

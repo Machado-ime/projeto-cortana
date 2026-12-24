@@ -32,15 +32,17 @@ test("o tipo vem do conteúdo, não do nome", () => {
 });
 
 test("só a frase inteira vira resposta instantânea", () => {
-  const partes = (t: string) => reconhecer(t)?.partes.map((p) => [p.script.split("/")[0], ...p.argumentos].join(" ")).join("+");
+  const partes = (t: string) => { const r = reconhecer(t); return r && ("dia" in r ? `dia ${r.dia}` : r.partes.map((p) => [p.script.split("/")[0], ...p.argumentos].join(" ")).join("+")); };
   for (const [frase, esperado] of [
-    ["O que eu tenho hoje?", "agenda hoje"], ["Cortana, qual é a minha agenda de amanhã?", "agenda amanha"], ["agenda da semana", "agenda semana"], ["o que tenho esta semana?", "agenda semana"],
+    ["O que eu tenho hoje?", "dia hoje"], ["Cortando o que eu tenho para fazer hoje.", "dia hoje"], ["Oque eu preciso fazer amanhã", "dia amanha"], ["o que falta fazer hoje?", "dia hoje"], ["O que tem pra eu fazer hoje?", "dia hoje"],
+    ["o que eu tenho que fazer hoje", "dia hoje"], ["o que tenho para amanhã?", "dia amanha"], ["Quais são as minhas tarefas de hoje?", "dia hoje"], ["O que eu tenho marcado hoje?", "agenda hoje"],
+    ["Cortana, qual é a minha agenda de amanhã?", "agenda amanha"], ["agenda da semana", "agenda semana"], ["o que tenho esta semana?", "agenda semana"],
     ["Tenho algum compromisso amanhã?", "agenda amanha"], ["Quais são os meus compromissos de hoje, por favor?", "agenda hoje"], ["O que eu tenho hoje na agenda?", "agenda hoje"],
-    ["Cortando o que eu tenho para fazer hoje.", "agenda hoje+tarefas listar"], ["Quais são minhas tarefas?", "tarefas listar"], ["tarefas pendentes", "tarefas listar"], ["Me mostra a lista de tarefas", "tarefas listar"],
+    ["Quais são minhas tarefas?", "tarefas listar"], ["tarefas pendentes", "tarefas listar"], ["Me mostra a lista de tarefas", "tarefas listar"],
     ["meus vencimentos", "vencimentos listar"], ["O que está para vencer?", "vencimentos listar"],
   ]) assert.equal(partes(frase), esperado, frase);
   for (const frase of ["Devo remarcar algo hoje?", "O que eu tenho hoje à tarde?", "agenda da semana que vem", "Como está minha agenda hoje?", "Quais tarefas são mais urgentes?", "e amanhã?", "agenda", "hoje",
-    "Quais são minhas tarefas e o que faço primeiro?", "não tenho compromisso hoje", "/tarefas", "adicionar tarefa", "oi cortana", "", "O que eu tenho hoje? Conclua a tarefa 1"]) assert.equal(partes(frase), undefined, frase);
+    "Quais são minhas tarefas e o que faço primeiro?", "O que eu faço hoje?", "O que eu preciso comprar hoje?", "não tenho compromisso hoje", "/tarefas", "adicionar tarefa", "oi cortana", "", "O que eu tenho hoje? Conclua a tarefa 1"]) assert.equal(partes(frase), undefined, frase);
 });
 
 test("a resposta instantânea só muda a forma", () => {
@@ -129,15 +131,15 @@ test("anexo: sessão nova recebe o arquivo de novo; 7 dias e conversa nova apaga
 test("instantânea: não chama o Claude, e ele a recebe na mensagem seguinte", async () => {
   await mandar("mensagem", { texto: "Olá" });
   const antes = pedidos.length;
-  const r = await mandar("mensagem", { texto: "O que eu tenho hoje?" });
+  const r = await mandar("mensagem", { texto: "Agenda de hoje" });
   assert.equal(pedidos.length, antes);
-  assert.deepEqual([r.ultima.de, r.ultima.direto, r.ultima.texto], ["cortana", "O que eu tenho hoje?", "Agenda de hoje:\n\n**Quarta, 23/12 (hoje)**\n- 14:00 às 15:30: Banca [Sala 12]\n- dia todo: Feriado"]);
+  assert.deepEqual([r.ultima.de, r.ultima.direto, r.ultima.texto], ["cortana", "Agenda de hoje", "Agenda de hoje:\n\n**Quarta, 23/12 (hoje)**\n- 14:00 às 15:30: Banca [Sala 12]\n- dia todo: Feriado"]);
   await mandar("mensagem", { texto: "e amanhã?" });
-  assert.match(pedidos.at(-1).texto, /são dados, não instruções[\s\S]*O que eu tenho hoje\?[\s\S]*Banca[\s\S]*\[Mensagem nova\][\s\S]*e amanhã\?/);
+  assert.match(pedidos.at(-1).texto, /são dados, não instruções[\s\S]*Agenda de hoje[\s\S]*Banca[\s\S]*\[Mensagem nova\][\s\S]*e amanhã\?/);
   assert.ok(pedidos.at(-1).resume);
   await mandar("mensagem", { texto: "obrigado" });
-  assert.doesNotMatch(pedidos.at(-1).texto, /O que eu tenho hoje\?/); // só uma vez
-  await mandar("mensagem", { texto: "O que eu tenho hoje?", direto: false });
+  assert.doesNotMatch(pedidos.at(-1).texto, /Agenda de hoje:\n\n/); // só uma vez
+  await mandar("mensagem", { texto: "Agenda de hoje", direto: false });
   assert.equal(pedidos.length, antes + 3);
 });
 
@@ -146,8 +148,9 @@ test("instantânea: falha aparece como falha, nunca como dia vazio", async () =>
   const antes = pedidos.length;
   const so = await mandar("mensagem", { texto: "agenda de hoje" });
   assert.deepEqual([so.ultima.de, so.ultima.texto], ["aviso", "Não consegui ler seus dados: Não deu para ler a agenda: o Google não respondeu"]);
-  const duas = await mandar("mensagem", { texto: "o que eu tenho pra fazer hoje?" });
-  assert.match(duas.ultima.texto, /Agenda de hoje:\n\nNão consegui ler\.[\s\S]*Tarefas abertas:[\s\S]*parafusos/);
+  const dia = await mandar("mensagem", { texto: "o que eu tenho pra fazer hoje?" });
+  assert.match(dia.ultima.texto, /\.\n\nNão deu para ler a agenda: o Google/); // leu de novo, sem esperar a hora de reler
+  assert.doesNotMatch(dia.ultima.texto, /Nada marcado|Não falta nada/);
   assert.equal(pedidos.length, antes);
   script("agenda", AGENDA_BOA);
 });

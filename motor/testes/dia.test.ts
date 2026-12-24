@@ -20,7 +20,7 @@ test("o texto traz horários, espaços livres, quanto falta e as tarefas perto",
   assert.equal(await d.emTexto(em(18, 10)), [
     "Agenda de hoje, lida às 18:10: dia todo Recesso; 14:00-15:30 Banca [Sala 12]; 15:00-16:00 Dentista; 18:30-19:00 Jogo na TV (livre); 20:00-21:00 Judô.",
     "Próximo: Jogo na TV, às 18:30, daqui a 20 min.",
-    "Sem compromisso hoje, até as 23h: 18:10-20:00 (1 h 50 min); 21:00-23:00 (2 h).",
+    "Sem compromisso hoje, até as 23h: de agora até 20:00 (1 h 50 min); 21:00-23:00 (2 h).",
     "Agenda de amanhã: 22:00-24:00 Ceia.",
     "Tarefas: 3 abertas.", "- ATRASADA [1] Relatório (prazo: seg 21/12/2026)", "- [4] Parafusos (prazo: qua 23/12/2026)", "- e mais 1, em listar_tarefas"].join("\n"));
   assert.match(await d.emTexto(em(15, 10)), /NÃO FOI LIDA|Acontecendo agora: Banca \[Sala 12\], até 15:30; Dentista, até 16:00\./);
@@ -39,7 +39,7 @@ test("falha, formato estranho e leitura velha nunca parecem dia livre", async ()
   assert.match(await d.emTexto(em(10, 31)), /NÃO FOI LIDA/);
 });
 
-test("relê a cada 10 minutos, e 2 minutos depois de uma falha", async () => {
+test("relê a cada 10 minutos, 2 minutos depois de uma falha, e na hora em que é perguntada", async () => {
   let cair = false;
   const { d, vezes } = ligar(() => { if (cair) throw new Error("x"); return SEMANA; });
   await Promise.all([d.conferir(em(10)), d.conferir(em(10))]);
@@ -51,6 +51,10 @@ test("relê a cada 10 minutos, e 2 minutos depois de uma falha", async () => {
   assert.match(await d.emTexto(em(10, 11)), /lida às 10:00/); // a leitura boa ainda vale
   await d.conferir(em(10, 12));
   assert.equal(vezes(), 3);
+  cair = false;
+  await d.conferir(em(10, 13), true);
+  assert.equal(vezes(), 4);
+  assert.match(await d.emTexto(em(10, 13)), /lida às 10:13/);
 });
 
 test("avisa só do que começa nos próximos 15 minutos, sempre com o mesmo id", async () => {

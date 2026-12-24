@@ -38,10 +38,16 @@ export function Conversa({ cortana, fala, escuta, aoEditar, aoMudarVoz, sinaliza
   const editando = texto.trim() !== "";
   useEffect(() => aoEditar(editando), [editando, aoEditar]);
 
-  // Acompanha a resposta, a menos que você tenha rolado para ler algo acima.
+  // Acompanha a resposta, a menos que você tenha rolado para ler algo acima. A que chega
+  // inteira e não cabe na tela é mostrada do começo.
   useLayoutEffect(() => {
-    if (noFim.current && lista.current) lista.current.scrollTop = lista.current.scrollHeight;
-  }, [conversa]);
+    const l = lista.current;
+    if (!noFim.current || !l) return;
+    l.scrollTop = l.scrollHeight;
+    if (ativa || !conversa.mensagens.at(-1)?.direto) return;
+    const acima = l.getBoundingClientRect().top + 12 - [...l.querySelectorAll("article")].at(-1)!.getBoundingClientRect().top;
+    if (acima > 0) { l.scrollTop -= acima; noFim.current = false; }
+  }, [conversa, ativa]);
 
   // Se a janela muda de tamanho, quem estava no fim continua no fim.
   useEffect(() => {
