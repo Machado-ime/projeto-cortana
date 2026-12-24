@@ -6,11 +6,11 @@ import { ConversasAnteriores } from "./Conversas";
 import { Sistema } from "./Sistema";
 
 export type NomeModulo = "projetos" | "tarefas" | "sistema" | "configuracoes";
-type Modulo = { nome: string; situacao: string; futuro?: string; icone: ReactNode };
+type Modulo = { nome: string; situacao: string; icone: ReactNode };
 
 export const MODULOS: Record<NomeModulo, Modulo> = {
   projetos: { nome: "Projetos", situacao: "OpenProject", icone: <path d="M9 1.500l6.500 3.700v7.600L9 16.500l-6.500-3.700V5.200zM2.500 5.200L9 9l6.500-3.800M9 9v7.500" /> },
-  tarefas: { nome: "Tarefas", situacao: "Pela conversa", futuro: "Pergunte na conversa, por exemplo: \"quais são minhas tarefas?\". O painel próprio ainda não existe.", icone: <path d="M2 5l2 2 3-4M2 12l2 2 3-4M10 5h6M10 12.500h6" /> },
+  tarefas: { nome: "Tarefas", situacao: "O seu dia", icone: <path d="M2 5l2 2 3-4M2 12l2 2 3-4M10 5h6M10 12.500h6" /> },
   sistema: { nome: "Sistema", situacao: "Este computador", icone: <path d="M1.500 9.500h3l2-5.500 4 10 2-4.500h4" /> },
   configuracoes: { nome: "Configurações", situacao: "Conversa", icone: <><path d="M2 5h8M14 5h2M2 13h2M8 13h8" /><circle cx="12" cy="5" r="2" /><circle cx="6" cy="13" r="2" /></> },
 };
@@ -29,7 +29,7 @@ export function Atalhos({ aberto, aoAbrir }: { aberto?: NomeModulo; aoAbrir: (m?
   const atalho = (id: NomeModulo) => {
     const m = MODULOS[id];
     return (
-      <button type="button" aria-expanded={aberto === id} className={m.futuro ? "modulo futuro" : "modulo"} onClick={() => aoAbrir(aberto === id ? undefined : id)}>
+      <button type="button" aria-expanded={aberto === id} className="modulo" onClick={() => aoAbrir(aberto === id ? undefined : id)}>
         <svg viewBox="0 0 18 18" aria-hidden="true">{m.icone}</svg>
         <span>{m.nome}<small>{m.situacao}</small></span>
       </button>
@@ -74,6 +74,7 @@ function Projetos({ cortana }: { cortana: Cortana }) {
   );
 }
 
+/** O painel Tarefas é grande demais para esta caixa: ocupa o centro da tela (Tarefas.tsx). */
 export function Detalhe({ modulo, cortana, aoFechar }: { modulo: NomeModulo; cortana: Cortana; aoFechar: () => void }) {
   const { conexao, ativa } = cortana;
   const m = MODULOS[modulo];
@@ -81,7 +82,6 @@ export function Detalhe({ modulo, cortana, aoFechar }: { modulo: NomeModulo; cor
   return (
     <section className="detalhe" aria-label={m.nome}>
       <header><h2>{m.nome}</h2><button type="button" className="discreto" onClick={aoFechar}>Fechar</button></header>
-      {m.futuro && <p>{m.futuro}</p>}
       {modulo === "projetos" && <Projetos cortana={cortana} />}
       {modulo === "sistema" && <Sistema cortana={cortana} />}
       {modulo === "configuracoes" && (

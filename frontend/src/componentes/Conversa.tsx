@@ -14,9 +14,9 @@ import { Texto } from "./Texto";
 
 const hora = (ms?: number) => ms ? new Date(ms).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 
-type Props = { cortana: Cortana; fala: Fala; escuta: Escuta; aoEditar: (editando: boolean) => void; aoMudarVoz: (estado: EstadoVoz) => void; sinalizando: boolean; contar: () => void };
+type Props = { cortana: Cortana; fala: Fala; escuta: Escuta; aoEditar: (editando: boolean) => void; aoMudarVoz: (estado: EstadoVoz) => void; sinalizando: boolean; contar: () => void; rascunho?: { texto: string } };
 
-export function Conversa({ cortana, fala, escuta, aoEditar, aoMudarVoz, sinalizando, contar }: Props) {
+export function Conversa({ cortana, fala, escuta, aoEditar, aoMudarVoz, sinalizando, contar, rascunho }: Props) {
   const { conversa, conexao, ativa, falha } = cortana;
   const [texto, setTexto] = useState("");
   const [aviso, setAviso] = useState<string>();
@@ -27,6 +27,13 @@ export function Conversa({ cortana, fala, escuta, aoEditar, aoMudarVoz, sinaliza
   const tamanho = useRef("");
   const conectada = conexao === "conectada";
   const podeEnviar = conectada && conversa.carregada && !ativa && texto.trim() !== "";
+
+  // Um botão de outro lugar da tela começou a frase: ele termina aqui.
+  useEffect(() => {
+    if (!rascunho) return;
+    setTexto((t) => (t.trim() ? `${t.trim()} ${rascunho.texto}` : rascunho.texto));
+    campo.current?.focus();
+  }, [rascunho]);
 
   const editando = texto.trim() !== "";
   useEffect(() => aoEditar(editando), [editando, aoEditar]);

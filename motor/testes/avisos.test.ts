@@ -15,7 +15,7 @@ const pasta = mkdtempSync(`${tmpdir()}/avisos-`);
 process.env.CORTANA_TAREFAS = `${pasta}/tarefas.json`;
 process.env.CORTANA_VENCIMENTOS = `${pasta}/vencimentos.json`;
 Object.assign(process.env, { CORTANA_AGENDA: "/nao-existe", CORTANA_GMAIL: "/nao-existe" }); // nunca os dados de verdade
-const ler = (v: string) => JSON.parse(readFileSync(process.env[v]!, "utf-8"));
+const ler = (v: string) => { const d = JSON.parse(readFileSync(process.env[v]!, "utf-8")); return d.tarefas ?? d; };
 const tarefa = (numero: number, lembrete?: string) => ({ numero, descricao: `Tarefa ${numero}`, prazo: null, concluida: false, ...(lembrete && { lembrete }) });
 const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 const ha = (min: number) => local(new Date(Date.now() - min * 60_000));

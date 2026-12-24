@@ -94,6 +94,11 @@ export class Dia {
     return this.lida && agora.getTime() - this.lida.em <= VALE ? this.lida.eventos : undefined;
   }
 
+  /** De quando é a agenda, ou por que ela não aparece. */
+  leitura(agora = new Date()): { em: number; aviso?: string } | { falha: string } {
+    return this.eventos(agora) ? { em: this.lida!.em, ...(this.lida!.aviso && { aviso: this.lida!.aviso }) } : { falha: this.falha };
+  }
+
   /** O que vai com a mensagem. Uma falha aparece como falha, nunca como dia livre. */
   async emTexto(agora = new Date()): Promise<string> {
     const tarefas = await this.rodar(TAREFAS, ["listar"]).then(tarefasPerto, (e: Error) => `Tarefas: NÃO FORAM LIDAS (${limpar(e.message)}).`);

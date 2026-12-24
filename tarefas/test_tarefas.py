@@ -202,6 +202,109 @@ class DataDeConclusao(unittest.TestCase):
         )
 
 
+class Repeticao(unittest.TestCase):
+    """AGORA é sábado, 19/12/2026, às 10h."""
+
+    def criar(self, repete, prazo=None, lembrete=None):
+        lista = []
+        tarefa = t.adicionar(lista, "Estudar", prazo)
+        t.repetir(tarefa, repete, SABADO)
+        if lembrete:
+            t.lembrar(lista, 1, lembrete)
+        return lista, tarefa
+
+    def test_entende_e_mostra(self):
+        for texto, mostrado, dia in [
+            ("todo dia", "todo dia", "2026-12-19"),
+            ("Dias Úteis", "dias úteis", "2026-12-21"),
+            ("toda semana", "todo sábado", "2026-12-19"),
+            ("terça-feira", "toda terça", "2026-12-22"),
+            ("sex, segunda e qua", "seg, qua e sex", "2026-12-21"),
+            ("seg ter qua qui sex sab dom", "todo dia", "2026-12-19"),
+            ("todo mês", "todo mês, dia 19", "2026-12-19"),
+        ]:
+            with self.subTest(texto):
+                _, tarefa = self.criar(texto)
+                self.assertEqual(t.mostrar_repeticao(tarefa["repete"]), mostrado)
+                self.assertEqual(tarefa["prazo"], dia)
+
+    def test_recusa_o_que_nao_entende(self):
+        for texto in ["", "e", "sempre", "seg, feriado", "todo ano"]:
+            with self.subTest(texto), self.assertRaises(ValueError):
+                t.entender_repeticao(texto, SABADO)
+
+    def test_concluir_leva_para_a_proxima_e_reabrir_desfaz(self):
+        lista, tarefa = self.criar("todo dia", lembrete=datetime(2026, 12, 19, 14))
+        t.marcar(lista, 1, True, AGORA)
+        self.assertEqual((tarefa["prazo"], tarefa["concluida"]), ("2026-12-20", False))
+        self.assertEqual(tarefa["lembrete"], "2026-12-20T14:00")
+        t.marcar(lista, 1, True, AGORA)  # um clique repetido não conclui a de amanhã
+        self.assertEqual(tarefa["prazo"], "2026-12-20")
+        t.marcar(lista, 1, False, AGORA)
+        self.assertEqual((tarefa["prazo"], tarefa["feitas"]), ("2026-12-19", []))
+        self.assertEqual(tarefa["lembrete"], "2026-12-19T14:00")
+        t.marcar(lista, 1, False, AGORA)  # nada mais a desfazer
+        self.assertEqual(tarefa["prazo"], "2026-12-19")
+
+    def test_reabrir_nao_toca_um_lembrete_que_ja_passou(self):
+        lista, _ = self.criar("todo dia", lembrete=datetime(2026, 12, 19, 14))
+        noite = datetime(2026, 12, 19, 22)
+        t.marcar(lista, 1, True, noite)
+        t.marcar(lista, 1, False, noite)
+        self.assertEqual(t.lembretes_vencidos(lista, noite), [])
+
+    def test_a_vez_perdida_some_e_o_lembrete_toca_de_novo(self):
+        lista, tarefa = self.criar("todo dia", lembrete=datetime(2026, 12, 19, 14))
+        t.marcar_avisado(lista, 1, "2026-12-19T14:00")
+        t.pular_perdidas(lista, date(2026, 12, 22))
+        self.assertEqual(tarefa["prazo"], "2026-12-22")
+        vencidos = t.lembretes_vencidos(lista, datetime(2026, 12, 22, 14))
+        self.assertEqual([v["id"] for v in vencidos], ["tarefa-1-2026-12-22T14:00"])
+
+    def test_semanal_fica_atrasada_ate_a_proxima(self):
+        lista, tarefa = self.criar("segunda")
+        t.pular_perdidas(lista, date(2026, 12, 23))
+        self.assertEqual(tarefa["prazo"], "2026-12-21")
+        t.marcar(lista, 1, True, datetime(2026, 12, 23, 9))
+        self.assertEqual(tarefa["prazo"], "2026-12-28")
+        t.pular_perdidas(lista, date(2027, 1, 4))
+        self.assertEqual(tarefa["prazo"], "2027-01-04")
+
+    def test_dia_31_em_mes_curto(self):
+        lista, tarefa = self.criar("todo mês", prazo=date(2026, 12, 31))
+        dias = []
+        for mes in (12, 1, 2, 3):
+            dias.append(tarefa["prazo"])
+            t.marcar(lista, 1, True, datetime.fromisoformat(tarefa["prazo"]))
+        self.assertEqual(dias, ["2026-12-31", "2027-01-31", "2027-02-28", "2027-03-31"])
+
+    def test_nas_concluidas_cada_uma_aparece_uma_vez(self):
+        lista, _ = self.criar("todo dia")
+        for dia in range(3):
+            t.marcar(lista, 1, True, AGORA + timedelta(days=dia))
+        texto = t.montar_concluidas(lista, 7, date(2026, 12, 21))
+        self.assertEqual(texto, "seg 21/12/2026  [1] Estudar (3 vezes)")
+
+
+class ParaATela(unittest.TestCase):
+    def test_abertas_feitas_hoje_e_repetidas(self):
+        lista = []
+        for nome in ("aberta", "feita hoje", "feita ontem", "todo dia"):
+            t.adicionar(lista, nome, SABADO)
+        t.marcar(lista, 2, True, AGORA)
+        t.marcar(lista, 3, True, AGORA - timedelta(days=1))
+        t.repetir(lista[3], "todo dia", SABADO)
+        segunda = date(2026, 12, 21)
+        t.marcar(lista, 4, True, AGORA)
+        do_sabado = t.para_a_tela(lista, SABADO)
+        t.pular_perdidas(lista, segunda)  # a de domingo passou em branco
+        t.marcar(lista, 4, True, AGORA + timedelta(days=2))
+        self.assertEqual([x["numero"] for x in do_sabado], [1, 2, 4])
+        diaria = t.para_a_tela(lista, segunda)[1]
+        self.assertEqual((diaria["feita"], diaria["prazo"], diaria["volta"]), (True, "2026-12-21", "2026-12-22"))
+        self.assertEqual([v["feita"] for v in diaria["ultimas"]], [True, False, True])
+
+
 class Comandos(unittest.TestCase):
     """Roda o script de verdade, com um arquivo temporário."""
 
@@ -217,6 +320,9 @@ class Comandos(unittest.TestCase):
             capture_output=True,
             text=True,
         )
+
+    def gravado(self):
+        return json.loads(self.arquivo.read_text())
 
     def test_ciclo_completo(self):
         self.assertIn("Nenhuma", self.rodar("listar").stdout)
@@ -240,7 +346,7 @@ class Comandos(unittest.TestCase):
         self.assertIn("mudou", self.rodar("avisado", "4", "2099-12-25T14:30").stdout)
         self.assertIn("registrado", self.rodar("avisado", "4", "2099-12-25T15:30").stdout)
         self.assertIn("Sem lembrete", self.rodar("tirar-lembrete", "4").stdout)
-        self.assertEqual(json.loads(self.arquivo.read_text()), [antiga])
+        self.assertEqual(self.gravado(), {"proximo": 5, "tarefas": [antiga]})
 
     def test_adicionar_com_lembrete_grava_tudo_ou_nada(self):
         ruim = self.rodar("adicionar", "x", "--lembrete", "01/01/2020 10:00")
@@ -248,6 +354,48 @@ class Comandos(unittest.TestCase):
         self.assertFalse(self.arquivo.exists())
         saida = self.rodar("adicionar", "Ligar", "--lembrete", "25/12/2099 9h").stdout
         self.assertEqual(saida, "Adicionada: [1] Ligar\nLembrete: sex 25/12/2099 09:00\n")
+
+    def test_editar_mostra_o_antes_e_o_depois(self):
+        self.rodar("adicionar", "Relatório", "--prazo", "24/12/2099", "--lembrete", "24/12/2099 9h")
+        pedido = ["editar", "1", "--prazo", "26/12/2099", "--descricao", "Relatório final"]
+        esperado = (
+            "Tarefa: Relatório → Relatório final\n"
+            "Prazo: qui 24/12/2099 → sab 26/12/2099\n"
+            "Avisar: qui 24/12/2099 09:00 → sab 26/12/2099 09:00\n"
+        )
+        antes = self.gravado()
+        self.assertEqual(self.rodar("--conferir", *pedido).stdout, esperado)
+        self.assertEqual(self.gravado(), antes)  # conferir não grava
+        self.assertEqual(self.rodar(*pedido).stdout, esperado)
+        self.assertIn("Nada a mudar", self.rodar(*pedido).stdout)
+        self.assertIn("[1] Relatório final (prazo: sab", self.rodar("listar").stdout)
+        saida = self.rodar("editar", "1", "--sem-prazo", "--sem-lembrete").stdout
+        self.assertEqual(saida, "Prazo: sab 26/12/2099 → sem prazo\nAvisar: sab 26/12/2099 09:00 → não\n")
+
+    def test_editar_a_repeticao(self):
+        self.rodar("adicionar", "Estudar", "--prazo", "24/12/2099")
+        self.assertEqual(self.rodar("editar", "1", "--repete", "qui").stdout, "Repete: não → toda quinta\n")
+        self.assertIn("precisa de um dia", self.rodar("editar", "1", "--sem-prazo").stderr)
+        saida = self.rodar("editar", "1", "--repete", "não", "--sem-prazo").stdout
+        self.assertEqual(saida, "Prazo: qui 24/12/2099 → sem prazo\nRepete: toda quinta → não\n")
+
+    def test_conferir_ao_adicionar(self):
+        saida = self.rodar("--conferir", "adicionar", "Treinar", "--prazo", "24/12/2099",
+                           "--repete", "sex", "--lembrete", "25/12/2099 7h").stdout
+        self.assertEqual(saida, "Treinar\nPrazo: sex 25/12/2099\nRepete: toda sexta\nAvisar: sex 25/12/2099 07:00\n")
+        self.assertFalse(self.arquivo.exists())
+
+    def test_o_numero_de_uma_apagada_nao_volta(self):
+        self.rodar("adicionar", "Uma")
+        self.assertEqual(self.rodar("apagar", "1").stdout, "Apagada: [1] Uma\n")
+        self.assertIn("[2] Outra", self.rodar("adicionar", "Outra").stdout)
+        self.assertNotEqual(self.rodar("apagar", "1").returncode, 0)
+
+    def test_json_para_a_tela(self):
+        self.rodar("adicionar", "Estudar", "--repete", "todo dia")
+        self.rodar("concluir", "1")
+        (tarefa,) = json.loads(self.rodar("json").stdout)
+        self.assertEqual((tarefa["feita"], tarefa["repete"], tarefa["dias"]), (True, "todo dia", list(range(7))))
 
     def test_mudancas_ao_mesmo_tempo_nao_se_perdem(self):
         ambiente = {**os.environ, "CORTANA_TAREFAS": str(self.arquivo)}
@@ -260,7 +408,7 @@ class Comandos(unittest.TestCase):
         ]
         for processo in juntos:
             self.assertEqual(processo.wait(), 0)
-        numeros = [x["numero"] for x in json.loads(self.arquivo.read_text())]
+        numeros = [x["numero"] for x in self.gravado()["tarefas"]]
         self.assertEqual(numeros, list(range(1, 13)))
 
     def test_quebra_de_linha_pelo_terminal(self):
@@ -278,6 +426,11 @@ class Comandos(unittest.TestCase):
             ("adicionar", "x", "--prazo", "31/02"),
             ("adicionar", " "),
             ("adicionar", "\n\t\r"),
+            ("adicionar", "x", "--repete", "às vezes"),
+            ("editar", "1", "--descricao", " "),
+            ("editar", "1", "--prazo", "hoje", "--lembrete", "01/01/2020 10:00"),
+            ("editar", "99", "--prazo", "hoje"),
+            ("apagar", "99"),
         ]:
             with self.subTest(pedido):
                 resultado = self.rodar(*pedido)

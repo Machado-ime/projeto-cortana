@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
+import type { Passo } from "../frontend/src/motor/tarefas.ts";
 import { recusa, type Aprovacoes } from "./aprovacoes.ts";
 import { limpar, prazoPorExtenso, type Responder } from "./ferramentas.ts";
 
@@ -29,6 +30,9 @@ const systemctl = (...argumentos: string[]) => new Promise<{ certo: boolean; tex
 
 type Item = Record<string, any>;
 const data = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "");
+/** Uma linha da lista, para o Claude e para o plano do dia. */
+export const linhaDoPasso = (p: Passo, comProjeto = true) =>
+  `#${p.numero} ${p.titulo} (${[p.tipo, p.estado, p.prazo ? `prazo ${data(p.prazo)}` : "sem prazo", p.com && `com ${p.com}`, comProjeto && `projeto ${p.projeto}`].filter(Boolean).join(", ")})`;
 const simples = (t: string) => limpar(t).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const horas = (iso: string | null) => {
   const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?.*)?$/.exec(iso ?? "");
@@ -87,18 +91,29 @@ export class OpenProject {
     return d._embedded.elements.filter((p: Item) => p.active).map((p: Item) => `[${p.id}] ${limpar(p.name)}`).join("\n") || "Nenhum projeto.";
   }
 
-  async tarefas({ projeto, busca, concluidas }: { projeto?: number; busca?: string; concluidas?: boolean } = {}): Promise<string> {
+  private async lista({ projeto, busca, concluidas }: { projeto?: number; busca?: string; concluidas?: boolean } = {}): Promise<{ passos: Passo[]; total: number }> {
     const filtros = [...(concluidas ? [] : [{ status: { operator: "o", values: null } }]), ...(busca ? [{ subjectOrId: { operator: "**", values: [limpar(busca)] } }] : [])];
     const consulta = new URLSearchParams({ pageSize: "100", sortBy: '[["dueDate","asc"]]', filters: JSON.stringify(filtros) });
     const d = await this.pedir(`${projeto ? `projects/${projeto}/` : ""}work_packages?${consulta}`);
-    const linhas = d._embedded.elements.map((t: Item) => {
-      const l = t._links;
-      const partes = [l.type?.title, l.status?.title, t.dueDate ?? t.date ? `prazo ${data(t.dueDate ?? t.date)}` : "sem prazo", l.assignee?.title && `com ${l.assignee.title}`, !projeto && `projeto ${l.project?.title}`];
-      return `#${t.id} ${limpar(t.subject)} (${partes.filter(Boolean).map((p) => limpar(String(p))).join(", ")})`;
-    });
-    if (d.total > linhas.length) linhas.push(`Mostrando ${linhas.length} de ${d.total}. O resto está em ${this.endereco}.`);
-    return linhas.join("\n") || (concluidas ? "Nenhuma tarefa." : "Nenhuma tarefa aberta.");
+    const itens = d._embedded.elements as Item[];
+    const nome = (link?: Item) => limpar(String(link?.title ?? ""));
+    const maiores = new Set(itens.map((t) => Number(String(t._links.parent?.href ?? "").split("/").pop())));
+    const passos = itens.map(({ _links: l, ...t }): Passo => ({
+      numero: t.id, titulo: limpar(t.subject), projeto: nome(l.project), tipo: nome(l.type), estado: nome(l.status), inicio: t.startDate ?? null, prazo: t.dueDate ?? t.date ?? null,
+      progresso: t.percentageDone ?? 0, ...(l.assignee?.title && { com: nome(l.assignee) }), ...((l.children?.length || maiores.has(t.id)) && { contem: true as const }),
+    }));
+    return { passos, total: d.total };
   }
+
+  async tarefas(filtro: { projeto?: number; busca?: string; concluidas?: boolean } = {}): Promise<string> {
+    const { passos, total } = await this.lista(filtro);
+    const linhas = passos.map((p) => linhaDoPasso(p, !filtro.projeto));
+    if (total > linhas.length) linhas.push(`Mostrando ${linhas.length} de ${total}. O resto está em ${this.endereco}.`);
+    return linhas.join("\n") || (filtro.concluidas ? "Nenhuma tarefa." : "Nenhuma tarefa aberta.");
+  }
+
+  /** As abertas de todos os projetos, para guardar e mostrar com ele desligado. */
+  async abertas(): Promise<Passo[]> { return (await this.lista()).passos; }
 
   async ver(numero: number): Promise<string> {
     const filtro = encodeURIComponent(JSON.stringify([{ involved: { operator: "=", values: [String(numero)] } }]));

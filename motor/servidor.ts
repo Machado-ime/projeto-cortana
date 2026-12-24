@@ -34,6 +34,7 @@ import { ACOES, ATIVIDADES_DO_ROTEIRO, ferramentasDoRoteiro, Roteiros, tituloDoP
 import { avisosDoPlano, lerPlano, type Plano } from "./plano.ts";
 import { arrumarSemana, Despertador, SEMANA, temFalha } from "./resumo.ts";
 import { Sistema } from "./sistema.ts";
+import { lerODia, lerRefeicoes, mudarTarefa } from "./telaDoDia.ts";
 
 const ATIVIDADES: Record<string, string> = { ...DOS_LEMBRETES, ...ATIVIDADES_DO_OPENPROJECT, ...ATIVIDADES_DO_ENCAIXE, ...ATIVIDADES_DO_CORREIO, ...ATIVIDADES_DO_ROTEIRO };
 const AQUI = fileURLToPath(new URL(".", import.meta.url));
@@ -82,7 +83,7 @@ export function semOClaude(mensagens: Mensagem[]): string {
 
 export function criarMotor({
   portas = [5173, 5190], dados = join(process.env.CORTANA_DADOS || join(homedir(), ".local/share/cortana"), "/"),
-  motor = query, abrir = motor === query ? startup as Abrir : undefined, mealPlanner = `${RAIZ}meal-planner`, transcricao = new Transcricao() as Pick<Transcricao, "transcrever"> & Partial<Transcricao>, site = `${RAIZ}frontend/dist/`,
+  motor = query, abrir = undefined as Abrir | undefined, mealPlanner = `${RAIZ}meal-planner`, transcricao = new Transcricao() as Pick<Transcricao, "transcrever"> & Partial<Transcricao>, site = `${RAIZ}frontend/dist/`,
   fala = new Fala() as Pick<Fala, "sintetizar"> & Partial<Fala>, openproject = new OpenProject(), sistema = new Sistema(),
   remoto = lerRemoto(`${dados}remoto.json`), pulso = 25_000,
 } = {}) {
@@ -140,7 +141,8 @@ export function criarMotor({
   const guardaMeal = criarGuardaDoMealPlanner(aprovacoes, () => !!conversa.comAnexo);
   const dia = new Dia();
   const roteiros = new Roteiros(dados, dia);
-  const aberto = abrir && new ClaudeAberto(abrir);
+  const abridor = abrir ?? (motor === query ? startup as Abrir : undefined);
+  const aberto = abridor && new ClaudeAberto(abridor);
   const despertador = new Despertador(`${dados}resumo.json`);
   const semanal = new Despertador(`${dados}semana.json`, SEMANA);
   let lendoSemana = false;
@@ -301,7 +303,7 @@ export function criarMotor({
       conversa.pedidos = (conversa.pedidos ?? 0) + 1;
       atual = undefined;
       certo = true;
-      guardar({ de: "cortana", texto: final.trim() || parcial.trim() || "(sem resposta)", ...(leuEmail && { email: true as const }) });
+      guardar({ de: "cortana", texto: final.trim() || parcial.trim() || "(sem resposta)", ...(leuEmail ? { email: true as const } : {}) });
     } catch (erro) {
       atual = undefined;
       const interrompida = controle.signal.aborted;
@@ -312,7 +314,7 @@ export function criarMotor({
       const largado = !interrompida && blocos && vigia.culpaDoArquivo ? anexo : undefined;
       if (largado) anexos.apagar(largado);
       const falha = automatico ? {} : { falha: "claude" as const };
-      guardar(...(parcial.trim() ? [{ de: "cortana" as const, texto: parcial.trim(), ...falha, ...(leuEmail && { email: true as const }) }] : []), {
+      guardar(...(parcial.trim() ? [{ de: "cortana" as const, texto: parcial.trim(), ...falha, ...(leuEmail ? { email: true as const } : {}) }] : []), {
         de: "aviso", ...falha, texto: interrompida ? "Resposta interrompida. Se você tinha aprovado uma mudança, confira se ela foi feita."
           : `${automatico ? "O resumo da manhã falhou" : "Não consegui responder"}: ${motivo}${largado ? `\nPara perguntar de novo sobre "${largado.nome}", anexe o arquivo outra vez.` : ""}`,
       });
@@ -458,6 +460,7 @@ export function criarMotor({
     const entregar = (dados: unknown) => void res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(dados));
     if (req.method === "GET" && caminho === "/motor/aparelhos") return entregar({ endereco: remoto?.endereco ?? null, ...aparelhos.ver() });
     if (req.method === "GET" && caminho === "/motor/conversas") return entregar(conversas.lista(new URLSearchParams(req.url!.split("?")[1]).get("busca")?.slice(0, 200)));
+    if (req.method === "GET" && caminho === "/motor/dia") return entregar(await lerODia({ dia, roteiros, refeicoes: temMealPlanner() ? lerRefeicoes : undefined }));
     if (caminho === "/voz/fala") return falar(req, res);
     if (req.method === "GET" && caminho.startsWith("/voz/ativacao/")) {
       const alvo = MODELOS_DA_ESCUTA[caminho.slice("/voz/ativacao/".length)];
@@ -529,13 +532,27 @@ export function criarMotor({
         const { id, acao, minutos = 10 } = d;
         if ((acao !== "lido" && acao !== "concluir" && acao !== "adiar") || !Number.isInteger(minutos) || (minutos as number) < 1 || (minutos as number) > 1440) return fim(400, "Pedido inválido.");
         try {
+          const { numero } = avisos.naoLidos().find((a) => a.id === id) ?? {};
           if (!await avisos.responder(String(id), acao, minutos as number)) return fim(410, "Esse aviso já foi respondido.");
+          if (acao === "concluir" && numero) roteiros.acompanhar(numero, { feito: true });
         } catch (erro) { return fim(409, (erro as Error).message); }
         avisar();
         return fim(200);
       }
-      case "/motor/roteiro": { // aqui também o clique já é a aprovação
+      case "/motor/tarefa": // aqui também o clique já é a aprovação
+        try { await mudarTarefa(d, roteiros); } catch (erro) { return fim(409, (erro as Error).message); }
+        avisar();
+        return fim(200);
+      case "/motor/roteiro": { // e aqui
         const dia = String(d.dia), acao = ACOES.find((a) => a === d.acao);
+        if (d.acao === "incluir") {
+          const numero = (n: unknown) => Number.isInteger(n) && (n as number) > 0 ? n as number : undefined;
+          const minutos = numero(d.minutos), tarefa = numero(d.tarefa), projeto = numero(d.projeto);
+          if (!minutos || minutos < 10 || minutos > 300 || !tarefa === !projeto) return fim(400, "Pedido inválido.");
+          try { await roteiros.incluir(dia, { minutos, tarefa, projeto }); } catch (erro) { return fim(409, (erro as Error).message); }
+          avisar();
+          return fim(200);
+        }
         if (!acao) return fim(400, "Pedido inválido.");
         // Se a mesma pergunta está aberta na conversa, responder a ela já muda o plano.
         const aberto = acao === "aprovar" || acao === "descartar" ? aprovacoes.lista().find((p) => p.titulo === tituloDoPedido(dia)) : undefined;

@@ -3,27 +3,23 @@
 // proposta até o usuário aprovar. Os compromissos nunca são copiados para cá: vêm da
 // agenda na hora de mostrar, para uma mudança lá aparecer aqui.
 
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
+import type { Bloco, Passo, Roteiro } from "../frontend/src/motor/tarefas.ts";
 import { recusa, type Aprovacoes } from "./aprovacoes.ts";
 import { duracao, espacosLivres, type Dia, type Evento } from "./dia.ts";
-import { distribuir, espacos, hora, no, ocupam } from "./encaixe.ts";
+import { distribuir, espacos, FOLGA, hora, no, ocupam, type Espaco } from "./encaixe.ts";
 import { descricaoDa, limpar, prazoPorExtenso, rodar as rodarScript, TAREFAS, type Responder } from "./ferramentas.ts";
-import type { OpenProject } from "./openproject.ts";
+import { linhaDoPasso, type OpenProject } from "./openproject.ts";
 
 type Guardado = { id: string; de: string; ate: string; titulo: string; passo?: string; tarefa?: number; projeto?: number; feito?: true };
 type Plano = { foco?: string; blocos: Guardado[]; fora: { titulo: string; motivo: string }[]; em: number };
 type Dias = Record<string, { aprovado?: Plano; proposta?: Plano }>;
-/** O que a tela recebe. `conflito`: um compromisso entrou por cima depois. */
-export type Bloco = Guardado & { tipo: "compromisso" | "tarefa" | "projeto" | "outro"; conflito?: true };
-export type Roteiro = { dia: string; estado: "proposta" | "aprovado"; substitui?: true; foco?: string; blocos: Bloco[]; refeicoes: { nome: string; oque?: string }[]; fora: Plano["fora"]; avisos: string[] };
 export type Pedido = { titulo: string; minutos: number; hora?: string; passo?: string; tarefa?: number; projeto?: number };
 export const ACOES = ["aprovar", "descartar", "feito", "desfazer", "tirar", "mover"] as const;
 
 export const ATIVIDADES_DO_ROTEIRO = { dados_do_dia: "Juntando agenda, tarefas e projetos", montar_dia: "Montando o seu dia" };
-// As seis do programa de Nutrição. `oque` espera o plano alimentar, que ainda não existe.
-const REFEICOES = ["café da manhã", "colação", "almoço", "lanche", "jantar", "ceia"];
 const JANELA = { de: "08:00", ate: "22:00", pausa: ["12:00", "14:00"] as [string, string] };
 const MAXIMO = 6; // um dia cheio demais não é cumprido
 const GUARDAR = 60; // dias
@@ -72,7 +68,17 @@ export class Roteiros {
     // O nome vem da lista: marcar como feito conclui a tarefa, e tem de ser a que ele leu.
     itens = await Promise.all(itens.map(async (i) => i.tarefa ? { ...i, titulo: await descricaoDa(i.tarefa) } : i));
     await this.agenda.conferir(agora);
-    const de = data(dia), ocupados = ocupam(this.doDia(dia, agora) ?? []);
+    const { blocos, fora } = this.encaixar(dia, itens, ocupam(this.doDia(dia, agora) ?? []), agora, ate);
+    if (!blocos.length) throw new Error(`Nada coube nesse dia. ${fora.map((f) => `${f.titulo}: ${f.motivo}.`).join(" ")}`);
+    const plano: Plano = { ...(foco && { foco: limpar(foco) }), fora, em: agora.getTime(), blocos };
+    this.dias[dia] = { ...this.dias[dia], proposta: plano };
+    this.salvar(agora);
+    return plano;
+  }
+
+  /** Acha o lugar de cada item em volta do que já ocupa o dia. */
+  private encaixar(dia: string, itens: Pedido[], ocupados: Espaco[], agora: Date, ate?: string): Pick<Plano, "blocos" | "fora"> {
+    const de = data(dia);
     const bate = (x: { de: number; ate: number }) => ocupados.some((o) => o.de < x.ate && o.ate > x.de);
     const marcados: { de: number; ate: number; item: Pedido }[] = [], fora: Plano["fora"] = [];
     // Primeiro os que têm hora escolhida; os outros se ajeitam em volta.
@@ -86,17 +92,45 @@ export class Roteiros {
     const resto = distribuir(itens.filter((i) => !i.hora), livres);
     marcados.push(...resto.marcados);
     fora.push(...resto.fora.map(({ item, maior }) => ({ titulo: limpar(item.titulo), motivo: `precisa de ${duracao(item.minutos * 60_000)}; o maior espaço livre é de ${duracao(maior)}` })));
-    const plano: Plano = {
-      ...(foco && { foco: limpar(foco) }), fora, em: agora.getTime(),
+    return {
+      fora,
       blocos: marcados.sort((a, b) => a.de - b.de).map(({ item, ...x }, n) => ({
         id: `${agora.getTime().toString(36)}-${n}`, de: hora(x.de), ate: hora(x.ate) === "00:00" ? "24:00" : hora(x.ate), titulo: limpar(item.titulo),
         ...(item.passo && { passo: limpar(item.passo) }), ...(item.tarefa && { tarefa: item.tarefa }), ...(item.projeto && { projeto: item.projeto }),
       })),
     };
-    if (!plano.blocos.length) throw new Error(`Nada coube nesse dia. ${fora.map((f) => `${f.titulo}: ${f.motivo}.`).join(" ")}`);
-    this.dias[dia] = { ...this.dias[dia], proposta: plano };
+  }
+
+  /** "Fazer hoje", na tela: o primeiro horário livre, direto no plano, sem passar pelo Claude. */
+  async incluir(dia: string, { minutos, tarefa, projeto }: { minutos: number; tarefa?: number; projeto?: number }, agora = new Date()): Promise<void> {
+    if (![0, 1].some((n) => dia === chave(new Date(agora.getFullYear(), agora.getMonth(), agora.getDate() + n)))) throw new Error("Só dá para planejar hoje e amanhã.");
+    const titulo = tarefa ? await descricaoDa(tarefa) : this.projetos()?.tarefas.find((p) => p.numero === projeto)?.titulo;
+    if (!titulo) throw new Error("Não achei essa tarefa do projeto.");
+    await this.agenda.conferir(agora);
+    const d = this.dias[dia] ?? {}, plano: Plano = d.proposta ?? d.aprovado ?? { blocos: [], fora: [], em: agora.getTime() };
+    const abertos = plano.blocos.filter((b) => !b.feito), em = (h: string) => no(data(dia), h);
+    if (abertos.some((b) => tarefa ? b.tarefa === tarefa : b.projeto === projeto)) throw new Error("Isso já está no plano desse dia.");
+    const ocupados = [...ocupam(this.doDia(dia, agora) ?? []), ...abertos.map((b) => ({ de: em(b.de) - FOLGA * 60_000, ate: em(b.ate) + FOLGA * 60_000 }))];
+    const { blocos: [novo], fora } = this.encaixar(dia, [{ titulo, minutos, tarefa, projeto }], ocupados, agora);
+    if (!novo) throw new Error(`Não coube: ${fora[0].motivo}.`);
+    plano.blocos = [...plano.blocos, { ...novo, id: `${novo.id}${plano.blocos.length}` }].sort((a, b) => a.de.localeCompare(b.de));
+    this.dias[dia] = d.proposta ? { ...d, proposta: plano } : { aprovado: plano };
     this.salvar(agora);
-    return plano;
+  }
+
+  /** A tarefa mudou na lista: o plano mostra o mesmo. Feita, só no de hoje, porque a que se repete volta amanhã. */
+  acompanhar(tarefa: number, { feito, titulo, apagada }: { feito?: boolean; titulo?: string; apagada?: boolean }, agora = new Date()): void {
+    const hoje = chave(agora);
+    for (const [dia, d] of Object.entries(this.dias).filter(([dia]) => dia >= hoje)) {
+      for (const plano of [d.aprovado, d.proposta].filter((p) => p !== undefined)) {
+        if (apagada) plano.blocos = plano.blocos.filter((b) => b.tarefa !== tarefa || b.feito);
+        for (const b of plano.blocos.filter((x) => x.tarefa === tarefa)) {
+          if (titulo) b.titulo = titulo;
+          if (feito !== undefined && dia === hoje && plano === d.aprovado) { if (feito) b.feito = true; else delete b.feito; }
+        }
+      }
+    }
+    this.salvar(agora);
   }
 
   /** Um clique da tela, que já é a aprovação. */
@@ -154,7 +188,7 @@ export class Roteiros {
           ate: e.ate.getTime() >= fim ? "24:00" : hora(e.ate.getTime()), titulo: e.titulo, tipo: "compromisso" as const })),
       ].sort((a, b) => a.de.localeCompare(b.de));
       return [{ dia, estado: d.proposta ? "proposta" : "aprovado", ...(d.proposta && d.aprovado && { substitui: true as const }), ...(plano.foco && { foco: plano.foco }), blocos,
-        refeicoes: REFEICOES.map((nome) => ({ nome })), fora: plano.fora, avisos: eventos ? eventos.filter((e) => e.diaTodo).map((e) => `Dia inteiro: ${e.titulo}`) : ["A agenda não foi lida: os compromissos não aparecem aqui."] }];
+        fora: plano.fora, avisos: eventos ? eventos.filter((e) => e.diaTodo).map((e) => `Dia inteiro: ${e.titulo}`) : ["A agenda não foi lida: os compromissos não aparecem aqui."] }];
     });
   }
 
@@ -197,13 +231,15 @@ export class Roteiros {
   // ---------- o que o Claude lê para propor ----------
 
   /** Guarda as tarefas abertas dos projetos enquanto o OpenProject está ligado: ele quase sempre está desligado. */
-  async lerProjetos(op: Pick<OpenProject, "tarefas">, agora = new Date()): Promise<void> {
+  async lerProjetos(op: Pick<OpenProject, "abertas">, agora = new Date()): Promise<void> {
     if (agora.getTime() - (this.projetos()?.em ?? 0) < RELER_PROJETOS) return;
-    this.gravar("projetos.json", { em: agora.getTime(), texto: await op.tarefas() });
+    this.gravar("projetos.json", { em: agora.getTime(), tarefas: await op.abertas() });
   }
-  private projetos(): { em: number; texto: string } | undefined {
-    if (!existsSync(`${this.pasta}projetos.json`)) return undefined;
-    try { return JSON.parse(readFileSync(`${this.pasta}projetos.json`, "utf-8")); } catch { return undefined; }
+  projetos(): { em: number; tarefas: Passo[] } | undefined {
+    try {
+      const lidos = JSON.parse(readFileSync(`${this.pasta}projetos.json`, "utf-8"));
+      return Array.isArray(lidos.tarefas) ? lidos : undefined;
+    } catch { return undefined; }
   }
 
   async dados(dia: string, agora = new Date()): Promise<string> {
@@ -220,7 +256,7 @@ export class Roteiros {
       `== AGENDA ==\n${!eventos ? "NÃO FOI LIDA. Isso não quer dizer dia livre." : eventos.map((e) => `${e.diaTodo ? "dia todo" : `${hora(e.de.getTime())}-${hora(e.ate.getTime())}`} ${e.titulo}${e.livre ? " (não ocupa)" : ""}`).join("\n") || "Nenhum compromisso."}`,
       livres && `Sem compromisso${hoje ? " de agora" : ""} até as 23h: ${livres.map((l) => `${hora(l.de.getTime())}-${hora(l.ate.getTime())} (${duracao(l.ate.getTime() - l.de.getTime())})`).join("; ") || "nada"}`,
       `== TAREFAS ==\n${tarefas}`,
-      `== PROJETOS (OpenProject) ==\n${projetos ? `Lidos em ${new Date(projetos.em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}\n${projetos.texto}` : "Ainda não foram lidos. São lidos sozinhos quando o OpenProject está ligado."}`,
+      `== PROJETOS (OpenProject) ==\n${projetos ? `Lidos em ${new Date(projetos.em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}\n${projetos.tarefas.map((p) => linhaDoPasso(p)).join("\n") || "Nenhuma tarefa aberta."}` : "Ainda não foram lidos. São lidos sozinhos quando o OpenProject está ligado."}`,
       ficou.length && `== FICOU DO PLANO DE ${extenso(quando!)} ==\n${ficou.map((b) => `- ${b.titulo}${b.tarefa ? ` (tarefa ${b.tarefa})` : ""}`).join("\n")}`,
       atual && `== PLANO QUE JÁ EXISTE (${this.dias[dia].proposta ? "proposta" : "aprovado"}) ==\n${atual.blocos.map((b) => `${linha(b)}${b.feito ? " (feito)" : ""}`).join("\n")}`,
       "== REFEIÇÕES ==\nO plano alimentar dele ainda não chegou: não proponha pratos, horários nem metas.",

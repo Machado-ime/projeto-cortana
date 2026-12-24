@@ -1,0 +1,197 @@
+/* O PAINEL TAREFAS. Duas cores dizem o que é cada coisa, no mostrador e na lista: o que já está
+   marcado na agenda e o que há para fazer. Âmbar é só para o que pede atenção. O par passou nos
+   testes de contraste e de daltonismo sobre este fundo; trocar uma cor pede testar de novo. */
+:root { --agenda: #25add7; --fazer: #9b6cf0; }
+
+.tarefas { flex: 1; min-width: 0; min-height: 0; container: painel / inline-size; }
+.painel { height: 100%; display: grid; grid-template: auto minmax(0, 1fr) / clamp(250px, 37%, 360px) minmax(0, 1fr); gap: 14px 30px; }
+.painel > header { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; }
+.painel > header > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-right: 8px; }
+.painel h2 { font-size: 27px; font-weight: 300; line-height: 1.15; color: #fff; }
+.painel h2 small { display: block; font-size: 13px; font-weight: 400; color: var(--texto-fraco); }
+.painel h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; font-size: 14px; font-weight: 400; color: var(--ciano); }
+.painel h3::after { content: ""; order: 1; flex: 1; height: 1px; background: var(--linha); }
+.painel h3 small { order: 2; font-size: 12px; color: var(--texto-fraco); }
+.painel .fraco, .painel summary { font-size: 13px; color: var(--texto-fraco); }
+.painel .alerta { color: var(--aviso); }
+.coluna, .lista { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--linha) transparent; overscroll-behavior: contain; }
+.lista { padding-right: 8px; display: flex; flex-direction: column; gap: 18px; }
+.lista > * { flex: none; }
+.espera { display: none; }
+
+/* ---------- a semana ---------- */
+.painel nav { display: flex; gap: 3px; }
+.painel nav button { display: grid; justify-items: center; width: 42px; padding: 4px 0 5px; border: 1px solid transparent; border-radius: 4px; background: none; cursor: pointer; line-height: 1.2; }
+.painel nav button:hover { background: var(--vidro); }
+.painel nav button[aria-pressed="true"] { border-color: var(--linha-forte); background: rgba(20, 58, 108, 0.5); color: #fff; }
+.painel nav span { font-size: 11px; color: var(--texto-fraco); }
+.painel nav b { font-size: 16px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.painel nav i { display: flex; gap: 3px; height: 5px; margin-top: 2px; }
+.painel nav em { width: 5px; height: 5px; border-radius: 50%; background: var(--agenda); }
+.painel nav em.fazer { background: var(--fazer); }
+
+/* ---------- o mostrador ---------- */
+.sol { display: flex; flex-direction: column; gap: 10px; }
+.mostrador { position: relative; width: 100%; max-width: 330px; margin: 0 auto; container-type: inline-size; }
+.mostrador .esfera { display: block; position: absolute; left: 12.5%; top: 14%; width: 75%; height: 84%; }
+.mostrador svg { position: relative; display: block; width: 100%; overflow: visible; }
+.mostrador path { fill: none; stroke-linecap: round; }
+.mostrador text { fill: var(--texto-fraco); font-size: 11px; text-anchor: middle; dominant-baseline: central; font-variant-numeric: tabular-nums; }
+.trilho { stroke: rgba(86, 180, 255, 0.2); }
+.decorrido { stroke: var(--ciano); stroke-width: 1.3; opacity: 0.7; }
+.hora { stroke: var(--linha-forte); opacity: 0.6; }
+.arco { animation: surgir 0.5s ease-out; transition: opacity 0.3s; }
+.arco path { stroke: var(--agenda); stroke-width: 8; transition: stroke-width 0.15s; }
+.arco.fazer path { stroke: var(--fazer); }
+.arco.livre path { stroke-width: 2.5; }
+.arco.conflito path { stroke: var(--aviso); }
+.arco.proposto { opacity: 0.6; }
+.arco.passou { opacity: 0.36; }
+.arco.visto { opacity: 1; }
+.arco.visto path { stroke-width: 11; }
+.arco path.alcance { stroke: transparent; stroke-width: 13; pointer-events: stroke; cursor: pointer; }
+.ponteiro { stroke: #f2fdff; stroke-width: 2.2; filter: drop-shadow(0 0 3px var(--ciano)) drop-shadow(0 0 7px var(--ciano)); }
+.vao { position: absolute; inset: auto 24% 0; text-align: center; line-height: 1.2; pointer-events: none; }
+.vao b { display: block; font-size: 9.5cqw; font-weight: 300; line-height: 1.05; color: #fff; font-variant-numeric: tabular-nums; }
+.vao b.menor { font-size: 5.8cqw; line-height: 1.4; }
+.vao span { display: block; overflow: hidden; font-size: max(11.5px, 4.2cqw); color: var(--texto-fraco); text-overflow: ellipsis; white-space: nowrap; }
+@keyframes surgir { from { opacity: 0; } }
+
+/* ---------- agora e depois ---------- */
+.sol .situacao { padding: 0; font-size: 13px; }
+.sol .estado { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.sol .contar { margin: 0; }
+.cartao { padding: 11px 14px 13px; border: 1px solid var(--linha); border-radius: 4px; background: var(--vidro); }
+.cartao dt { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--ciano); }
+.cartao small { font-size: 13px; color: var(--texto-fraco); font-variant-numeric: tabular-nums; }
+.cartao dd small { margin-left: 9px; }
+.cartao dd { overflow-wrap: anywhere; line-height: 1.35; }
+.cartao dd + dt { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--linha); }
+.cartao b { display: block; font-size: 18px; font-weight: 400; line-height: 1.3; color: #fff; }
+.cartao p { margin-top: 3px; font-size: 14px; }
+.cartao button { margin-top: 9px; }
+.montar { width: 100%; padding: 8px 12px; font-size: 14px; }
+
+/* ---------- escrever uma tarefa ---------- */
+.nova > div { display: flex; border: 1px solid var(--linha-forte); border-radius: 20px; background: rgba(6, 20, 42, 0.85); transition: border-color 0.25s, box-shadow 0.25s; }
+.nova > div:focus-within { border-color: var(--ciano); box-shadow: 0 0 18px rgba(60, 170, 255, 0.2); }
+.nova input { flex: 1; min-width: 0; padding: 8px 0 8px 16px; border: 0; outline: 0; background: none; }
+.nova input::placeholder { color: var(--texto-fraco); opacity: 1; }
+.nova > div button { margin: 4px; padding: 0 14px; border: 0; border-radius: 16px; background: var(--ciano); color: #03213a; cursor: pointer; font-size: 13px; }
+.nova > div button:disabled { visibility: hidden; }
+.fichas { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 4px 0; font-size: 13px; color: var(--texto-fraco); }
+.ficha { display: flex; align-items: center; gap: 6px; padding: 2px 6px 2px 11px; border: 1px solid var(--linha-forte); border-radius: 13px; background: var(--vidro); color: var(--texto); cursor: pointer; font-size: 13px; }
+.ficha i { font-size: 16px; font-style: normal; line-height: 1; color: var(--texto-fraco); }
+.ficha:hover i { color: #fff; }
+
+/* ---------- a proposta ---------- */
+.proposta { padding: 12px 14px 14px; border: 1px solid var(--fazer); border-radius: 4px; background: rgba(155, 108, 240, 0.12); }
+.proposta b { display: block; font-size: 16px; font-weight: 400; color: #fff; }
+.proposta small { font-size: 13px; color: var(--texto-fraco); }
+
+/* ---------- a lista ---------- */
+.lista ol, .lista ul, .em-volta ul { padding: 0; list-style: none; }
+.linha { position: relative; }
+.linha li { position: relative; display: grid; grid-template-columns: 42px 20px minmax(0, 1fr); gap: 0 12px; padding: 7px 6px 7px 4px; border-radius: 4px; transition: background 0.15s, opacity 0.3s; animation: surgir 0.35s ease-out; }
+ol.linha::before { content: ""; position: absolute; left: 67.5px; top: 18px; bottom: 18px; width: 1px; background: var(--linha); }
+.linha li.visto { background: rgba(20, 58, 108, 0.38); }
+.linha time { font-size: 14px; line-height: 22px; color: var(--texto-fraco); text-align: right; font-variant-numeric: tabular-nums; }
+.linha .nome { padding: 0; border: 0; background: none; color: inherit; text-align: left; text-decoration: none; overflow-wrap: anywhere; line-height: 22px; }
+button.nome, a.nome { cursor: pointer; }
+button.nome:hover, a.nome:hover, .visto .nome { color: #fff; }
+.linha li > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 9px; min-width: 0; }
+.linha .passo, .linha .edicao { flex: 1 0 100%; min-width: 0; }
+.linha small { font-size: 13px; color: var(--texto-fraco); }
+.linha .alerta { color: var(--aviso); }
+.linha .passo { font-size: 13px; color: var(--texto-fraco); }
+.linha .passou, .linha .feito { opacity: 0.55; }
+.linha .feito .nome { text-decoration: line-through; text-decoration-color: var(--texto-fraco); }
+.linha .corre time { color: var(--ciano); }
+.linha .corre .nome { color: #fff; }
+.linha .agora { grid-template-columns: 42px minmax(0, 1fr); gap: 0 17px; align-items: center; padding-block: 0; }
+.linha .agora time { font-size: 12px; line-height: 16px; color: var(--ciano); }
+.linha .agora i { position: relative; height: 1px; background: linear-gradient(90deg, var(--ciano), transparent); }
+.linha .agora i::before { content: ""; position: absolute; left: 0; top: -4px; width: 9px; height: 9px; border-radius: 50%; background: var(--ciano); box-shadow: 0 0 10px var(--ciano); }
+.ponto { display: block; width: 11px; height: 11px; margin: 5.5px 4.5px; border-radius: 50%; background: var(--agenda); box-shadow: 0 0 0 4px #050d1c; }
+.ponto.proposto, .legenda .ponto.fazer { border: 1.5px solid var(--fazer); background: #050d1c; }
+.ponto.proposto { border-style: dashed; }
+.legenda { display: flex; align-items: center; gap: 6px; }
+.legenda .ponto { width: 9px; height: 9px; margin: 0; box-shadow: none; }
+.legenda .ponto + .ponto, .legenda .ponto.fazer { margin-left: 8px; }
+.marcar { position: relative; width: 20px; height: 20px; margin: 1px 0; padding: 0; border: 1.5px solid var(--fazer); border-radius: 50%; background: #050d1c; cursor: pointer; transition: background 0.2s, box-shadow 0.2s; }
+.marcar::after { content: ""; position: absolute; inset: -10px; border-radius: 50%; }
+.marcar svg { position: absolute; inset: -0.5px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 12; stroke-dashoffset: 12; transition: stroke-dashoffset 0.25s; }
+.marcar:hover:not(:disabled) { box-shadow: 0 0 0 4px rgba(155, 108, 240, 0.25); }
+.marcar[aria-checked="true"] { background: var(--fazer); }
+.marcar[aria-checked="true"] svg { stroke-dashoffset: 0; }
+.marcar:disabled { cursor: default; }
+.vezes { display: inline-flex; gap: 3px; margin-left: 9px; vertical-align: 1px; }
+.vezes i { width: 7px; height: 7px; border: 1px solid var(--fazer); border-radius: 50%; }
+.vezes i.feita { background: var(--fazer); }
+.foco, .dia-todo { font-size: 14px; color: var(--texto); }
+.foco { margin: 0 0 4px; }
+.lista .vazio { padding: 24px 0; }
+.lista summary { cursor: pointer; padding: 2px 0; }
+.fora li { padding: 4px 0 4px 18px; font-size: 14px; }
+.fora small { margin-left: 9px; color: var(--texto-fraco); }
+
+/* ---------- mudar uma linha ---------- */
+.edicao { display: grid; gap: 9px; margin: 8px 0 6px; padding: 12px; border: 1px solid var(--linha); border-radius: 4px; background: rgba(6, 20, 42, 0.7); font-size: 13px; }
+.edicao > div:not(.acoes), .edicao label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.edicao span { width: 92px; color: var(--texto-fraco); }
+.edicao input { min-width: 0; padding: 5px 9px; border: 1px solid var(--linha-forte); border-radius: 3px; background: rgba(2, 8, 20, 0.7); font-size: 14px; }
+.edicao > input { width: 100%; }
+.edicao .acoes { margin: 2px 0 0; flex-wrap: wrap; }
+.edicao [aria-pressed="true"] { border-color: var(--ciano); background: rgba(95, 227, 255, 0.18); color: #fff; }
+.edicao .letra { width: 28px; padding: 4px 0; text-align: center; }
+.edicao .apagar { margin-left: auto; border-color: transparent; color: var(--perigo); }
+
+/* ---------- refeições e projetos ---------- */
+.em-volta { display: flex; flex-direction: column; gap: 18px; padding: 18px 4px 8px 0; }
+.refeicoes ul { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin: 4px 0 6px; }
+.refeicoes li button { display: grid; justify-items: center; gap: 3px; width: 100%; padding: 4px 0; border: 0; border-radius: 4px; background: none; color: var(--texto-fraco); cursor: pointer; font-size: 11px; }
+.refeicoes li button:hover, .refeicoes li button[aria-pressed="true"] { background: var(--vidro); color: #fff; }
+.refeicoes svg { width: 24px; height: 24px; fill: none; stroke: var(--texto-fraco); stroke-width: 1; }
+.refeicoes .vazia svg { opacity: 0.6; }
+.refeicoes .agora svg { stroke: var(--ciano); opacity: 1; filter: drop-shadow(0 0 4px rgba(95, 227, 255, 0.6)); }
+.refeicoes .registrada circle { fill: var(--texto); stroke: var(--texto); }
+.refeicoes .registrada path { stroke: #03213a; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.refeicoes .miolo { fill: var(--texto); stroke: none; }
+.refeicoes p { font-size: 14px; overflow-wrap: anywhere; }
+.refeicoes p b { font-weight: 400; color: #fff; }
+.refeicoes p button { margin: 6px 0 0; display: block; }
+.refeicoes p + .fraco { margin-top: 6px; font-size: 13px; }
+.projetos h4 { margin: 8px 0 0; font-size: 14px; font-weight: 400; color: #fff; }
+.projetos h4 small { margin-left: 8px; font-size: 12px; color: var(--texto-fraco); }
+.projetos li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; line-height: 1.35; }
+.projetos li span { min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+.projetos li small { display: block; font-size: 12px; color: var(--texto-fraco); }
+.projetos li button { flex: none; align-self: center; }
+
+/* Pouca largura: uma coluna só, na ordem em que o dia é lido. */
+@container painel (max-width: 590px) {
+  .painel { display: flex; flex-direction: column; gap: 16px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--linha) transparent; }
+  .painel > *, .coluna > * { flex: none; }
+  .painel > header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+  .painel > header > div { display: contents; }
+  .painel nav { order: 1; width: 100%; }
+  .painel nav button { flex: 1; width: auto; }
+  .coluna { display: contents; }
+  .lista, .em-volta { overflow: visible; padding: 0; }
+  .em-volta { order: 1; }
+  .mostrador { max-width: 300px; }
+}
+/* Em tela menor, o painel cobre a página, e a conversa fica atrás. */
+@media (max-width: 1020px) {
+  .tarefas { position: fixed; inset: 0; z-index: 3; padding: 14px; background: linear-gradient(180deg, var(--fundo-alto), var(--fundo) 60%); }
+  .espera { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border: 1px solid var(--aviso); border-radius: 4px; color: var(--aviso); font-size: 14px; }
+  .painel:has(.espera) { grid-template-rows: auto auto minmax(0, 1fr); }
+}
+@media (pointer: coarse) {
+  .linha li { padding-block: 11px; }
+  .painel nav button { padding: 7px 0 8px; }
+  .edicao input, .edicao .letra { min-height: 40px; }
+  .edicao .letra { width: 38px; }
+  .ficha { min-height: 34px; }
+  .nova input { padding-block: 12px; font-size: 16px; }
+}

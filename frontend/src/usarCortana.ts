@@ -12,9 +12,8 @@ const SILENCIO = 60_000; // o motor dá sinal a cada 25 s
 export async function pedir(caminho: string, dados: object = {}): Promise<void> {
   const resposta = await fetch(`/motor/${caminho}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(dados) })
     .catch(() => { throw new Error("A Cortana não respondeu. Ela pode estar reiniciando."); });
-  if (resposta.ok) return;
   const { erro } = await resposta.json().catch(() => ({})) as { erro?: string };
-  throw new Error(erro ?? "A Cortana recusou o pedido.");
+  if (!resposta.ok) throw new Error(erro ?? "A Cortana recusou o pedido.");
 }
 
 export async function buscar<T>(caminho: string): Promise<T> {

@@ -8,7 +8,7 @@ import { duracao, lerEventos, type Evento } from "./dia.ts";
 import { limpar, prazoPorExtenso, rodar, type Responder } from "./ferramentas.ts";
 
 const MINUTO = 60_000;
-const FOLGA = 10; // minutos entre um bloco e o seguinte
+export const FOLGA = 10; // minutos entre um bloco e o seguinte
 const DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 export const ATIVIDADES_DO_ENCAIXE = { encaixar_tarefas: "Procurando horários livres" };
 export type Item = { nome: string; minutos: number; ate?: string };

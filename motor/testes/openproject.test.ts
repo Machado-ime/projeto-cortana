@@ -10,7 +10,7 @@ import { OpenProject } from "../openproject.ts";
 
 const pasta = mkdtempSync(`${tmpdir()}/openproject-`);
 writeFileSync(`${pasta}/token`, "segredo\n");
-let criadas: any[] = [], versao = 5, comandos: string[][] = [], ativo = "active", pronto = true;
+let criadas: any[] = [], filhas: any[] = [], versao = 5, comandos: string[][] = [], ativo = "active", pronto = true;
 const servidor = createServer(async (req, res) => {
   const fim = (codigo: number, d: unknown) => res.writeHead(codigo, { "content-type": "application/json" }).end(JSON.stringify(d));
   if (req.url === "/health_checks/default") return fim(pronto ? 200 : 502, {});
@@ -35,12 +35,12 @@ const servidor = createServer(async (req, res) => {
   if (req.method === "POST") { criadas.push(d); return fim(201, { id: 9, subject: d.subject, name: d.name }); }
   if (req.url === "/api/v3/projects/1") return fim(200, { name: "Robô" });
   if (req.url!.startsWith("/api/v3/projects?")) return fim(200, { _embedded: { elements: [{ id: 1, name: "Robô", active: true }, { id: 2, name: "Velho", active: false }] } });
-  if (req.url!.includes("work_packages?")) return fim(200, { total: 2, _embedded: { elements: [{ id: 3, subject: "Montar\nbase", dueDate: "2027-01-04", _links: { type: { title: "Tarefa" }, status: { title: "Novo" }, project: { title: "Robô" } } }] } });
+  if (req.url!.includes("work_packages?")) return fim(200, { total: 2, _embedded: { elements: [{ id: 3, subject: "Montar\nbase", dueDate: "2027-01-04", _links: { type: { title: "Tarefa" }, status: { title: "Novo" }, project: { title: "Robô" } } }, ...filhas] } });
   fim(404, { message: "não achei" });
 });
 await new Promise<void>((ok) => servidor.listen(0, "127.0.0.1", ok));
 after(() => { servidor.closeAllConnections(); servidor.close(); });
-beforeEach(() => { versao = 5; criadas = []; comandos = []; ativo = "active"; pronto = true; });
+beforeEach(() => { versao = 5; criadas = []; filhas = []; comandos = []; ativo = "active"; pronto = true; });
 
 const novo = (arquivo = `${pasta}/token`) => new OpenProject({
   endereco: `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`, arquivo,
@@ -71,6 +71,13 @@ test("lê projetos ativos e tarefas, uma por linha", async () => {
   assert.equal(await novo().projetos(), "[1] Robô");
   assert.equal(await novo().tarefas(), "#3 Montar base (Tarefa, Novo, prazo 04/01/2027, projeto Robô)\nMostrando 1 de 2. O resto está em " + `http://127.0.0.1:${(servidor.address() as AddressInfo).port}.`);
   await assert.rejects(novo().tarefas({ projeto: 7 }).then(() => novo().criar(quem("aprovado").a, { projeto: 7, titulo: "x" })), /não achei/);
+});
+
+test("as abertas em partes, para a tela: a que tem outras dentro vem marcada", async () => {
+  const [a] = await novo().abertas();
+  assert.deepEqual(a, { numero: 3, titulo: "Montar base", projeto: "Robô", tipo: "Tarefa", estado: "Novo", inicio: null, prazo: "2027-01-04", progresso: 0 });
+  filhas = [{ id: 4, subject: "Soldar", percentageDone: 30, _links: { parent: { href: "/api/v3/work_packages/3" }, assignee: { title: "Ana" }, project: { title: "Robô" } } }];
+  assert.deepEqual((await novo().abertas()).map((p) => [p.numero, p.contem, p.progresso, p.com]), [[3, true, 0, undefined], [4, undefined, 30, "Ana"]]);
 });
 
 test("criar: só com aprovação, e grava o que a tela mostrou", async () => {

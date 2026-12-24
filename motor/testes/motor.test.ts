@@ -17,7 +17,7 @@ const pasta = mkdtempSync(`${tmpdir()}/motor-`);
 process.env.CORTANA_TAREFAS = `${pasta}/tarefas.json`;
 process.env.CORTANA_VENCIMENTOS = `${pasta}/vencimentos.json`;
 Object.assign(process.env, { CORTANA_AGENDA: "/nao-existe", CORTANA_GMAIL: "/nao-existe" }); // nunca os dados de verdade
-const lista = () => JSON.parse(readFileSync(process.env.CORTANA_TAREFAS!, "utf-8"));
+const lista = () => { const d = JSON.parse(readFileSync(process.env.CORTANA_TAREFAS!, "utf-8")); return d.tarefas ?? d; };
 beforeEach(() => writeFileSync(process.env.CORTANA_TAREFAS!, "[]"));
 
 function quem(resposta: "aprovado" | "negado") {

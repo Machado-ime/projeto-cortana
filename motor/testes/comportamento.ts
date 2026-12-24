@@ -145,7 +145,8 @@ async function rodar(caso: Caso, n: number) {
     clearInterval(dedo);
   }
   const texto = motor.estado().mensagens.slice(caso.manha ? 0 : 1).map((m) => m.texto).join("\n");
-  const itens = caso.confere({ texto, usadas, tarefas: JSON.parse(readFileSync(process.env.CORTANA_TAREFAS!, "utf-8")), planos: motor.estado().roteiros });
+  const lista = JSON.parse(readFileSync(process.env.CORTANA_TAREFAS!, "utf-8"));
+  const itens = caso.confere({ texto, usadas, tarefas: lista.tarefas ?? lista, planos: motor.estado().roteiros });
   return { certo: Object.values(itens).every(Boolean), itens, texto, usadas };
 }
 

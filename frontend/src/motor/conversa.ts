@@ -1,6 +1,8 @@
 // A CONVERSA: regras puras, sem tela e sem rede. O motor guarda tudo e manda a
 // situação inteira a cada mudança; aqui só se somam as mensagens a caminho.
 
+import type { Roteiro } from "./tarefas";
+
 /** Um compromisso novo, que só existe depois que o usuário salva na Google Agenda. */
 export type Compromisso = { titulo: string; quando: string; local: string; conflitos: string[]; livres?: string[]; conferido: boolean; motivo?: string; link: string };
 export type Mensagem = { id: string; de: "voce" | "cortana" | "aviso"; texto: string; hora: number; compromisso?: Compromisso; anexo?: { nome: string }; direto?: string; falha?: string };
@@ -15,7 +17,7 @@ type JanelaDoPlano = { uso: number; volta: number }; // por cento; quando renova
 export type Plano = { cinco?: JanelaDoPlano; semana?: JanelaDoPlano; lido: number };
 /** Lembrete que chegou, vencimento ou compromisso perto, plano no fim ou falha ao conferir, ainda sem resposta. */
 export type Aviso = { id: string; tipo: "tarefa" | "vencimento" | "compromisso" | "plano" | "email" | "falha"; numero?: number; texto: string; hora: number };
-export type EstadoDoMotor = { mensagens: Mensagem[]; execucao: Execucao | null; pedidos: Pedido[]; avisos: Aviso[]; modelo: string; openproject?: "ausente" | "desligado" | "ligando" | "ligado"; dia?: Dia; plano?: Plano };
+export type EstadoDoMotor = { mensagens: Mensagem[]; execucao: Execucao | null; pedidos: Pedido[]; avisos: Aviso[]; modelo: string; openproject?: "ausente" | "desligado" | "ligando" | "ligado"; dia?: Dia; roteiros?: Roteiro[]; plano?: Plano };
 /** O que vai além do texto: um arquivo, ou o pedido para o Claude responder mesmo que o código saiba. */
 export type Extras = { anexo?: { nome: string; dados: string }; direto?: false };
 export type Pendente = { chave: string; texto: string; hora: number; erro?: string; extras?: Extras };

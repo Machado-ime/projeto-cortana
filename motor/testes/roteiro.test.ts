@@ -23,6 +23,7 @@ async function ligar(agenda: () => unknown = () => AGENDA, agora = em(8)) {
   await dia.conferir(agora);
   return { r: new Roteiros(pasta, dia, rodar), dia, pasta, feitos, rodar };
 }
+const PASSO = { numero: 7, titulo: "Testar o motor", projeto: "Robô", tipo: "Tarefa", estado: "Novo", inicio: null, prazo: null, progresso: 0 };
 const horas = (r: Roteiros, agora = em(8)) => r.ver(agora)[0].blocos.map((b) => `${b.de}-${b.ate} ${b.titulo}`);
 
 test("encaixa em volta da agenda e do almoço, com a hora pedida respeitada", async () => {
@@ -31,7 +32,7 @@ test("encaixa em volta da agenda e do almoço, com a hora pedida respeitada", as
   // 2 h antes da banca, mas com a folga de 10 minutos o resto só cabe depois do almoço; o que está livre na agenda não bloqueia.
   assert.deepEqual(horas(r), ["08:00-10:00 Relatório", "10:00-11:00 Banca", "11:00-12:00 Ler", "15:00-16:00 Futebol na TV", "17:00-17:30 Compras", "20:00-21:00 Judô"]);
   const [v] = r.ver(em(8));
-  assert.deepEqual([v.estado, v.blocos[0].tipo, v.blocos[1].tipo, v.refeicoes.length, v.avisos], ["proposta", "tarefa", "compromisso", 6, ["Dia inteiro: Recesso"]]);
+  assert.deepEqual([v.estado, v.blocos[0].tipo, v.blocos[1].tipo, v.avisos], ["proposta", "tarefa", "compromisso", ["Dia inteiro: Recesso"]]);
   assert.match(r.descrever(HOJE, em(8)), /^Foco: Entregar\n08:00 às 10:00: Relatório\. Começar por: Abrir o arquivo\n10:00 às 11:00: Banca \(agenda\)/);
 });
 
@@ -67,6 +68,37 @@ test("aprovar, fazer, mover, tirar; a tarefa da lista acompanha", async () => {
   await assert.rejects(outro.agir("2026-01-01", "aprovar"), /não existe mais/);
 });
 
+test("fazer hoje: entra no primeiro horário livre, uma vez só, sem passar pelo Claude", async () => {
+  const { r } = await ligar();
+  await r.lerProjetos({ abertas: async () => [PASSO] }, em(8));
+  await r.incluir(HOJE, { minutos: 60, projeto: 7 }, em(8));
+  await r.incluir(HOJE, { minutos: 30, tarefa: 3 }, em(8));
+  // Com 10 minutos de folga entre um e outro, e sem plano pedido antes: já nasce aprovado.
+  assert.deepEqual([horas(r).slice(0, 3), r.ver(em(8))[0].estado, r.ver(em(8))[0].blocos[0].projeto], [["08:00-09:00 Testar o motor", "09:10-09:40 Relatório", "10:00-11:00 Banca"], "aprovado", 7]);
+  assert.equal(new Set(r.ver(em(8))[0].blocos.map((b) => b.id)).size, r.ver(em(8))[0].blocos.length);
+  await assert.rejects(r.incluir(HOJE, { minutos: 60, tarefa: 3 }, em(8)), /já está no plano/);
+  await assert.rejects(r.incluir(HOJE, { minutos: 60, projeto: 99 }, em(8)), /Não achei/);
+  await assert.rejects(r.incluir("2026-12-30", { minutos: 60, projeto: 7 }, em(8)), /hoje e amanhã/);
+  await assert.rejects(r.incluir(HOJE, { minutos: 300, tarefa: 3 }, em(21)), /já está|Não coube/);
+  // Com uma proposta esperando, é nela que entra.
+  await r.propor({ dia: "2026-12-29", itens: [{ titulo: "Ler", minutos: 60 }] }, em(8));
+  await r.incluir("2026-12-29", { minutos: 60, projeto: 7 }, em(8));
+  assert.deepEqual([r.ver(em(8))[1].estado, r.ver(em(8))[1].blocos.map((b) => b.de)], ["proposta", ["08:00", "09:10"]]);
+});
+
+test("a tarefa mudou na lista: o plano de hoje acompanha", async () => {
+  const { r } = await ligar();
+  await r.incluir(HOJE, { minutos: 30, tarefa: 3 }, em(8));
+  await r.incluir("2026-12-29", { minutos: 30, tarefa: 3 }, em(8));
+  const meus = () => r.ver(em(8)).map((x) => x.blocos.filter((b) => b.tarefa === 3).map((b) => `${b.titulo}${b.feito ? " feito" : ""}`));
+  r.acompanhar(3, { titulo: "Relatório final" }, em(8));
+  r.acompanhar(3, { feito: true }, em(8));
+  assert.deepEqual(meus(), [["Relatório final feito"], ["Relatório final"]]);
+  r.acompanhar(3, { feito: false }, em(8));
+  r.acompanhar(3, { apagada: true }, em(8));
+  assert.deepEqual(meus(), [[], []]);
+});
+
 test("compromisso novo por cima vira conflito, e sem agenda isso é dito", async () => {
   let agenda = AGENDA;
   const { r, dia } = await ligar(() => agenda);
@@ -85,13 +117,13 @@ test("os dados trazem o que ficou, os projetos guardados e nada de refeição in
   const { r } = await ligar();
   assert.match(await r.dados(HOJE, em(8)), /PROJETOS \(OpenProject\) ==\nAinda não foram lidos/);
   let leituras = 0;
-  const op = { tarefas: async () => { leituras++; return "#7 Testar o motor (projeto Robô)"; } };
+  const op = { abertas: async () => { leituras++; return [PASSO]; } };
   await r.lerProjetos(op, em(8)); await r.lerProjetos(op, em(8, 5));
   assert.equal(leituras, 1);
   await r.propor({ dia: HOJE, itens: [{ titulo: "Ler", minutos: 60 }] }, em(8));
   await r.agir(HOJE, "aprovar", {}, em(8));
   const texto = await r.dados("2026-12-29", em(8));
-  assert.match(texto, /PLANO DE ter 29\/12\/2026[\s\S]*Nenhum compromisso[\s\S]*08:00-23:00 \(15 h\)[\s\S]*\[3\] Relatório[\s\S]*#7 Testar o motor[\s\S]*FICOU DO PLANO DE seg 28\/12\/2026 ==\n- Ler[\s\S]*não proponha pratos/);
+  assert.match(texto, /PLANO DE ter 29\/12\/2026[\s\S]*Nenhum compromisso[\s\S]*08:00-23:00 \(15 h\)[\s\S]*\[3\] Relatório[\s\S]*#7 Testar o motor \(Tarefa, Novo, sem prazo, projeto Robô\)[\s\S]*FICOU DO PLANO DE seg 28\/12\/2026 ==\n- Ler[\s\S]*não proponha pratos/);
 });
 
 test("pela conversa: aprovar grava, negar descarta, corrigir ou não responder deixa a proposta esperando", async () => {

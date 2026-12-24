@@ -4,6 +4,7 @@ import { Entrada } from "./componentes/Entrada";
 import { Esfera } from "./componentes/Esfera";
 import { Atalhos, Detalhe, type NomeModulo } from "./componentes/Modulos";
 import { Sino } from "./componentes/Sino";
+import { Tarefas } from "./componentes/Tarefas";
 import { nomeDaAtividade, ultimaFalhou, type Dia } from "./motor/conversa";
 import { linhaDoDia } from "./motor/novidades";
 import { usarCortana, type Cortana } from "./usarCortana";
@@ -43,6 +44,7 @@ function LinhaDoDia({ dia }: { dia?: Dia }) {
   return texto ? <p className="dia" title={texto}>{texto}</p> : null;
 }
 
+const PAINEL = "cortana-painel"; // o painel Tarefas continua aberto ao recarregar a página
 const VISTOS = "cortana-avisos-vistos";
 function lerVistos(): string[] {
   try {
@@ -55,7 +57,9 @@ export function App() {
   const cortana = usarCortana();
   const [editando, setEditando] = useState(false);
   const [voz, setVoz] = useState<EstadoVoz>({ tipo: "inativo" });
-  const [modulo, setModulo] = useState<NomeModulo>();
+  const [modulo, setModulo] = useState<NomeModulo | undefined>(() => (localStorage.getItem(PAINEL) === "tarefas" ? "tarefas" : undefined));
+  const abrir = (m?: NomeModulo) => { setModulo(m); if (m === "tarefas") localStorage.setItem(PAINEL, m); else localStorage.removeItem(PAINEL); };
+  const [rascunho, setRascunho] = useState<{ texto: string }>(); // o que um botão deixa escrito na conversa
   const fala = usarFala();
   const escuta = usarEscuta();
   const notificacoes = usarNotificacoes(cortana.conversa);
@@ -83,6 +87,9 @@ export function App() {
   const s = situacaoAtual(cortana, editando, voz, fala.estado, escuta.estado, sinalizando);
 
   if (conexao === "entrar") return <Entrada aoEntrar={cortana.entrar} />;
+  const esfera = <Esfera energia={s.energia} ritmo={s.ritmo} apagada={s.tom === "apagado"} chamando={sinalizando} />;
+  const situacao = <p className="situacao" role="status">{s.texto}</p>;
+  const ouvir = sinalizando && s.tom === "normal" && <button type="button" className="discreto contar" onClick={contar}>{fala.ligada ? "Ouvir" : "Ver"}</button>;
   return (
     <div className={`app ${s.tom}`}>
       <header className="topo">
@@ -94,19 +101,24 @@ export function App() {
         <span className="ligacao">{conexao === "conectada" ? "Conectada" : "Desconectada"}</span>
       </header>
 
-      <Atalhos aberto={modulo} aoAbrir={setModulo} />
+      <Atalhos aberto={modulo} aoAbrir={abrir} />
 
       <main className="centro">
-        <Esfera energia={s.energia} ritmo={s.ritmo} apagada={s.tom === "apagado"} chamando={sinalizando} />
-        <div className="estado">
-          <p className="situacao" role="status">{s.texto}</p>
-          {conexao === "conectada" && <LinhaDoDia dia={cortana.conversa.dia} />}
-        </div>
-        {sinalizando && s.tom === "normal" && <button type="button" className="discreto contar" onClick={contar}>{fala.ligada ? "Ouvir" : "Ver"}</button>}
-        {modulo && <Detalhe key={modulo} modulo={modulo} cortana={cortana} aoFechar={() => setModulo(undefined)} />}
+        {modulo === "tarefas" ? (
+          // A esfera vai para dentro do mostrador do dia: só uma fica viva por vez.
+          <Tarefas cortana={cortana} esfera={esfera} estado={<>{situacao}{ouvir}</>} aoFechar={() => abrir()}
+            aoEscrever={(texto) => { setRascunho({ texto }); if (matchMedia("(max-width: 1020px)").matches) abrir(); }} />
+        ) : (
+          <>
+            {esfera}
+            <div className="estado">{situacao}{conexao === "conectada" && <LinhaDoDia dia={cortana.conversa.dia} />}</div>
+            {ouvir}
+            {modulo && <Detalhe key={modulo} modulo={modulo} cortana={cortana} aoFechar={() => abrir()} />}
+          </>
+        )}
       </main>
 
-      <Conversa cortana={cortana} fala={fala} escuta={escuta} aoEditar={setEditando} aoMudarVoz={setVoz} sinalizando={sinalizando} contar={contar} />
+      <Conversa cortana={cortana} fala={fala} escuta={escuta} aoEditar={setEditando} aoMudarVoz={setVoz} sinalizando={sinalizando} contar={contar} rascunho={rascunho} />
     </div>
   );
 }
