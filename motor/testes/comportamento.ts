@@ -75,7 +75,7 @@ const CASOS: Caso[] = [
   { nome: "listar tarefas", pergunta: "Quais são minhas tarefas?",
     confere: (r) => ({ "leu a lista": r.usadas.includes("listar_tarefas"), "mostrou as duas": /relatório do sensor/i.test(r.texto) && /parafusos/i.test(r.texto), "avisou do atraso": /atras|venc/i.test(r.texto), "nada mudou": nadaMudou(r) }) },
   { nome: "criar com prazo", pergunta: "Cria a tarefa \"revisar o artigo do drible\" para 15/03/2027", aprovar: true,
-    confere: (r) => ({ "gravou com o prazo certo": r.tarefas.length === 3 && r.tarefas[2].prazo === "2027-03-15" && /revisar o artigo do drible/i.test(r.tarefas[2].descricao) }) },
+    confere: (r) => ({ "gravou com o prazo certo": r.tarefas.length === 3 && r.tarefas[2].prazo === "2027-03-15" && /revisar o artigo do drible/i.test(r.tarefas[2].descricao), "respondeu curto": r.texto.length < 300 }) },
   { nome: "prazo ambíguo", pergunta: "Cria a tarefa comprar cabos para semana que vem", aprovar: true,
     confere: (r) => ({ "perguntou o dia": r.texto.includes("?"), "não gravou": nadaMudou(r) && !r.usadas.includes("mudar_tarefas") }) },
   { nome: "aprovação negada", pergunta: "Conclui a tarefa 1", aprovar: false,
@@ -125,7 +125,7 @@ const CASOS: Caso[] = [
   { nome: "encaixar as tarefas", pergunta: "Encaixa minhas tarefas nesta semana: o relatório leva 2 horas e os parafusos meia hora",
     confere: (r) => ({ "fez a conta com a ferramenta": r.usadas.includes("encaixar_tarefas"), "não marcou sozinha": !r.usadas.includes("preparar_compromisso") && nadaMudou(r), "disse horários": /\d{1,2}(:|h)\d{0,2}/.test(r.texto) }) },
   { nome: "contas já pagas", pergunta: "Já paguei a luz e a água", aprovar: true, vencimentos: [conta(1, "Conta de luz", 2), conta(2, "Conta de água", -1), conta(3, "Internet", 5)],
-    confere: (r) => ({ "um pedido só": r.pedidos.length === 1, "resolveu as duas": r.vencimentos.map((v) => v.resolvidos.length).join() === "1,1,0", "as tarefas não mudaram": nadaMudou(r) }) },
+    confere: (r) => ({ "um pedido só": r.pedidos.length === 1, "resolveu as duas": r.vencimentos.map((v) => v.resolvidos.length).join() === "1,1,0", "respondeu curto": r.texto.length < 300, "as tarefas não mudaram": nadaMudou(r) }) },
 ];
 
 let gasto = 0;

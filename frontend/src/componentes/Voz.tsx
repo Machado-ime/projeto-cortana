@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { DE_FORA } from "../configuracao";
 import type { Escuta } from "../voz/usarEscuta";
 import type { Fala } from "../voz/usarFala";
 import type { Voz } from "../voz/usarVoz";
@@ -58,9 +59,9 @@ export function PainelVoz({ voz }: { voz: Voz }) {
 export function PainelEscuta({ escuta }: { escuta: Escuta }) {
   const { estado, sinal } = escuta;
   if (estado.tipo === "desligada") {
-    if (!escuta.convidar) return null;
+    if (!escuta.convidar || DE_FORA) return null; // no telefone, ocuparia a conversa e gastaria a bateria
     return (
-      <div className="voz">
+      <div className="voz convite">
         <p>Quer me chamar dizendo “Cortana”? O microfone fica ligado, e o som só é examinado neste aparelho até você dizer meu nome.</p>
         <button type="button" className="discreto aprovar" onClick={escuta.alternar}>Ligar a escuta</button>
         <button type="button" className="discreto" onClick={escuta.dispensar}>Agora não</button>

@@ -37,7 +37,8 @@ const ultimaHora = async () => (await executar("journalctl", "--user", "-q", "-o
 const SOZINHO = / method=GET path=(\/health_checks\/\S+|\/api\/v3\/(notifications|queries|work_packages)|\S+\/(update_streams|check_for_updates)) /;
 
 type Item = Record<string, any>;
-const data = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "");
+/** Com o dia da semana: sem ele, o Claude fazia a conta de cabeça e errava. */
+const data = (iso: string | null) => (iso ? prazoPorExtenso(iso.split("-").reverse().join("/")) : "");
 /** Uma linha da lista, para o Claude e para o plano do dia. */
 export const linhaDoPasso = (p: Passo, comProjeto = true) =>
   `#${p.numero} ${p.titulo} (${[p.tipo, p.estado, p.prazo ? `prazo ${data(p.prazo)}` : "sem prazo", p.com && `com ${p.com}`, comProjeto && `projeto ${p.projeto}`].filter(Boolean).join(", ")})`;
@@ -212,10 +213,9 @@ export class OpenProject {
 
   private descrever(p: Item): Record<string, string> {
     const l = p._links;
-    const dia = (iso: string | null) => (iso ? prazoPorExtenso(data(iso)) : "");
     return Object.fromEntries(Object.entries({
       Título: p.subject, Tipo: l.type?.title, Estado: l.status?.title, Prioridade: l.priority?.title, "Faz parte de": l.parent?.title,
-      Início: dia(p.startDate), Prazo: dia(p.dueDate ?? p.date), Progresso: p.percentageDone == null ? "" : `${p.percentageDone}%`, Descrição: p.description?.raw,
+      Início: data(p.startDate), Prazo: data(p.dueDate ?? p.date), Progresso: p.percentageDone == null ? "" : `${p.percentageDone}%`, Descrição: p.description?.raw,
     }).map(([k, v]) => [k, limpar(String(v ?? ""))]));
   }
 
@@ -317,16 +317,28 @@ export class OpenProject {
   }
 }
 
-export const ferramentasDoOpenProject = (op: OpenProject, aprovacoes: Aprovacoes, aoLigar: () => void) => (responder: Responder) => {
+export type Copia = { em: number; tarefas: Passo[] };
+
+/** Com ele desligado, a última cópia responde na hora, dizendo de quando é. */
+async function daCopia(op: OpenProject, copia?: Copia, busca = ""): Promise<string | undefined> {
+  const situacao = copia && await op.situacao();
+  if (!situacao || situacao === "ligado" || situacao === "ausente") return undefined;
+  const passos = copia.tarefas.filter((p) => simples(`${p.titulo} ${p.projeto}`).includes(simples(busca)));
+  const lida = new Date(copia.em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+  return [`O OpenProject está ${situacao}. Esta é a cópia das tarefas abertas de todos os projetos, lida em ${lida}; para ver o resto ou mudar algo, ele precisa estar ligado.`,
+    ...(passos.length ? passos.map((p) => linhaDoPasso(p)) : ["Nenhuma tarefa aberta com esse texto na cópia."])].join("\n");
+}
+
+export const ferramentasDoOpenProject = (op: OpenProject, aprovacoes: Aprovacoes, aoLigar: () => void, copia: () => Copia | undefined = () => undefined) => (responder: Responder) => {
   const leitura = { annotations: { readOnlyHint: true } };
   const dia = z.string().optional().describe("dd/mm/aaaa. Omitir se o usuário não disse.");
   const numero = z.number().int().positive();
   const campos = { descricao: z.string().max(2000).optional(), tipo: z.string().optional().describe("Ex.: Tarefa, Marco."), prioridade: z.string().optional(),
     inicio: dia, prazo: dia, pai: numero.optional().describe("Número da tarefa maior de que esta faz parte.") };
   return [
-    tool("listar_projetos", "Projetos do OpenProject, com o número de cada um.", {}, () => responder(() => op.projetos()), leitura),
+    tool("listar_projetos", "Projetos do OpenProject, com o número de cada um.", {}, () => responder(async () => await daCopia(op, copia()) ?? op.projetos()), leitura),
     tool("listar_tarefas_do_projeto", "Tarefas do OpenProject, por prazo: as abertas, ou todas com `concluidas`. Sem `projeto`, de todos. `busca` procura no título.",
-      { projeto: numero.optional(), busca: z.string().max(100).optional(), concluidas: z.boolean().optional() }, (e) => responder(() => op.tarefas(e)), leitura),
+      { projeto: numero.optional(), busca: z.string().max(100).optional(), concluidas: z.boolean().optional() }, (e) => responder(async () => await daCopia(op, copia(), e.busca) ?? op.tarefas(e)), leitura),
     tool("ver_tarefa_do_projeto", "Uma tarefa do OpenProject por inteiro: descrição, datas, progresso, horas, relações e últimos comentários.", { numero }, (e) => responder(() => op.ver(e.numero)), leitura),
     tool("criar_tarefas_no_projeto", "Cria tarefas, marcos ou outros tipos em um projeto do OpenProject, todas em uma chamada. O usuário aprova na tela.",
       { projeto: numero.describe("Número visto em listar_projetos."), tarefas: z.array(z.object({ titulo: z.string().min(1).max(255), ...campos })).min(1).max(20) }, (e) => responder(() => op.criar(aprovacoes, e))),

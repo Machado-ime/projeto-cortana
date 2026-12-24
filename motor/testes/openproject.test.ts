@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { after, beforeEach, test } from "node:test";
 import { Aprovacoes } from "../aprovacoes.ts";
-import { OpenProject, type Situacao } from "../openproject.ts";
+import { ferramentasDoOpenProject, OpenProject, type Situacao } from "../openproject.ts";
 import { criarMotor } from "../servidor.ts";
 
 const pasta = mkdtempSync(`${tmpdir()}/openproject-`);
@@ -111,7 +111,7 @@ test("o motor desliga sem uso, conta na tela e copia os projetos quando a conver
 
 test("lê projetos ativos e tarefas, uma por linha", async () => {
   assert.equal(await novo().projetos(), "[1] Robô");
-  assert.equal(await novo().tarefas(), "#3 Montar base (Tarefa, Novo, prazo 04/01/2027, projeto Robô)\nMostrando 1 de 2. O resto está em " + `http://127.0.0.1:${(servidor.address() as AddressInfo).port}.`);
+  assert.equal(await novo().tarefas(), "#3 Montar base (Tarefa, Novo, prazo seg 04/01/2027, projeto Robô)\nMostrando 1 de 2. O resto está em " + `http://127.0.0.1:${(servidor.address() as AddressInfo).port}.`);
   await assert.rejects(novo().tarefas({ projeto: 7 }).then(() => novo().criar(quem("aprovado").a, { projeto: 7, tarefas: [{ titulo: "x" }] })), /não achei/);
 });
 
@@ -136,6 +136,21 @@ test("criar: só com aprovação, e grava o que a tela mostrou", async () => {
   await assert.rejects(criar(a, { titulo: "x", inicio: "05/01/2027", prazo: "04/01/2027" }), /depois do prazo/);
   await assert.rejects(criar(a, { titulo: "Boa" }, { titulo: "Ruim", prazo: "31/02/2027" }), /Ruim: .*não é uma data.*mande todas de novo/);
   assert.equal(criadas.length, 1);
+});
+
+test("desligado, a última cópia responde na hora e diz de quando é; ligado, vale o que está lá", async () => {
+  const passo = (numero: number, titulo: string, projeto: string) => ({ numero, titulo, projeto, tipo: "Tarefa", estado: "Novo", inicio: null, prazo: null, progresso: 0 });
+  const copia = { em: new Date(2027, 0, 4, 11, 35).getTime(), tarefas: [passo(3, "Montar", "Robô"), passo(8, "Escrever", "Artigo")] };
+  const ler = async (nome: string, dados = {}, c: typeof copia | undefined = copia) => {
+    const achada = ferramentasDoOpenProject(novo(), quem("negado").a, () => {}, () => c)(async (f) => ({ content: [{ type: "text", text: await Promise.resolve().then(f).catch((e: Error) => e.message) }] })).find((t) => t.name === nome)!;
+    return (await achada.handler(dados as never, {}) as any).content[0].text as string;
+  };
+  assert.equal(await ler("listar_projetos"), "[1] Robô");
+  ativo = "inactive";
+  assert.match(await ler("listar_projetos"), /^O OpenProject está desligado\. .*04\/01\/2027, 11:35.*\n#3 Montar \(.*projeto Robô\)\n#8 Escrever \(.*projeto Artigo\)$/);
+  assert.match(await ler("listar_tarefas_do_projeto", { busca: "robo" }), /\n#3 Montar[^\n]*$/);
+  assert.match(await ler("listar_tarefas_do_projeto", { busca: "drone" }), /Nenhuma tarefa aberta com esse texto na cópia\.$/);
+  assert.equal(await ler("listar_projetos", {}, null as never), "O OpenProject está desligado. Dá para ligar em Projetos, no HUD, ou com ligar_openproject.");
 });
 
 test("criar várias: um pedido só, e as desmarcadas ficam de fora", async () => {

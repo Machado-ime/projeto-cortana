@@ -36,10 +36,13 @@ const DAS_TAREFAS = frase(
 );
 const DOS_VENCIMENTOS = frase(`${MOSTRE}(?:os )?(?:meus )?(?:proximos )?vencimentos`, `o que (?:esta (?:para|pra) vencer|vai vencer)`);
 
-/** Sem acento, pontuação, nem o "Cortana" que a voz às vezes entende como "cortando". */
+const ABREVIADAS: Record<string, string> = { hj: "hoje", amn: "amanha", amnh: "amanha", q: "que", oq: "oque", vc: "voce", pf: "por favor", pfv: "por favor", pfvr: "por favor" };
+
+/** Sem acento, pontuação, cumprimento, nem o "Cortana" que a voz às vezes entende como "cortando". */
 export function normalizar(texto: string): string {
-  return texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[.,;:!?…"]+/g, " ").replace(/\s+/g, " ").trim()
-    .replace(/^(?:(?:oi|ola|ei) )?(?:(?:cortana|cortando) )?/, "").replace(/(?: por favor| cortana)+$/, "");
+  const palavras = texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[.,;:!?…"]+/g, " ").trim().split(/\s+/);
+  return palavras.map((p) => ABREVIADAS[p] ?? p).join(" ")
+    .replace(/^(?:(?:oi|ola|ei|opa|bom dia|boa tarde|boa noite|cortana|cortando)(?: |$))+/, "").replace(/(?: por favor| cortana)+$/, "");
 }
 
 export function reconhecer(texto: string): Instantanea | undefined {

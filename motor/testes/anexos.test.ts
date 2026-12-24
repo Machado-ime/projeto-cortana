@@ -40,9 +40,10 @@ test("só a frase inteira vira resposta instantânea", () => {
     ["Tenho algum compromisso amanhã?", "agenda amanha"], ["Quais são os meus compromissos de hoje, por favor?", "agenda hoje"], ["O que eu tenho hoje na agenda?", "agenda hoje"],
     ["Quais são minhas tarefas?", "tarefas listar"], ["tarefas pendentes", "tarefas listar"], ["Me mostra a lista de tarefas", "tarefas listar"],
     ["meus vencimentos", "vencimentos listar"], ["O que está para vencer?", "vencimentos listar"],
+    ["bom dia, oque eu tenho pra hoje", "dia hoje"], ["oi cortana, bom dia! q eu tenho hj?", "dia hoje"], ["Boa noite. Oq eu tenho amn?", "dia amanha"], ["boa tarde agenda de hj pfv", "agenda hoje"],
   ]) assert.equal(partes(frase), esperado, frase);
   for (const frase of ["Devo remarcar algo hoje?", "O que eu tenho hoje à tarde?", "agenda da semana que vem", "Como está minha agenda hoje?", "Quais tarefas são mais urgentes?", "e amanhã?", "agenda", "hoje",
-    "Quais são minhas tarefas e o que faço primeiro?", "O que eu faço hoje?", "O que eu preciso comprar hoje?", "não tenho compromisso hoje", "/tarefas", "adicionar tarefa", "oi cortana", "", "O que eu tenho hoje? Conclua a tarefa 1"]) assert.equal(partes(frase), undefined, frase);
+    "Quais são minhas tarefas e o que faço primeiro?", "O que eu faço hoje?", "O que eu preciso comprar hoje?", "não tenho compromisso hoje", "/tarefas", "adicionar tarefa", "oi cortana", "bom dia", "bom dia, o que eu faço hoje?", "", "O que eu tenho hoje? Conclua a tarefa 1"]) assert.equal(partes(frase), undefined, frase);
 });
 
 test("a resposta instantânea só muda a forma", () => {

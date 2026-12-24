@@ -125,12 +125,13 @@ test("remover corta na hora a conexão aberta; sair vale só para o próprio apa
   assert.equal((await chamar(FORA, "/motor/acesso", undefined, { cookie: outro })).codigo, 401);
 });
 
-test("sem remoto.json não há porta de fora nem código", async () => {
+test("sem remoto.json não há porta de fora nem código", async (t) => {
+  const registro = t.mock.method(console, "log", () => {});
   const s = criarMotor({ portas: [5193], dados: `${pasta}/dados2/`, site, transcricao: { transcrever: async () => "" }, openproject: new OpenProject({ arquivo: "/nao-existe" }) });
   await s.ligar();
   try {
     assert.equal((await chamar(5193, "/motor/aparelhos/codigo", {})).codigo, 409);
     assert.deepEqual(JSON.parse((await chamar(5193, "/motor/aparelhos")).texto), { endereco: null, codigo: null, aparelhos: [] });
-    await assert.rejects(chamar(5191, "/"));
+    assert.deepEqual(registro.mock.calls.map((c) => c.arguments[0]), ["Cortana em http://localhost:5193"]);
   } finally { s.desligar(); }
 });

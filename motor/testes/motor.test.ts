@@ -193,10 +193,10 @@ test("conversa sem duplicar, sem ferramentas nativas e sem chave de API", async 
 test("o resumo automático só lê, sai uma vez e não atropela uma resposta", async () => {
   let soltar = () => {};
   espera = new Promise((r) => (soltar = r));
+  const antes = pedidos.length + 1;
   await chamar("/motor/mensagem", msg(3));
   assert.equal(await codigo("/motor/mensagem", msg(4)), 409);
-  await new Promise((r) => setTimeout(r, 500)); // o dia é lido antes de chamar o Claude
-  const antes = pedidos.length;
+  while (pedidos.length < antes) await new Promise((r) => setTimeout(r, 20)); // o dia é lido antes de chamar o Claude
   const hora = new Date(2026, 11, 23, 6, 20);
   await m.conferirResumo(hora);
   assert.equal(pedidos.length, antes);
