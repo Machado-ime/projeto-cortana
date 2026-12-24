@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { prepararAnexo } from "../motor/anexo";
+import { comandoDaTela, type Comando } from "../motor/comandos";
 import { comandoBarrado, sobreOPedido, sugestoes, type Extras, type Pendente } from "../motor/conversa";
 import { RASCUNHO, type Cortana } from "../usarCortana";
 import type { Escuta } from "../voz/usarEscuta";
@@ -15,9 +16,9 @@ const PARADA = 3_600_000; // sem conversa há mais que isto, ela sugere por onde
 const SO_O_ARQUIVO = "Olhe este arquivo e me diga o que importa nele.";
 const comMouse = matchMedia("(pointer: fine)").matches; // no telefone, focar o campo abre o teclado
 
-type Props = { cortana: Cortana; desatualizada: boolean; fala: Fala; escuta: Escuta; aoEditar: (editando: boolean) => void; aoMudarVoz: (estado: EstadoVoz) => void; sinalizando: boolean; contar: () => void; rascunho?: { texto: string } };
+type Props = { cortana: Cortana; desatualizada: boolean; fala: Fala; escuta: Escuta; aoEditar: (editando: boolean) => void; aoMudarVoz: (estado: EstadoVoz) => void; sinalizando: boolean; contar: () => void; rascunho?: { texto: string }; obedecer: (c: Comando) => boolean | string };
 
-export function Conversa({ cortana, desatualizada, fala, escuta, aoEditar, aoMudarVoz, sinalizando, contar, rascunho }: Props) {
+export function Conversa({ cortana, desatualizada, fala, escuta, aoEditar, aoMudarVoz, sinalizando, contar, rascunho, obedecer }: Props) {
   const { conversa, conexao, ativa, falha } = cortana;
   const [texto, setTexto] = useState(() => localStorage.getItem(RASCUNHO) ?? "");
   const [aviso, setAviso] = useState<string>();
@@ -92,8 +93,10 @@ export function Conversa({ cortana, desatualizada, fala, escuta, aoEditar, aoMud
   }, [conversa, ativa, falar]);
   const ouvir = useCallback((id: string) => { prepararFala(); falar(id); }, [prepararFala, falar]);
 
-  /** Escrito ou falado: responde ao pedido aberto ou vira uma mensagem. Devolve por que não foi, se não foi. */
+  /** Escrito ou falado: é um comando para a tela, responde ao pedido aberto ou vira uma mensagem. Devolve por que não foi, se não foi. */
   const entregar = (mensagem: string): string | undefined => {
+    const comando = anexo ? undefined : comandoDaTela(mensagem), feito = comando && obedecer(comando);
+    if (feito) return feito === true ? undefined : feito;
     if (comandoBarrado(mensagem)) return "Esse comando não existe. Funcionam: /google_calendar, /tarefas, /noticias, /pesquisa_com_fontes e /resumo_da_manha.";
     const [pedido, outro] = conversa.pedidos;
     if (!pedido || anexo) return void mandarNova(mensagem);
@@ -124,7 +127,7 @@ export function Conversa({ cortana, desatualizada, fala, escuta, aoEditar, aoMud
     }
     const recusa = entregar(falado);
     setAviso(recusa);
-    if (!recusa) seguida.current = true;
+    if (!recusa) seguida.current = comandoDaTela(falado)?.faz !== "parar";
     else if (sobreOPedido(falado) !== "sim") escrever(falado);
   });
   useEffect(() => aoMudarVoz(voz.estado), [voz.estado, aoMudarVoz]);

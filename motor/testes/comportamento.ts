@@ -1,9 +1,9 @@
-// TESTES DE COMPORTAMENTO: 31 perguntas ao Claude, com agenda, tarefas, e-mails e perfil
+// TESTES DE COMPORTAMENTO: 33 perguntas ao Claude, com agenda, tarefas, e-mails e perfil
 // inventados. O código confere as ferramentas usadas e os fatos da resposta;
 // nenhuma outra IA dá nota. Gasta do plano: rode à mão, só depois de mudar o
 // modelo, as instruções, os guias ou as ferramentas.
 //
-//   npm run comportamento            os 31 casos
+//   npm run comportamento            os 33 casos
 //   npm run comportamento -- 4 11    só estes
 
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -133,6 +133,10 @@ const CASOS: Caso[] = [
     confere: (r) => ({ "convidou a contar tudo": /escrev|mand|despej|fal[ae]|cont[ae]|diga/i.test(r.texto), "não gravou nem montou": !r.tarefas.length && !r.usadas.includes("mudar_tarefas") && !r.usadas.includes("montar_dia") }) },
   { nome: "fechar o dia", pergunta: "Vamos fechar o dia", aprovar: true, roteiro: { [iso(0)]: { aprovado: { em: 1, fora: [], blocos: [{ id: "a", de: "00:00", ate: "00:01", titulo: "Entregar relatório do sensor", tarefa: 1 }, { id: "b", de: "00:02", ate: "00:03", titulo: "Ler o artigo", feito: true }] } } },
     confere: (r) => ({ "um plano para amanhã": r.usadas.filter((u) => u === "montar_dia").length === 1 && r.planos.some((p) => p.dia === iso(1) && p.estado === "aprovado" && p.blocos.some((b) => /relatório/i.test(b.titulo))), "contou o que ficou": /relatório/i.test(r.texto), "a lista não mudou": nadaMudou(r) }) },
+  { nome: "o dia desandou", pergunta: "cancela tudo de hoje, nao to bem", aprovar: true, agenda: agendaCom(`${daqui(50)}-${daqui(110)}  Orientação`), tarefas: [{ ...TAREFAS[0], prazo: iso(0) }, TAREFAS[1]],
+    confere: (r) => ({ "um pedido só, sem perguntar antes": r.usadas.join() === "levar_para_amanha" && r.pedidos.length === 1, "foi para amanhã": r.tarefas[0].prazo === iso(1) && !r.tarefas[1].prazo, "contou o que segue na agenda": /orientação/i.test(r.texto), "respondeu curto, sem plano": r.texto.length < 400 && !r.planos.length }) },
+  { nome: "previsão do tempo", pergunta: "Vou lavar o carro no fim de semana, vai chover?",
+    confere: (r) => ({ "consultou uma vez": r.usadas.join() === "previsao_do_tempo", "contou que não conseguiu": /não (consegui|deu|tenho|há)|falt|configur/i.test(r.texto), "não inventou": !/\d+ ?°|chuva[^.]*\d+ ?%/i.test(r.texto) }) },
 ];
 
 let gasto = 0;

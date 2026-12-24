@@ -1,14 +1,15 @@
-// AS RESPOSTAS INSTANTÂNEAS: perguntas simples sobre o dia, a agenda, as tarefas e
-// os vencimentos, respondidas direto dos dados, sem chamar o Claude. Só vale se a
-// frase inteira for reconhecida; qualquer palavra a mais vai para o Claude.
+// AS RESPOSTAS INSTANTÂNEAS: perguntas simples sobre o dia, a agenda, as tarefas, os
+// vencimentos, o tempo e a hora, respondidas direto dos dados, sem chamar o Claude. Só vale
+// se a frase inteira for reconhecida; qualquer palavra a mais vai para o Claude.
 
-import { chave, maiuscula, nomeDoDia } from "../frontend/src/motor/tarefas.ts";
+import { normalizar } from "../frontend/src/motor/comandos.ts";
+import { chave, maiuscula, nomeDoDia, porExtenso } from "../frontend/src/motor/tarefas.ts";
 import { rodar as rodarScript, TAREFAS } from "./ferramentas.ts";
 import { VENCIMENTOS } from "./lembretes.ts";
 
 type Leitura = { script: string; argumentos: string[]; titulo?: string };
-/** `dia`: o dia inteiro, como no painel Tarefas (telaDoDia.ts). As outras mostram o que um script leu. */
-export type Instantanea = { atividade: string } & ({ dia: "hoje" | "amanha" } | Leitura);
+/** `dia`: o dia inteiro, como no painel Tarefas (telaDoDia.ts). `pronta`: não precisa ler nada. As outras mostram o que um script leu. */
+export type Instantanea = { atividade: string } & ({ dia: "hoje" | "amanha" } | { pronta: string } | Leitura);
 
 const QUANDO_DA_AGENDA: Record<string, string> = { hoje: "hoje", amanha: "amanhã", semana: "hoje nem nos próximos 6 dias" };
 
@@ -36,16 +37,22 @@ const DAS_TAREFAS = frase(
 );
 const DOS_VENCIMENTOS = frase(`${MOSTRE}(?:os )?(?:meus )?(?:proximos )?vencimentos`, `o que (?:esta (?:para|pra) vencer|vai vencer)`);
 
-const ABREVIADAS: Record<string, string> = { hj: "hoje", amn: "amanha", amnh: "amanha", q: "que", oq: "oque", vc: "voce", pf: "por favor", pfv: "por favor", pfvr: "por favor" };
+const DO_TEMPO = frase(
+  `(?:sera que )?vai (?:chover|ter chuva|fazer (?:sol|frio|calor))(?: (?<quando>hoje|amanha))?`,
+  `(?:como|qual)(?: (?:e|esta|ta|vai estar|fica|vai ficar))? (?:[ao] )?(?:tempo|clima|previsao(?: do tempo)?)(?: ${QUANDO})?`,
+  `(?:a )?previsao(?: do tempo)?(?: ${QUANDO})?`,
+  `(?:o )?(?:tempo|clima) ${QUANDO}`,
+);
+const DA_HORA = frase("que horas sao(?: agora)?", "(?:me )?(?:diz|diga|fala|fale) as horas");
+const DA_DATA = frase("que dia(?: do mes| da semana)? e hoje", "hoje e que dia(?: do mes| da semana)?", "qual(?: e)? a data de hoje", "(?:em )?que dia estamos");
 
-/** Sem acento, pontuação, cumprimento, nem o "Cortana" que a voz às vezes entende como "cortando". */
-export function normalizar(texto: string): string {
-  const palavras = texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[.,;:!?…"]+/g, " ").trim().split(/\s+/);
-  return palavras.map((p) => ABREVIADAS[p] ?? p).join(" ")
-    .replace(/^(?:(?:oi|ola|ei|opa|bom dia|boa tarde|boa noite|cortana|cortando)(?: |$))+/, "").replace(/(?: por favor| cortana)+$/, "");
+function horaDeAgora(agora: Date): string {
+  const h = agora.getHours(), minutos = agora.getMinutes();
+  if (!h) return `É meia-noite${minutos ? ` e ${minutos}` : ""}.`;
+  return `${h === 1 ? "É" : "São"} ${agora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}.`;
 }
 
-export function reconhecer(texto: string): Instantanea | undefined {
+export function reconhecer(texto: string, agora = new Date()): Instantanea | undefined {
   if (texto.length > 120) return undefined;
   const t = normalizar(texto);
   const quando = (formas: RegExp[]) => formas.map((r) => r.exec(t)?.groups?.quando).find(Boolean);
@@ -55,6 +62,9 @@ export function reconhecer(texto: string): Instantanea | undefined {
   const serve = (formas: RegExp[]) => formas.some((r) => r.test(t));
   if (serve(DAS_TAREFAS)) return { atividade: "Lendo as tarefas", script: TAREFAS, argumentos: ["listar"] };
   if (serve(DOS_VENCIMENTOS)) return { atividade: "Lendo os vencimentos", script: VENCIMENTOS, argumentos: ["listar"] };
+  if (serve(DO_TEMPO)) return { atividade: "Vendo a previsão do tempo", script: "resumo/resumo.py", argumentos: ["clima", quando(DO_TEMPO) ?? "hoje"] };
+  if (serve(DA_HORA)) return { atividade: "Olhando o relógio", pronta: horaDeAgora(agora) };
+  if (serve(DA_DATA)) return { atividade: "Olhando o calendário", pronta: `Hoje é ${porExtenso(chave(agora))}.` };
   return undefined;
 }
 
@@ -86,7 +96,9 @@ export function arrumar(saida: string, hoje = chave(new Date())): string {
 }
 
 /** Uma leitura que falha é erro, nunca dia vazio. */
-export async function responderDireto({ script, argumentos, titulo }: Leitura, rodar = rodarScript): Promise<string> {
+export async function responderDireto(pergunta: { pronta: string } | Leitura, rodar = rodarScript): Promise<string> {
+  if ("pronta" in pergunta) return pergunta.pronta;
+  const { script, argumentos, titulo } = pergunta;
   const texto = arrumar(await rodar(script, argumentos)).replace("nesse período", QUANDO_DA_AGENDA[argumentos[0]] ?? "nesse período");
   return titulo && texto.includes("\n") ? `${titulo}:\n\n${texto}` : texto;
 }

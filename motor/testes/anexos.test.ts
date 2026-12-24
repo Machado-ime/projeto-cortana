@@ -32,7 +32,7 @@ test("o tipo vem do conteúdo, não do nome", () => {
 });
 
 test("só a frase inteira vira resposta instantânea", () => {
-  const partes = (t: string) => { const r = reconhecer(t); return r && ("dia" in r ? `dia ${r.dia}` : [r.script.split("/")[0], ...r.argumentos].join(" ")); };
+  const partes = (t: string, agora = new Date(2026, 11, 24, 14, 5)) => { const r = reconhecer(t, agora); return r && ("dia" in r ? `dia ${r.dia}` : "pronta" in r ? r.pronta : [r.script.split("/")[0], ...r.argumentos].join(" ")); };
   for (const [frase, esperado] of [
     ["O que eu tenho hoje?", "dia hoje"], ["Cortando o que eu tenho para fazer hoje.", "dia hoje"], ["Oque eu preciso fazer amanhã", "dia amanha"], ["o que falta fazer hoje?", "dia hoje"], ["O que tem pra eu fazer hoje?", "dia hoje"],
     ["o que eu tenho que fazer hoje", "dia hoje"], ["o que tenho para amanhã?", "dia amanha"], ["Quais são as minhas tarefas de hoje?", "dia hoje"], ["O que eu tenho marcado hoje?", "agenda hoje"],
@@ -40,10 +40,15 @@ test("só a frase inteira vira resposta instantânea", () => {
     ["Tenho algum compromisso amanhã?", "agenda amanha"], ["Quais são os meus compromissos de hoje, por favor?", "agenda hoje"], ["O que eu tenho hoje na agenda?", "agenda hoje"],
     ["Quais são minhas tarefas?", "tarefas listar"], ["tarefas pendentes", "tarefas listar"], ["Me mostra a lista de tarefas", "tarefas listar"],
     ["meus vencimentos", "vencimentos listar"], ["O que está para vencer?", "vencimentos listar"],
+    ["Vai chover hoje?", "resumo clima hoje"], ["será que vai chover amanhã", "resumo clima amanha"], ["Como vai estar o tempo?", "resumo clima hoje"], ["previsão do tempo para amanhã", "resumo clima amanha"],
+    ["Qual é a previsão da semana?", "resumo clima semana"], ["clima de hj", "resumo clima hoje"], ["Cortana, vai fazer frio amanhã?", "resumo clima amanha"],
+    ["Que horas são?", "São 14:05."], ["que horas são agora", "São 14:05."], ["Que dia é hoje?", "Hoje é quinta-feira, 24 de dezembro."], ["hoje é que dia da semana?", "Hoje é quinta-feira, 24 de dezembro."],
     ["bom dia, oque eu tenho pra hoje", "dia hoje"], ["oi cortana, bom dia! q eu tenho hj?", "dia hoje"], ["Boa noite. Oq eu tenho amn?", "dia amanha"], ["boa tarde agenda de hj pfv", "agenda hoje"],
   ]) assert.equal(partes(frase), esperado, frase);
   for (const frase of ["Devo remarcar algo hoje?", "O que eu tenho hoje à tarde?", "agenda da semana que vem", "Como está minha agenda hoje?", "Quais tarefas são mais urgentes?", "e amanhã?", "agenda", "hoje",
-    "Quais são minhas tarefas e o que faço primeiro?", "O que eu faço hoje?", "O que eu preciso comprar hoje?", "não tenho compromisso hoje", "/tarefas", "adicionar tarefa", "oi cortana", "bom dia", "bom dia, o que eu faço hoje?", "", "O que eu tenho hoje? Conclua a tarefa 1"]) assert.equal(partes(frase), undefined, frase);
+    "Quais são minhas tarefas e o que faço primeiro?", "O que eu faço hoje?", "O que eu preciso comprar hoje?", "não tenho compromisso hoje", "/tarefas", "adicionar tarefa", "oi cortana", "bom dia", "bom dia, o que eu faço hoje?",
+    "que horas eu acordo?", "que horas são no Japão?", "que horas é a prova?", "que dia é a prova?", "vai chover no sábado?", "vai chover em Manaus amanhã?", "como está o tempo que gastei hoje?", "vai dar tempo hoje?", "quanto tempo tenho hoje?", "", "O que eu tenho hoje? Conclua a tarefa 1"]) assert.equal(partes(frase), undefined, frase);
+  assert.deepEqual([[1, 5], [0, 7], [0, 0]].map(([h, m]) => partes("que horas são?", new Date(2026, 11, 24, h, m))), ["É 01:05.", "É meia-noite e 7.", "É meia-noite."]);
 });
 
 test("a resposta instantânea só muda a forma", async () => {

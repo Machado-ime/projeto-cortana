@@ -17,14 +17,14 @@ journalctl --user -u cortana -n 50   # mensagens, se algo falhar
 
 | Ferramenta | Muda algo? |
 |---|---|
-| Agenda (hoje, amanhã, 7 ou 31 dias), lista de tarefas, lembretes, concluídas, vencimentos, dados da manhã | não |
+| Agenda (hoje, amanhã, 7 ou 31 dias), lista de tarefas, lembretes, concluídas, vencimentos, previsão do tempo, dados da manhã | não |
 | E-mails do Gmail: procurar e ler, só quando você pergunta | não; a permissão do Google é só de leitura |
 | Encaixar tarefas nos horários livres da semana | não; devolve os horários |
 | Plano do dia | sim, depois de **Aprovar**; muda só o plano, nunca a agenda |
 | Notícias | só marca o que você já viu |
 | Pesquisa na web | não |
 | Compromisso novo: cartão com os conflitos e o botão **Abrir na Google Agenda** | não; quem salva é você, na página do Google |
-| Tarefas: adicionar, mudar, concluir, reabrir e apagar, com lembrete e repetição; adiar lembrete | sim, depois de **Aprovar** |
+| Tarefas: adicionar, mudar, concluir, reabrir e apagar, com lembrete e repetição; adiar lembrete; levar para amanhã tudo o que falta hoje | sim, depois de **Aprovar** |
 | Vencimentos: adicionar, marcar como resolvido e remover; memória: guardar e esquecer | sim, depois de **Aprovar** |
 | Meal Planner | mudanças importantes, depois de **Aprovar** |
 | OpenProject: ler projetos e tarefas, ligar | não |
@@ -57,6 +57,7 @@ Peça "me organiza" ou "o que eu faço hoje?". Ela escolhe de 1 a 3 coisas, da l
 - **A proposta anda com o relógio:** sem resposta, os horários dela mudam sozinhos conforme o dia passa. O plano aprovado só muda com você: **Encaixar no resto do dia** leva o que atrasou para os espaços livres.
 - **Fechar o dia:** o que não foi feito vai para amanhã, volta para a lista ou é dado como feito, com um clique. Se sobrou algo, às 21h chega um aviso no sino, sem voz.
 - **Esvaziar a cabeça:** conte tudo de uma vez, fora de ordem. Ela separa em tarefas, rotinas, contas e compromissos, e pede um só Aprovar para as tarefas (`skills/esvaziar-a-cabeca`).
+- **Dia ruim:** diga "cancela tudo de hoje" ou "não vou dar conta". Vem um pedido só: tarefas e lembretes de hoje vão para amanhã, os avisos da rotina calam e o que falta do plano sai. Desmarque o que quiser manter. A rotina volta sozinha na próxima vez, e os compromissos da agenda ela só lista (`diaRuim.ts`).
 - No resumo da semana sai quanto do planejado foi feito e o próximo passo de cada projeto.
 - As tarefas dos projetos são copiadas enquanto o OpenProject está ligado, para valer com ele desligado: a cada 10 minutos, depois de uma mudança pela conversa e antes de desligar. É essa cópia (`/motor/projetos`) que o painel Projetos mostra.
 - **Para o HUD:** `roteiros`, no estado, traz hoje e amanhã. O clique vai para `/motor/roteiro`, com `dia`, `acao` (`aprovar`, `descartar`, `feito`, `desfazer`, `tirar`, `mover`, `levar`, `reajustar`), `id` e `de` (hora nova). `levar` passa o item, ou todos os que sobraram, para o dia `para`; `reajustar` encaixa o que atrasou no resto do dia. `incluir` põe uma `tarefa` ou um passo de `projeto`, pelo número, no primeiro espaço livre, com `minutos`.
@@ -82,7 +83,7 @@ Com a tela aberta, o motor deixa um Claude aberto antes da pergunta (`aberto.ts`
 
 ## Respostas instantâneas
 
-Perguntas simples são respondidas pelo código, na hora, sem o Claude: o dia ("o que eu tenho que fazer hoje?"), a agenda (hoje, amanhã, semana), as tarefas abertas e os vencimentos. O dia é o mesmo do painel Tarefas, só com o que falta, e a agenda é lida de novo na hora. Só vale se a frase inteira for reconhecida; qualquer palavra a mais vai para o Claude, que recebe essas respostas junto com a mensagem seguinte. Se a leitura falhar, aparece a falha. O número de cada tarefa, que só serve para as ferramentas, não aparece. As frases estão em `instantaneas.ts`.
+Perguntas simples são respondidas pelo código, na hora, sem o Claude: o dia ("o que eu tenho que fazer hoje?"), a agenda (hoje, amanhã, semana), as tarefas abertas, os vencimentos, a previsão do tempo (hoje, amanhã, semana), a hora e a data. O dia é o mesmo do painel Tarefas, só com o que falta, e a agenda é lida de novo na hora. Só vale se a frase inteira for reconhecida; qualquer palavra a mais vai para o Claude, que recebe essas respostas junto com a mensagem seguinte. Se a leitura falhar, aparece a falha. O número de cada tarefa, que só serve para as ferramentas, não aparece. As frases estão em `instantaneas.ts`. As que mandam na tela, como "abre as tarefas", nem chegam aqui: são do HUD (`frontend/src/motor/comandos.ts`).
 
 ## Arquivos anexados
 
@@ -155,6 +156,7 @@ O Claude Code também guarda uma cópia das conversas em `~/.claude/projects/`, 
 | `lembretes.ts`, `avisos.ts` | Lembretes e vencimentos pela conversa; os avisos na hora certa |
 | `compromissos.ts` | Compromisso novo: confere conflitos e monta o link da Google Agenda |
 | `lista.ts`, `telaDoDia.ts` | Mudar a lista de tarefas, pela conversa e pelo painel; o que o painel Tarefas mostra |
+| `diaRuim.ts` | Levar para amanhã, em um pedido, o que falta hoje |
 | `refeicoes.ts` | As refeições da Nutrição: ler as do dia e anotar uma |
 | `dia.ts`, `roteiro.ts`, `encaixe.ts` | O dia que vai com a mensagem; o plano do dia; a conta dos horários |
 | `correio.ts`, `plano.ts` | E-mails, só de leitura; uso do plano do Claude |

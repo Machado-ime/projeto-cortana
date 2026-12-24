@@ -22,6 +22,7 @@ import { emTexto, ferramentasDeCompromissos } from "./compromissos.ts";
 import { Conversas, type Mensagem } from "./conversas.ts";
 import { ATIVIDADES_DO_CORREIO, ferramentasDoCorreio, temGmail } from "./correio.ts";
 import { Dia } from "./dia.ts";
+import { ATIVIDADES_DO_DIA_RUIM, ferramentaDoDiaRuim } from "./diaRuim.ts";
 import { ATIVIDADES_DO_ENCAIXE, ferramentaDeEncaixe } from "./encaixe.ts";
 import { atenderFala, Fala } from "./fala.ts";
 import { Vigia } from "./falhas.ts";
@@ -42,7 +43,7 @@ import type { Ligacao } from "../frontend/src/motor/sistema.ts";
 import { diaEHora, REFEICOES } from "../frontend/src/motor/tarefas.ts";
 import { diaEmTexto, lerODia } from "./telaDoDia.ts";
 
-const ATIVIDADES: Record<string, string> = { ...ATIVIDADES_DA_LISTA, ...DOS_LEMBRETES, ...ATIVIDADES_DO_OPENPROJECT, ...ATIVIDADES_DO_ENCAIXE, ...ATIVIDADES_DO_CORREIO, ...ATIVIDADES_DO_ROTEIRO };
+const ATIVIDADES: Record<string, string> = { ...ATIVIDADES_DA_LISTA, ...ATIVIDADES_DO_DIA_RUIM, ...DOS_LEMBRETES, ...ATIVIDADES_DO_OPENPROJECT, ...ATIVIDADES_DO_ENCAIXE, ...ATIVIDADES_DO_CORREIO, ...ATIVIDADES_DO_ROTEIRO };
 const AQUI = fileURLToPath(new URL(".", import.meta.url));
 const MODELO = process.env.CORTANA_MODELO || "claude-sonnet-5-5";
 const LIMITE = 20_000; // caracteres por mensagem
@@ -250,6 +251,7 @@ export function criarMotor({
       mcpServers: {
         cortana: criarServidorDeFerramentas(memoria, investigar, (responder) => [
           ...ferramentasDaLista(daTarefa, aprovacoes, avisar)(responder),
+          ...ferramentaDoDiaRuim({ dia, roteiros, plano: daTarefa, aprovacoes, aoSoltar: (id) => avisos.doBloco(id) }, avisar)(responder),
           ...ferramentasDeLembretes(aprovacoes, avisos)(responder),
           ...ferramentasDoOpenProject(openproject, aprovacoes, () => void conferirProjetos(), () => roteiros.projetos())(responder),
           ...ferramentasDoRoteiro(roteiros, aprovacoes, avisar)(responder),

@@ -177,6 +177,12 @@ export class Roteiros {
     this.salvar(agora);
   }
 
+  /** Dia ruim: estes itens saem do plano de hoje, sem contar como atraso. */
+  soltar(ids: string[], agora = new Date()): void {
+    for (const b of this.dias[chave(agora)]?.aprovado?.blocos ?? []) if (ids.includes(b.id)) b.levado = true;
+    this.salvar(agora);
+  }
+
   /** Um clique da tela, que já é a aprovação. Devolve o número da tarefa do item, se ele tem uma. */
   async agir(dia: string, acao: (typeof ACOES)[number], { id, de, para }: { id?: string; de?: string; para?: string } = {}, agora = new Date()): Promise<number | undefined> {
     if (acao === "mover" || acao === "reajustar") await this.agenda.conferir(agora);
@@ -277,9 +283,9 @@ export class Roteiros {
   }
 
   /** O que falta fazer hoje do plano aprovado, para a linha da tela. */
-  aFazer(agora = new Date()): { titulo: string; de: Date; ate: Date }[] {
+  aFazer(agora = new Date()): { id: string; titulo: string; tarefa?: number; de: Date; ate: Date }[] {
     const dia = chave(agora), em = (h: string) => new Date(no(data(dia), h));
-    return (this.dias[dia]?.aprovado?.blocos ?? []).filter(aberto).map((b) => ({ titulo: b.titulo, de: em(b.de), ate: em(b.ate) }));
+    return (this.dias[dia]?.aprovado?.blocos ?? []).filter(aberto).map((b) => ({ id: b.id, titulo: b.titulo, tarefa: b.tarefa, de: em(b.de), ate: em(b.ate) }));
   }
 
   /** O que passou da hora hoje sem ser feito, para o aviso do fim do dia. */

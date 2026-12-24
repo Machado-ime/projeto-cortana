@@ -12,6 +12,12 @@ Para ver só os dados, sem IA:
 cd ~/projeto_cortana && python3 resumo/resumo.py
 ```
 
+Só a previsão do tempo (`hoje`, `amanha` ou `semana`); no HUD, "vai chover amanhã?":
+
+```bash
+python3 resumo/resumo.py clima semana
+```
+
 Trocar a cidade:
 
 ```bash

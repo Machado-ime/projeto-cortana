@@ -19,7 +19,7 @@ const MUDANCA = z.object({
   repete: z.string().max(60).optional().describe('"todo dia", "dias úteis", "toda semana", "todo mês" ou dias como "seg, qua e sex". "não" para de repetir.'),
 });
 type Mudanca = z.infer<typeof MUDANCA>;
-type Plano = Pick<Roteiros, "acompanhar">;
+export type Plano = Pick<Roteiros, "acompanhar">;
 
 /** Os argumentos do tarefas.py. O que não veio fica como está. */
 function argumentos({ acao, numero, ...m }: Mudanca): string[] {
@@ -36,7 +36,7 @@ function argumentos({ acao, numero, ...m }: Mudanca): string[] {
   return acao === "adicionar" ? [acao, ...opcoes, "--", descricao!] : [acao, String(numero), ...(descricao ? [`--descricao=${descricao}`] : []), ...opcoes];
 }
 
-async function gravar(m: Mudanca, plano: Plano, rodar: typeof rodarScript): Promise<string> {
+export async function gravar(m: Mudanca, plano: Plano, rodar: typeof rodarScript): Promise<string> {
   const feito = await rodar(TAREFAS, argumentos(m));
   if (m.numero) plano.acompanhar(m.numero, m.acao === "editar" ? { titulo: m.descricao && limpar(m.descricao) } : m.acao === "apagar" ? { apagada: true } : { feito: m.acao === "concluir" });
   return feito;

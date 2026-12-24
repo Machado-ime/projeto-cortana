@@ -5,6 +5,8 @@ import { Esfera } from "./componentes/Esfera";
 import { Atalhos, Detalhe, type NomeModulo } from "./componentes/Modulos";
 import { Sino } from "./componentes/Sino";
 import { Tarefas } from "./componentes/Tarefas";
+import { DE_FORA, GOOGLE_AGENDA, MEAL_PLANNER } from "./configuracao";
+import type { Comando } from "./motor/comandos";
 import { nomeDaAtividade, ultimaFalhou, type Dia } from "./motor/conversa";
 import { linhaDoDia } from "./motor/novidades";
 import { usarCortana, type Cortana } from "./usarCortana";
@@ -85,6 +87,29 @@ export function App() {
     fala.falar("avisos");
     verAvisos();
   };
+  /** Um comando para a tela. Falso: agora não há o que fazer, e a frase vai para a conversa. Um texto: por que não deu. */
+  const obedecer = (c: Comando): boolean | string => {
+    if (c.faz === "fechar") { if (!sino && !modulo) return false; setSino(false); abrir(); }
+    if (c.faz === "voz" && fala.ligada !== c.ligar) fala.alternar();
+    if (c.faz === "escuta" && escuta.ligada !== c.ligar) { if (c.ligar) fala.preparar(); escuta.alternar(); }
+    if (c.faz === "openproject") { abrir("projetos"); void cortana.openproject(c.ligar ? "ligar" : "desligar"); }
+    if (c.faz === "parar") { if (cortana.ativa) void cortana.parar(); else fala.parar(); }
+    if (c.faz === "nova") void cortana.novaConversa();
+    if (c.faz === "repetir") {
+      const ultima = cortana.conversa.mensagens.findLast((m) => m.de === "cortana");
+      if (!fala.ligada || !ultima) return false;
+      fala.preparar();
+      fala.falar(ultima.id);
+    }
+    if (c.faz !== "abrir") return true;
+    if (c.destino === "agenda" || c.destino === "nutricao") {
+      if (c.destino === "nutricao" && DE_FORA) return "A Nutrição só abre no computador.";
+      if (!navigator.userActivation.isActive) return "O navegador só abre outra página com um toque seu. Toque em Enviar.";
+      window.open(c.destino === "agenda" ? GOOGLE_AGENDA : MEAL_PLANNER, "_blank", "noopener,noreferrer");
+    } else if (c.destino === "avisos") setSino(true);
+    else abrir(c.destino);
+    return true;
+  };
   const s = situacaoAtual(cortana, editando, voz, fala.estado, escuta.estado, sinalizando);
   usarVoltar(sino || !!modulo, () => (sino ? setSino(false) : abrir()));
   const { conversa } = cortana;
@@ -126,7 +151,7 @@ export function App() {
         )}
       </main>
 
-      <Conversa cortana={cortana} desatualizada={desatualizada} fala={fala} escuta={escuta} aoEditar={setEditando} aoMudarVoz={setVoz} sinalizando={sinalizando} contar={contar} rascunho={rascunho} />
+      <Conversa cortana={cortana} desatualizada={desatualizada} fala={fala} escuta={escuta} aoEditar={setEditando} aoMudarVoz={setVoz} sinalizando={sinalizando} contar={contar} rascunho={rascunho} obedecer={obedecer} />
     </div>
   );
 }

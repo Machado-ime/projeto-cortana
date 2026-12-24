@@ -4,6 +4,7 @@
 Uso:
   resumo.py                          mostra tudo, sem mudar nada
   resumo.py semana                   resumo da semana, pronto para ler
+  resumo.py clima hoje|amanha|semana previsão do tempo
   resumo.py configurar "Cidade, Estado"  guarda a cidade do clima (uma vez)
 """
 
@@ -24,7 +25,7 @@ DIAS = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
 
 # Códigos de tempo da Organização Meteorológica Mundial, usados pelo Open-Meteo.
 CEU = {
-    0: "céu limpo", 1: "quase sem nuvens", 2: "parcialmente nublado", 3: "nublado",
+    0: "céu limpo", 1: "poucas nuvens", 2: "parcialmente nublado", 3: "nublado",
     45: "neblina", 48: "neblina com geada", 51: "garoa fraca", 53: "garoa", 55: "garoa forte",
     56: "garoa congelante", 57: "garoa congelante forte", 61: "chuva fraca", 63: "chuva",
     65: "chuva forte", 66: "chuva congelante", 67: "chuva congelante forte", 71: "neve fraca",
@@ -63,29 +64,46 @@ def buscar(url):
         raise Falha("o serviço de clima não respondeu") from None
 
 
-def clima(hoje):
+PERIODOS = [("madrugada", 0, 6), ("manhã", 6, 12), ("tarde", 12, 18), ("noite", 18, 24)]
+
+
+def clima(agora, dias=range(1)):
+    """Uma linha para cada dia: 0 é hoje, 1 é amanhã, até 6."""
     if not CIDADE.exists():
-        raise Falha('a cidade não foi configurada (resumo.py configurar "Cidade, Estado")')
+        raise Falha('a cidade não foi escolhida. É no terminal: python3 resumo/resumo.py configurar "Cidade, Estado"')
     try:
         c = json.loads(CIDADE.read_text(encoding="utf-8"))
         consulta = urllib.parse.urlencode({
-            "latitude": c["latitude"], "longitude": c["longitude"], "timezone": "auto", "forecast_days": 1,
+            "latitude": c["latitude"], "longitude": c["longitude"], "timezone": "auto", "forecast_days": 7,
             "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+            "hourly": "precipitation_probability",
         })
-        nome = c["nome"]
     except (ValueError, KeyError, TypeError):
         raise Falha("o arquivo da cidade está danificado") from None
     dados = buscar(f"https://api.open-meteo.com/v1/forecast?{consulta}")
     try:
-        d = {campo: valores[0] for campo, valores in dados["daily"].items()}
-        if d["time"] != hoje.isoformat():
-            raise Falha("a previsão recebida não é de hoje")
-        chuva = d["precipitation_probability_max"]
-        return (f"{nome}: {CEU.get(d['weather_code'], 'condição não informada')}, "
-                f"mínima {d['temperature_2m_min']:.0f} °C, máxima {d['temperature_2m_max']:.0f} °C, "
-                + (f"chance de chuva {chuva}%" if chuva is not None else "chance de chuva não informada"))
+        return "\n".join(tempo_do_dia(dados, agora, n) for n in dias)
     except (KeyError, IndexError, TypeError, AttributeError):
         raise Falha("a previsão veio em um formato inesperado") from None
+
+
+def tempo_do_dia(dados, agora, n):
+    dia = agora.date() + timedelta(days=n)
+    d = {campo: valores[n] for campo, valores in dados["daily"].items()}
+    if d["time"] != dia.isoformat():
+        raise Falha("a previsão recebida não é de hoje")
+    nome = ("Hoje", "Amanhã")[n] if n < 2 else f"{DIAS[dia.weekday()][:3].capitalize()} {dia:%d/%m}"
+    chuva, quando = d["precipitation_probability_max"], []
+    horas = dados.get("hourly", {}).get("precipitation_probability", [])[n * 24:(n + 1) * 24]
+    if n < 2 and len(horas) == 24 and None not in horas:
+        # De hoje, só interessa o que ainda vem. E "80%" sozinho não diz se dá para sair de manhã.
+        falta = agora.hour if n == 0 else 0
+        chuva = max(horas[falta:])
+        quando = [f"{p} {pior}%" for p, de, ate in PERIODOS if ate > falta and (pior := max(horas[max(de, falta):ate])) >= 30]
+    return (f"{nome}: {CEU.get(d['weather_code'], 'condição não informada')}, "
+            f"de {d['temperature_2m_min']:.0f} a {d['temperature_2m_max']:.0f} °C, "
+            + ("chance de chuva não informada" if chuva is None else f"chance de chuva {chuva}%")
+            + (f" ({', '.join(quando)})" if quando else ""))
 
 
 # ---------- 2. Juntar ----------
@@ -108,7 +126,7 @@ def manha(agora):
         ("TAREFAS ABERTAS", lambda: rodar("tarefas/tarefas.py", "listar")),
         ("LEMBRETES DE HOJE", lambda: rodar("tarefas/tarefas.py", "lembretes", "--hoje")),
         ("VENCIMENTOS EM 7 DIAS", lambda: rodar("vencimentos/vencimentos.py", "proximos", "--dias", "7")),
-        ("CLIMA DE HOJE", lambda: clima(agora.date())),
+        ("CLIMA DE HOJE", lambda: clima(agora)),
     ])
 
 
@@ -215,6 +233,13 @@ def main():
             sys.exit(f"Nada foi guardado: {motivo}.")
     if argumentos == ["semana"]:
         return print(semana(datetime.now()))
+    dias = {"hoje": range(1), "amanha": range(1, 2), "semana": range(7)}
+    if len(argumentos) == 2 and argumentos[0] == "clima" and argumentos[1] in dias:
+        try:
+            linhas = clima(datetime.now(), dias[argumentos[1]]).splitlines()
+        except Falha as motivo:
+            sys.exit(f"Não consegui ver a previsão do tempo: {motivo}.")
+        return print(*(linhas if len(linhas) == 1 else ["PRÓXIMOS 7 DIAS", *(f"  {linha}" for linha in linhas)]), sep="\n")
     if argumentos:
         sys.exit(__doc__)
     print(manha(datetime.now()))

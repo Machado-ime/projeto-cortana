@@ -3,6 +3,8 @@
 Rodar com: python3 -m unittest discover resumo
 """
 
+import contextlib
+import io
 import json
 import os
 import tempfile
@@ -13,14 +15,13 @@ from unittest import mock
 
 import resumo as r
 
-HOJE = date(2026, 12, 22)
 AGORA = datetime(2026, 12, 22, 7, 5)
 
 
 def previsao(**mudancas):
-    dia = {"time": ["2026-12-22"], "weather_code": [61], "temperature_2m_max": [30.4],
-           "temperature_2m_min": [20.6], "precipitation_probability_max": [80]}
-    return {"daily": {**dia, **mudancas}}
+    dia = {"time": ["2026-12-22", "2026-12-23", "2026-12-24"], "weather_code": [61, 0, 3], "temperature_2m_max": [30.4, 33, 28],
+           "temperature_2m_min": [20.6, 22, 19], "precipitation_probability_max": [80, 5, None]}
+    return {"daily": {**dia, **mudancas}, "hourly": {"precipitation_probability": [0] * 8 + [10] * 6 + [80] * 4 + [40] * 6 + [5] * 48}}
 
 
 class Juntar(unittest.TestCase):
@@ -51,13 +52,13 @@ class Juntar(unittest.TestCase):
             (Path(pasta) / "v.json").write_text(json.dumps({"proximo": 2, "itens": [conta]}))
             falsos = {"CORTANA_TAREFAS": f"{pasta}/t.json", "CORTANA_AGENDA": f"{pasta}/nao-existe",
                       "CORTANA_VENCIMENTOS": f"{pasta}/v.json"}
-            with mock.patch.dict(os.environ, falsos), mock.patch.object(r, "clima", lambda hoje: "Cidade X: chuva"):
+            with mock.patch.dict(os.environ, falsos), mock.patch.object(r, "clima", lambda agora: "Hoje: chuva"):
                 texto = r.manha(agora)
         titulos = [linha for linha in texto.splitlines() if linha.startswith("==")]
         self.assertEqual(titulos, ["== AGENDA DE HOJE (FALHOU) ==", "== TAREFAS ABERTAS (lida) ==",
                                    "== LEMBRETES DE HOJE (lida) ==", "== VENCIMENTOS EM 7 DIAS (lida) ==",
                                    "== CLIMA DE HOJE (lida) =="])
-        for trecho in ("14:30  [1] Ligar para a oficina", "[1] Conta de luz", "vence hoje", "Cidade X: chuva"):
+        for trecho in ("14:30  [1] Ligar para a oficina", "[1] Conta de luz", "vence hoje", "Hoje: chuva"):
             self.assertIn(trecho, texto)
 
 
@@ -163,25 +164,41 @@ Nada vence em 14 dias.""")
 
 
 class Clima(unittest.TestCase):
-    def ler(self, resposta):
+    def ler(self, resposta, dias=range(1), agora=AGORA):
         with tempfile.TemporaryDirectory() as pasta:
             arquivo = Path(pasta) / "cidade.json"
             arquivo.write_text(json.dumps({"nome": "Cidade X", "latitude": 1, "longitude": 2}))
             with mock.patch.object(r, "CIDADE", arquivo), mock.patch.object(r, "buscar", return_value=resposta):
-                return r.clima(HOJE)
+                return r.clima(agora, dias)
 
     def test_previsao_vira_frase(self):
         self.assertEqual(self.ler(previsao()),
-                         "Cidade X: chuva fraca, mínima 21 °C, máxima 30 °C, chance de chuva 80%")
+                         "Hoje: chuva fraca, de 21 a 30 °C, chance de chuva 80% (tarde 80%, noite 40%)")
+        self.assertEqual(self.ler(previsao(), range(1, 3)).splitlines(),
+                         ["Amanhã: céu limpo, de 22 a 33 °C, chance de chuva 5%", "Qui 24/12: nublado, de 19 a 28 °C, chance de chuva não informada"])
+
+    def test_na_linha_de_comando(self):
+        for pedido, esperado in (("amanha", "Amanhã: sol\n"), ("semana", "PRÓXIMOS 7 DIAS\n  Hoje: chuva\n  Amanhã: sol\n")):
+            saida = io.StringIO()
+            with mock.patch.object(r, "clima", lambda agora, dias: "Amanhã: sol" if len(dias) == 1 else "Hoje: chuva\nAmanhã: sol"), \
+                 mock.patch.object(r.sys, "argv", ["resumo.py", "clima", pedido]), contextlib.redirect_stdout(saida):
+                r.main()
+            self.assertEqual(saida.getvalue(), esperado)
+
+    def test_a_chuva_que_ja_passou_nao_conta(self):
+        self.assertIn("chance de chuva 40% (noite 40%)", self.ler(previsao(), agora=AGORA.replace(hour=18)))
+
+    def test_sem_as_horas_a_previsao_do_dia_continua(self):
+        self.assertEqual(self.ler({"daily": previsao()["daily"]}), "Hoje: chuva fraca, de 21 a 30 °C, chance de chuva 80%")
 
     def test_previsao_de_outro_dia_ou_quebrada_e_falha(self):
-        for ruim in (previsao(time=["2026-12-21"]), previsao(temperature_2m_max=[None]), {}, {"daily": {}}):
+        for ruim in (previsao(time=["2026-12-21"] * 3), previsao(temperature_2m_max=[None] * 3), {}, {"daily": {}}):
             with self.assertRaises(r.Falha):
                 self.ler(ruim)
 
     def test_sem_cidade_configurada(self):
         with mock.patch.object(r, "CIDADE", Path("/nao/existe")), self.assertRaisesRegex(r.Falha, "cidade"):
-            r.clima(HOJE)
+            r.clima(AGORA)
 
 
 class Cidade(unittest.TestCase):

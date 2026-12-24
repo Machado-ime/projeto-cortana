@@ -89,6 +89,7 @@ export function criarServidorDeFerramentas(memoria: Memoria, pesquisar: (pergunt
       tool("ler_agenda", "Lê os compromissos da Google Agenda (só leitura). 'semana' cobre hoje e os próximos 6 dias; 'mes', hoje e os próximos 30, o alcance máximo.",
         { periodo: z.enum(["hoje", "amanha", "semana", "mes"]) }, (e) => responder(() => rodar("agenda/agenda.py", [e.periodo])), leitura),
       tool("dados_da_manha", "Agenda de hoje, tarefas abertas, lembretes de hoje, vencimentos em 7 dias e clima, de uma vez, para o resumo da manhã.", {}, () => responder(() => rodar("resumo/resumo.py")), leitura),
+      tool("previsao_do_tempo", "Previsão de hoje e dos próximos 6 dias, na cidade que o usuário configurou.", {}, () => responder(() => rodar("resumo/resumo.py", ["clima", "semana"])), leitura),
       tool("ler_noticias", "Notícias dos temas do usuário. 'novas' busca e marca como vistas (uma vez por pedido); 'ultimas' repete a última leva; 'fontes' mostra temas e fontes.",
         { comando: z.enum(["novas", "ultimas", "fontes"]) }, (e) => responder(() => rodar("noticias/noticias.py", [e.comando]))),
       tool("pesquisar", "Pesquisa na web com fontes, por um ajudante que só vê a pergunta. Escreva-a completa e SEM dados pessoais do usuário. Leva até alguns minutos.",
