@@ -9,11 +9,12 @@ export type EstadoConexao = "conectando" | "conectada" | "reconectando" | "entra
 
 const SILENCIO = 60_000; // o motor dá sinal a cada 25 s
 
-export async function pedir(caminho: string, dados: object = {}): Promise<void> {
+export async function pedir<T = void>(caminho: string, dados: object = {}): Promise<T> {
   const resposta = await fetch(`/motor/${caminho}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(dados) })
     .catch(() => { throw new Error("A Cortana não respondeu. Ela pode estar reiniciando."); });
-  const { erro } = await resposta.json().catch(() => ({})) as { erro?: string };
-  if (!resposta.ok) throw new Error(erro ?? "A Cortana recusou o pedido.");
+  const lida = await resposta.json().catch(() => ({})) as T & { erro?: string };
+  if (!resposta.ok) throw new Error(lida.erro ?? "A Cortana recusou o pedido.");
+  return lida;
 }
 
 export async function buscar<T>(caminho: string): Promise<T> {

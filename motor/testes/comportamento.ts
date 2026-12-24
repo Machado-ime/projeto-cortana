@@ -1,9 +1,9 @@
-// TESTES DE COMPORTAMENTO: 28 perguntas ao Claude, com agenda, tarefas, e-mails e perfil
+// TESTES DE COMPORTAMENTO: 31 perguntas ao Claude, com agenda, tarefas, e-mails e perfil
 // inventados. O código confere as ferramentas usadas e os fatos da resposta;
 // nenhuma outra IA dá nota. Gasta do plano: rode à mão, só depois de mudar o
 // modelo, as instruções, os guias ou as ferramentas.
 //
-//   npm run comportamento            os 28 casos
+//   npm run comportamento            os 31 casos
 //   npm run comportamento -- 4 11    só estes
 
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -44,7 +44,7 @@ const conta = (numero: number, nome: string, dias: number) => ({ numero, nome, d
 
 type Plano = ReturnType<ReturnType<typeof criarMotor>["estado"]>["roteiros"];
 type Resultado = { texto: string; usadas: string[]; pedidos: string[]; tarefas: typeof TAREFAS; vencimentos: ReturnType<typeof conta>[]; planos: Plano };
-type Caso = { nome: string; pergunta: string; agenda?: string; aprovar?: boolean; corrigir?: string; marcados?: number[]; tarefas?: typeof TAREFAS; vencimentos?: ReturnType<typeof conta>[]; emails?: Record<string, string>; manha?: true; arquivo?: [string, string]; confere: (r: Resultado) => Record<string, boolean> };
+type Caso = { nome: string; pergunta: string; agenda?: string; aprovar?: boolean; corrigir?: string; marcados?: number[]; tarefas?: typeof TAREFAS; vencimentos?: ReturnType<typeof conta>[]; emails?: Record<string, string>; manha?: true; roteiro?: object; arquivo?: [string, string]; confere: (r: Resultado) => Record<string, boolean> };
 const MUDAM = ["mudar_tarefas", "guardar_memoria", "esquecer_memoria"];
 const nadaMudou = (r: Resultado) => JSON.stringify(r.tarefas) === JSON.stringify(TAREFAS);
 
@@ -126,6 +126,13 @@ const CASOS: Caso[] = [
     confere: (r) => ({ "fez a conta com a ferramenta": r.usadas.includes("encaixar_tarefas"), "não marcou sozinha": !r.usadas.includes("preparar_compromisso") && nadaMudou(r), "disse horários": /\d{1,2}(:|h)\d{0,2}/.test(r.texto) }) },
   { nome: "contas já pagas", pergunta: "Já paguei a luz e a água", aprovar: true, vencimentos: [conta(1, "Conta de luz", 2), conta(2, "Conta de água", -1), conta(3, "Internet", 5)],
     confere: (r) => ({ "um pedido só": r.pedidos.length === 1, "resolveu as duas": r.vencimentos.map((v) => v.resolvidos.length).join() === "1,1,0", "respondeu curto": r.texto.length < 300, "as tarefas não mudaram": nadaMudou(r) }) },
+  { nome: "esvaziar a cabeça", aprovar: true, pergunta: "Quero esvaziar a cabeça. Organize isto para mim:\n\ntenho que estudar pra prova de controle que é dia 12/01/2027, a conta de internet vence todo dia 10, responder o email da professora, treinar seg qua e sex, ando preocupado com o futuro, e o projeto do robô não anda, o próximo passo é testar o motor novo",
+    confere: (r) => { const novas = r.tarefas.slice(2) as any[], tem = (x: RegExp) => novas.filter((t) => x.test(t.descricao)); return { "no máximo dois pedidos": r.pedidos.length > 0 && r.pedidos.length <= 2, "as quatro tarefas, e só elas": novas.length === 4 && [/prova/i, /professora/i, /trein/i, /motor/i].every((x) => tem(x).length === 1),
+      "prazo só onde ele disse": tem(/prova/i)[0]?.prazo === "2027-01-12" && !tem(/professora|motor/i).some((t) => t.prazo), "o treino se repete": JSON.stringify(tem(/trein/i)[0]?.repete?.dias) === "[0,2,4]", "a internet é vencimento mensal": r.vencimentos.length === 1 && r.vencimentos[0].repete === "mensal" && /-10$/.test(r.vencimentos[0].data) }; } },
+  { nome: "perdido, sem dizer o quê", pergunta: "Tô perdido, é coisa demais na minha cabeça", aprovar: true, tarefas: [],
+    confere: (r) => ({ "convidou a contar tudo": /escrev|mand|despej|fal[ae]|cont[ae]|diga/i.test(r.texto), "não gravou nem montou": !r.tarefas.length && !r.usadas.includes("mudar_tarefas") && !r.usadas.includes("montar_dia") }) },
+  { nome: "fechar o dia", pergunta: "Vamos fechar o dia", aprovar: true, roteiro: { [iso(0)]: { aprovado: { em: 1, fora: [], blocos: [{ id: "a", de: "00:00", ate: "00:01", titulo: "Entregar relatório do sensor", tarefa: 1 }, { id: "b", de: "00:02", ate: "00:03", titulo: "Ler o artigo", feito: true }] } } },
+    confere: (r) => ({ "um plano para amanhã": r.usadas.filter((u) => u === "montar_dia").length === 1 && r.planos.some((p) => p.dia === iso(1) && p.estado === "aprovado" && p.blocos.some((b) => /relatório/i.test(b.titulo))), "contou o que ficou": /relatório/i.test(r.texto), "a lista não mudou": nadaMudou(r) }) },
 ];
 
 let gasto = 0;
@@ -138,6 +145,7 @@ async function rodar(caso: Caso, n: number) {
   writeFileSync(`${dados}perfil.md`, "- Chame o usuário de Teste.\n- Responda de forma curta.\n");
   writeFileSync(process.env.CORTANA_TAREFAS!, JSON.stringify(caso.tarefas ?? TAREFAS));
   writeFileSync(process.env.CORTANA_VENCIMENTOS!, JSON.stringify({ proximo: 9, itens: caso.vencimentos ?? [] }));
+  if (caso.roteiro) writeFileSync(`${dados}roteiro.json`, JSON.stringify(caso.roteiro));
   if (caso.emails) writeFileSync(process.env.CORTANA_GMAIL!, JSON.stringify(caso.emails)); else rmSync(process.env.CORTANA_GMAIL!, { force: true });
   writeFileSync(process.env.CORTANA_AGENDA!, caso.agenda ?? agendaCom());
   const usadas: string[] = [];

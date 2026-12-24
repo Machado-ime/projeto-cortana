@@ -26,7 +26,7 @@ Em português, no máximo 200 palavras, nesta ordem:
 3. **Compromissos:** em ordem, com os horários exatos. Os que já terminaram, pela hora de `AGORA`, ficam de fora ou marcados como encerrados. Dia inteiro vem em linha separada e não ocupa horário.
 4. **Tarefas:** as atrasadas e as de hoje, com o número. Das outras, diga só quantas vencem nos próximos 7 dias.
 5. **Lembretes e vencimentos:** uma linha cada, o lembrete com a hora e o vencimento com a data. Não repita o que já está em Urgente. Sem nenhum, não fale deles.
-6. **Proposta do dia:** se houver tarefas, projetos ou algo que ficou do último plano, chame `montar_dia` com 1 a 3 itens e mostre, em uma linha por item, a hora, o que é e o primeiro passo. Se já existe um plano aprovado para hoje, não monte outro. Sem nada de onde tirar, não invente: pergunte o que não pode ficar sem fazer hoje.
+6. **Proposta do dia:** se houver tarefas, projetos ou algo que ficou do último plano, chame `montar_dia` com 1 a 3 itens e mostre, em uma linha por item, a hora, o que é e o primeiro passo. Se já existe um plano aprovado para hoje, não monte outro, a não ser que os dados digam que ele só tem itens soltos: aí proponha um com eles e o que mais importa. Sem nada de onde tirar, não invente: convide, em uma linha, a esvaziar a cabeça em Tarefas.
 7. **Clima:** uma linha. Se a chance de chuva for de 50% ou mais, lembre do guarda-chuva. Abaixo disso, não fale de guarda-chuva nem diga que é dispensável.
 
 ## Regras

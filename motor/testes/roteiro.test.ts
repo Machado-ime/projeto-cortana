@@ -114,6 +114,68 @@ test("compromisso novo por cima vira conflito, e sem agenda isso é dito", async
   assert.match(r.ver(em(12))[0].avisos[0], /agenda não foi lida/);
 });
 
+test("a proposta sem resposta anda com o relógio, menos a hora que ele escolheu", async () => {
+  const { r } = await ligar();
+  await r.propor({ dia: HOJE, itens: [{ titulo: "Relatório", minutos: 60, tarefa: 3, passo: "Abrir" }, { titulo: "Ler", minutos: 30 }, { titulo: "Compras", minutos: 30, hora: "17:00" }] }, em(8));
+  assert.equal(r.renovar(em(8, 5)), false); // ainda dá para começar
+  assert.equal(r.renovar(em(8, 20)), true);
+  assert.deepEqual(horas(r, em(8, 20)).filter((h) => /Rel|Ler|Comp/.test(h)), ["08:20-09:20 Relatório", "09:30-10:00 Ler", "17:00-17:30 Compras"]);
+  assert.deepEqual([r.renovar(em(8, 21)), r.ver(em(8, 21))[0].blocos[0].passo, r.ver(em(8, 21))[0].blocos[0].tarefa], [false, "Abrir", 3]);
+  assert.equal(r.renovar(em(8, 50)), false); // sem a agenda na mão, não mexe
+});
+
+test("no fim do dia, o que não cabe mais sai da proposta, e a proposta vazia some", async () => {
+  const { r, dia } = await ligar();
+  await r.propor({ dia: HOJE, itens: [{ titulo: "Estudar", minutos: 90 }, { titulo: "Ler", minutos: 30 }] }, em(8));
+  await dia.conferir(em(18, 40));
+  r.renovar(em(18, 40));
+  assert.deepEqual([horas(r, em(18, 40)).slice(-2), r.ver(em(18, 40))[0].fora], [["18:40-19:10 Ler", "20:00-21:00 Judô"], [{ titulo: "Estudar", motivo: "precisa de 1 h 30 min; o maior espaço livre é de 1 h 20 min" }]]);
+  await dia.conferir(em(21, 45));
+  assert.deepEqual([r.renovar(em(21, 45)), r.ver(em(21, 45))], [true, []]);
+});
+
+test("reajustar: só o que passou ou bateu com a agenda muda, e o que não cabe fica à vista", async () => {
+  let agenda = AGENDA;
+  const { r, dia } = await ligar(() => agenda);
+  await r.propor({ dia: HOJE, itens: [{ titulo: "Relatório", minutos: 60 }, { titulo: "Ler", minutos: 60, hora: "14:00" }, { titulo: "Treinar", minutos: 60, hora: "17:00" }] }, em(8));
+  await assert.rejects(r.agir(HOJE, "reajustar", {}, em(8)), /Responda à proposta/);
+  await r.agir(HOJE, "aprovar", {}, em(8));
+  agenda = [...AGENDA, evento(HOJE, "14:30", "15:30", "Reunião")];
+  await dia.conferir(em(11), true);
+  assert.deepEqual(r.passou(em(11)), ["Relatório"]);
+  await r.agir(HOJE, "reajustar", {}, em(11));
+  assert.deepEqual(horas(r, em(11)).filter((h) => /Rel|Ler|Tre/.test(h)), ["11:00-12:00 Relatório", "15:30-16:30 Ler", "17:00-18:00 Treinar"]);
+  assert.deepEqual(r.passou(em(11)), []);
+  await dia.conferir(em(21, 30), true);
+  await assert.rejects(r.agir(HOJE, "reajustar", {}, em(21, 30)), /Leve para amanhã/);
+  assert.equal(r.passou(em(21, 30)).length, 3);
+});
+
+test("levar: vai para amanhã uma vez só, sai de hoje, e o que ficou de ontem ainda aparece", async () => {
+  const { r, feitos, dia } = await ligar();
+  await r.propor({ dia: HOJE, itens: [{ titulo: "Relatório", minutos: 60, tarefa: 3, passo: "Abrir" }, { titulo: "Ler", minutos: 30 }, { titulo: "Correr", minutos: 30 }] }, em(8));
+  const [a, b, c] = r.ver(em(8))[0].blocos.filter((x) => x.tipo !== "compromisso"), AMANHA = "2026-12-29", DEPOIS = "2026-12-30";
+  await assert.rejects(r.agir(HOJE, "levar", { id: a.id, para: AMANHA }, em(8)), /Aprove/);
+  await r.agir(HOJE, "aprovar", {}, em(8));
+  for (const para of [HOJE, DEPOIS, undefined]) await assert.rejects(r.agir(HOJE, "levar", { id: a.id, para }, em(21)), /hoje ou amanhã/);
+  await r.agir(HOJE, "levar", { id: a.id, para: AMANHA }, em(21));
+  const [hoje, amanha] = r.ver(em(21));
+  assert.deepEqual([hoje.blocos.find((x) => x.id === a.id)?.levado, amanha.blocos.map((x) => `${x.de}-${x.ate} ${x.titulo} ${x.passo} ${x.tarefa}`)], [true, ["08:00-09:00 Relatório Abrir 3"]]);
+  assert.match(await r.dados(AMANHA, em(21)), /FICOU DO PLANO DE seg 28\/12\/2026 ==\n- Ler\n- Correr\n\n[\s\S]*08:00 às 09:00: Relatório\. Começar por: Abrir \(adiado 1 vez\)/);
+  assert.deepEqual([r.passou(em(21)), /Relatório/.test(r.emTexto(em(21))), feitos], [["Ler", "Correr"], false, []]);
+  assert.match(r.placar(em(21)), /fez 0 de 2/); // o levado conta no dia para onde foi
+  // O dia seguinte começa com o que não foi resolvido, por último na lista.
+  await dia.conferir(em(8, 0, 29), true);
+  const manha = r.ver(em(8, 0, 29));
+  assert.deepEqual(manha.map((x) => [x.dia, x.estado]), [[AMANHA, "aprovado"], [HOJE, "aprovado"]]);
+  await r.agir(HOJE, "feito", { id: b.id }, em(8, 0, 29));
+  await r.agir(HOJE, "levar", { id: c.id, para: AMANHA }, em(8, 0, 29));
+  assert.deepEqual(r.ver(em(8, 0, 29)).map((x) => x.blocos.map((y) => y.titulo)), [["Relatório", "Correr"]]);
+  // Só itens soltos não valem como um dia pensado: ela ainda pode propor.
+  assert.match(await r.dados(AMANHA, em(8, 0, 29)), /aprovado, mas só com itens soltos/);
+  assert.deepEqual(r.ver(em(8, 0, 29)).length, 1);
+});
+
 test("os dados trazem o que ficou, os projetos guardados e nada de refeição inventada", async () => {
   const { r } = await ligar();
   assert.match(await r.dados(HOJE, em(8)), /\[3\] Relatório\n\n== PROJETOS \(OpenProject\) ==\nAinda não foram lidos/);
@@ -126,6 +188,7 @@ test("os dados trazem o que ficou, os projetos guardados e nada de refeição in
   await r.lerProjetos({ ...op, mudouEm: em(8, 4).getTime() }, em(8, 6));
   await r.lerProjetos(op, em(8, 7), true); // vai ser desligado
   assert.equal(leituras, 3);
+  assert.equal(r.proximosPassos(em(8, 7)), "### Próximo passo de cada projeto\n\n- Robô: Testar o motor\n\nComo estavam no OpenProject em seg 28/12/2026.");
   await r.propor({ dia: HOJE, itens: [{ titulo: "Ler", minutos: 60 }] }, em(8));
   await r.agir(HOJE, "aprovar", {}, em(8));
   const texto = await r.dados("2026-12-29", em(8));

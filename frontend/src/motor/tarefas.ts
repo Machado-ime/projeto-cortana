@@ -17,13 +17,15 @@ export type Refeicoes = { falha: string } | {
   /** `faltam`: algum item não tem o valor, então a soma é "pelo menos" isso. */
   total?: { kcal: number; proteina: number; faltam: boolean }; metas: { nutriente: string; texto: string; situacao: string }[];
 };
+/** O que a Nutrição entendeu de uma frase, antes de gravar. Sem `codigo`, faltou dizer algo, e `notas` traz o quê. */
+export type Entendida = { codigo?: string; itens: string[]; notas: string[] };
 /** O que /motor/dia devolve. O que não pôde ser lido vem com `falha`, nunca vazio. */
 export type DiaNaTela = {
   hoje: string; agenda: { em?: number; aviso?: string; falha?: string; compromissos: Evento[] };
   tarefas: Tarefa[] | { falha: string }; vencimentos?: Vencimento[] | { falha: string }; projetos?: { em: number; tarefas: Passo[] }; refeicoes?: Refeicoes;
 };
-/** Um horário do plano do dia, no estado do motor. `conflito`: um compromisso entrou por cima depois. */
-export type Bloco = { id: string; de: string; ate: string; titulo: string; tipo: "compromisso" | "tarefa" | "projeto" | "outro"; passo?: string; tarefa?: number; projeto?: number; feito?: true; conflito?: true };
+/** Um horário do plano do dia, no estado do motor. `conflito`: um compromisso entrou por cima depois. `levado`: foi para outro dia. `vezes`: quantas já foi adiado. */
+export type Bloco = { id: string; de: string; ate: string; titulo: string; tipo: "compromisso" | "tarefa" | "projeto" | "outro"; passo?: string; tarefa?: number; projeto?: number; feito?: true; conflito?: true; levado?: true; vezes?: number };
 export type Roteiro = { dia: string; estado: "proposta" | "aprovado"; substitui?: true; foco?: string; blocos: Bloco[]; fora: { titulo: string; motivo: string }[]; avisos: string[] };
 
 // ---------- datas e horas ----------
@@ -71,9 +73,9 @@ const porPrazo = (a: Tarefa, b: Tarefa) => (a.prazo ?? "9").localeCompare(b.praz
 export function montarDia(dados: DiaNaTela, roteiros: Roteiro[], dia: string): DiaMontado {
   const { hoje } = dados, tarefas = Array.isArray(dados.tarefas) ? dados.tarefas : [];
   const roteiro = roteiros.find((r) => r.dia === dia);
-  const blocos = (roteiro?.blocos ?? []).filter((b) => b.tipo !== "compromisso");
-  // Uma tarefa que já tem horário no plano não aparece de novo embaixo.
-  const noPlano = new Set(roteiro?.estado === "aprovado" ? blocos.map((b) => b.tarefa) : []);
+  const meus = (roteiro?.blocos ?? []).filter((b) => b.tipo !== "compromisso"), blocos = meus.filter((b) => !b.levado);
+  // Uma tarefa que já tem horário no plano, ou que foi dele para amanhã, não aparece de novo embaixo.
+  const noPlano = new Set(roteiro?.estado === "aprovado" ? meus.map((b) => b.tarefa) : []);
   const soltas = tarefas.filter((t) => !noPlano.has(t.numero));
   const doDia = soltas.filter((t) => t.repete ? cai(t, dia, hoje) : dia === hoje ? t.feita || (t.prazo ?? "9") <= hoje || t.lembrete?.slice(0, 10) === hoje : !t.feita && (t.prazo === dia || t.lembrete?.slice(0, 10) === dia));
   // A que se repete avisa na mesma hora em todos os dias dela; a data guardada é só a da vez de agora.
@@ -103,6 +105,21 @@ export function montarDia(dados: DiaNaTela, roteiros: Roteiro[], dia: string): D
 export function agoraEDepois(linha: Momento[], minuto: number): { agora?: Momento; depois?: Momento } {
   const vale = linha.filter((m) => !m.feito && !m.livre);
   return { agora: vale.find((m) => m.ate && minutos(m.de) <= minuto && minutos(m.ate) > minuto), depois: vale.find((m) => minutos(m.de) > minuto) };
+}
+
+export const NOITE = 20 * 60; // daqui em diante, o que sobrou já é assunto de amanhã
+export type Sobra = { id: string; dia: string; titulo: string; bloco?: Bloco; tarefa?: Tarefa };
+
+/** O que ficou sem fazer e pede uma decisão: de dia, só o do último plano; à noite, também o de hoje. */
+export function sobras(dados: DiaNaTela, roteiros: Roteiro[], minuto: number): { para: string; itens: Sobra[] } {
+  const { hoje } = dados, amanha = maisDias(hoje, 1), noite = minuto >= NOITE, adiante = roteiros.filter((r) => r.dia >= hoje).flatMap((r) => r.blocos);
+  const resolvido = (b: Bloco) => b.tarefa ? Array.isArray(dados.tarefas) && !dados.tarefas.some((t) => t.numero === b.tarefa && !t.feita) : !!b.projeto && !!dados.projetos && !dados.projetos.tarefas.some((p) => p.numero === b.projeto);
+  const repetido = (b: Bloco) => adiante.some((x) => x !== b && !x.levado && (b.tarefa ? x.tarefa === b.tarefa : b.projeto ? x.projeto === b.projeto : x.titulo === b.titulo));
+  const blocos = roteiros.filter((r) => r.estado === "aprovado" && (r.dia < hoje || (noite && r.dia === hoje))).flatMap((r) => r.blocos
+    .filter((b) => b.tipo !== "compromisso" && !b.feito && !b.levado && !resolvido(b) && (r.dia < hoje ? !repetido(b) : minutos(b.ate) <= minuto))
+    .map((b): Sobra => ({ id: b.id, dia: r.dia, titulo: b.titulo, bloco: b })));
+  const tarefas = noite ? montarDia(dados, roteiros, hoje).lista.filter((t) => !t.feita && t.prazo && t.prazo <= hoje && !blocos.some((s) => s.bloco!.tarefa === t.numero)) : [];
+  return { para: noite ? amanha : hoje, itens: [...blocos, ...tarefas.map((t) => ({ id: `tarefa-${t.numero}`, dia: hoje, titulo: t.descricao, tarefa: t }))] };
 }
 
 /** Os próximos passos de cada projeto, do mais urgente ao menos. */

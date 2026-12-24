@@ -89,6 +89,22 @@
 .proposta b { display: block; font-size: 16px; font-weight: 400; color: #fff; }
 .proposta small { font-size: 13px; color: var(--texto-fraco); }
 
+/* ---------- o que sobrou ---------- */
+.sobras { padding: 12px 14px 8px; border: 1px solid var(--linha-forte); border-radius: 4px; background: var(--vidro); }
+.sobras header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin-bottom: 6px; }
+.sobras header p { font-size: 13px; color: var(--texto-fraco); }
+.sobras b { display: block; font-size: 16px; font-weight: 400; color: #fff; }
+.sobras li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 0; border-top: 1px solid var(--linha); }
+.sobras li span { flex: 1 1 130px; min-width: 0; margin-left: 4px; line-height: 1.35; overflow-wrap: anywhere; }
+.sobras li small { margin-left: 8px; font-size: 13px; color: var(--texto-fraco); }
+.passaram { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 4px 0 6px; font-size: 14px; color: var(--aviso); }
+
+/* ---------- esvaziar a cabeça ---------- */
+.esvaziar form { display: grid; justify-items: start; gap: 9px; margin-top: 8px; font-size: 14px; }
+.esvaziar textarea { width: 100%; padding: 10px 13px; border: 1px solid var(--linha-forte); border-radius: 4px; background: rgba(6, 20, 42, 0.85); font-size: 14px; line-height: 1.45; resize: vertical; }
+.esvaziar textarea::placeholder { color: var(--texto-fraco); opacity: 1; }
+.esvaziar small { font-size: 13px; color: var(--texto-fraco); }
+
 /* ---------- a lista ---------- */
 .lista ol, .lista ul, .em-volta ul { padding: 0; list-style: none; }
 .linha { position: relative; }
@@ -159,14 +175,24 @@ button.nome:hover, a.nome:hover, .visto .nome { color: #fff; }
 .refeicoes .miolo { fill: var(--texto); stroke: none; }
 .refeicoes p { font-size: 14px; overflow-wrap: anywhere; }
 .refeicoes p b { font-weight: 400; color: #fff; }
-.refeicoes p button { margin: 6px 0 0; display: block; }
+.anotar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 8px; font-size: 14px; }
+.anotar > div:first-child { display: flex; gap: 6px; }
+.anotar input { flex: 1; min-width: 0; padding: 5px 10px; border: 1px solid var(--linha-forte); border-radius: 3px; background: rgba(2, 8, 20, 0.7); font-size: 14px; }
+.anotar input::placeholder { color: var(--texto-fraco); opacity: 1; }
+.refeicoes .anotar ul { display: block; margin: 0; }
+.anotar + .fraco { margin-top: 8px; }
+.anotar li { padding: 3px 0; line-height: 1.35; }
+.anotar .fraco button { padding: 0; border: 0; background: none; color: var(--ciano); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .refeicoes p + .fraco { margin-top: 6px; font-size: 13px; }
 .projetos h4 { margin: 8px 0 0; font-size: 14px; font-weight: 400; color: #fff; }
 .projetos h4 small { margin-left: 8px; font-size: 12px; color: var(--texto-fraco); }
-.projetos li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; line-height: 1.35; }
-.projetos li span { min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+.projetos li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; line-height: 1.35; }
+.projetos li span { flex: 1; min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
 .projetos li small { display: block; font-size: 12px; color: var(--texto-fraco); }
-.projetos li button { flex: none; align-self: center; }
+.projetos li > button { flex: none; align-self: center; }
+.projetos .nome { padding: 0; border: 0; background: none; text-align: left; }
+.projetos li p { flex: 1 0 100%; }
+.projetos li p button { margin-left: 6px; }
 
 /* Pouca largura: uma coluna só, na ordem em que o dia é lido. */
 @container painel (max-width: 590px) {
@@ -194,4 +220,7 @@ button.nome:hover, a.nome:hover, .visto .nome { color: #fff; }
   .edicao .letra { width: 38px; }
   .ficha { min-height: 34px; }
   .nova input { padding-block: 12px; font-size: 16px; }
+  .esvaziar textarea, .anotar input { font-size: 16px; }
+  .anotar input { padding-block: 9px; }
+  .sobras li button.discreto { min-height: 36px; }
 }

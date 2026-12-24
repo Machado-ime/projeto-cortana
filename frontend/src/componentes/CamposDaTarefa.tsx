@@ -56,6 +56,23 @@ export function NovaTarefa({ dia, hoje, agora, fazer, desligada }: { dia: string
   );
 }
 
+/** Tudo o que ele tem para fazer, sem ordem, vai para a Cortana separar. Já nasce aberto quando a lista está vazia. */
+export function Esvaziar({ vazia, desligado, aoMandar }: { vazia: boolean; desligado: boolean; aoMandar: (texto: string) => void }) {
+  const [texto, setTexto] = useState("");
+  const mandar = (e: FormEvent) => { e.preventDefault(); aoMandar(`Quero esvaziar a cabeça. Organize isto para mim:\n\n${texto.trim()}`); setTexto(""); };
+  return (
+    <details className="esvaziar" open={vazia}>
+      <summary>Esvaziar a cabeça</summary>
+      <form onSubmit={mandar}>
+        <p>Escreva tudo o que você tem para fazer, misturado e sem ordem. Eu separo em tarefas, rotina e contas, e você aprova de uma vez.</p>
+        <textarea rows={5} maxLength={5000} value={texto} aria-label="Tudo o que você tem para fazer" placeholder="Provas e entregas, o próximo passo de cada projeto, contas, casa, treino, alguém esperando uma resposta" onChange={(e) => setTexto(e.target.value)} />
+        <button type="submit" className="discreto aprovar" disabled={desligado || !texto.trim()}>Organizar para mim</button>
+        <small>Prefere falar? Diga na conversa: “quero esvaziar a cabeça”.</small>
+      </form>
+    </details>
+  );
+}
+
 type Edicao = { tarefa: Tarefa; hoje: string; dia: string; fazer: Fazer; ocupado: boolean; aoFechar: () => void };
 
 /** Muda só o que foi mexido. "Achar um horário" põe a tarefa no plano, no primeiro espaço livre do dia aberto. */

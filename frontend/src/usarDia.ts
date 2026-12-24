@@ -6,7 +6,7 @@ import type { DiaNaTela, Roteiro, Vencimento } from "./motor/tarefas";
 import { buscar, pedir, type Cortana } from "./usarCortana";
 
 /** Leva um clique ao motor e diz se valeu. `marca`: o que já aparece feito, ou por fazer, antes da resposta. */
-export type Fazer = (caminho: "tarefa" | "vencimento" | "roteiro", corpo: object, marca?: [id: string, feito: boolean]) => Promise<boolean>;
+export type Fazer = (caminho: "tarefa" | "vencimento" | "roteiro" | "refeicao", corpo: object, marca?: [id: string, feito: boolean]) => Promise<boolean>;
 export const marcaDa = (tarefa: number) => `tarefa-${tarefa}`;
 export const marcaDoVencimento = (v: Vencimento) => `vencimento-${v.numero}-${v.data}`;
 

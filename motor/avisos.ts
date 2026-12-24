@@ -76,6 +76,7 @@ export class Avisos {
   }
   daTarefa(numero: number): void { this.dispensar((a) => a.tipo === "tarefa" && a.numero === numero); }
   doVencimento(numero: number, data = "", menos = ""): void { this.dispensar((a) => a.id.startsWith(`vencimento-${numero}-${data}`) && a.id !== menos); }
+  doFechamento(): void { this.dispensar((a) => a.id.startsWith("compromisso-fechar-")); }
   doBloco(id: string): void { this.dispensar((a) => a.id.startsWith(`compromisso-bloco-${id}-`)); }
 
   private async fonte(nome: string, agora: Date, ler: () => Promise<void>): Promise<void> {

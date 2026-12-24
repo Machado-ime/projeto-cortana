@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agoraEDepois, duracao, lerFrase, maisDias, montarDia, nomeDoDia, podeMarcar, porProjeto, type Bloco, type DiaNaTela, type Passo, type Roteiro, type Tarefa } from "../src/motor/tarefas";
+import { agoraEDepois, duracao, lerFrase, maisDias, montarDia, nomeDoDia, podeMarcar, porProjeto, sobras, type Bloco, type DiaNaTela, type Passo, type Roteiro, type Tarefa } from "../src/motor/tarefas";
 
 const HOJE = "2026-12-23"; // quarta
 const tarefa = (numero: number, mais: Partial<Tarefa> = {}): Tarefa => ({ numero, descricao: `T${numero}`, feita: false, prazo: null, volta: null, lembrete: null, repete: null, dias: null, ultimas: [], ...mais });
@@ -58,6 +58,18 @@ describe("o dia montado", () => {
     const { linha } = montarDia(dados([], [{ dia: HOJE, de: "08:00", ate: "12:00", titulo: "TV", livre: true }, { dia: HOJE, de: "20:00", ate: "21:00", titulo: "Judô" }]), [plano([bloco("a", "08:00", "09:00", { feito: true }), bloco("b", "09:30", "10:30")])], HOJE);
     const em = (h: number, m = 0) => { const r = agoraEDepois(linha, h * 60 + m); return [r.agora?.titulo, r.depois?.titulo]; };
     expect([em(8, 30), em(10), em(12), em(20), em(21)]).toEqual([[undefined, "b"], ["b", "Judô"], [undefined, "Judô"], ["Judô", undefined], [undefined, undefined]]);
+  });
+  it("o que sobrou: de manhã, o do último plano; à noite, também o de hoje", () => {
+    const ontem: Roteiro = { ...plano([bloco("Ler", "08:00", "09:00", { tipo: "outro" }), bloco("b", "09:00", "10:00", { tarefa: 1 }), bloco("c", "10:00", "11:00", { tarefa: 2 }), bloco("d", "11:00", "12:00", { tipo: "projeto", projeto: 7 }), bloco("e", "12:00", "13:00", { feito: true }), bloco("f", "13:00", "14:00", { levado: true }), bloco("g", "14:00", "15:00", { tarefa: 3 })]), dia: "2026-12-22" };
+    const hoje = plano([bloco("h", "08:00", "09:00", { tarefa: 3 }), bloco("i", "21:00", "22:00", { tipo: "outro" }), bloco("j", "09:00", "10:00", { tarefa: 4, levado: true })]);
+    // A 2 já foi feita, o passo 7 já foi fechado e a 3 já está no plano de hoje: não são mais sobras.
+    const d = { ...dados([tarefa(1), tarefa(2, { feita: true, prazo: HOJE }), tarefa(3, { prazo: HOJE }), tarefa(4, { prazo: HOJE }), tarefa(5, { prazo: "2026-12-20" }), tarefa(6, { prazo: "2026-12-30" })]), projetos: { em: 1, tarefas: [] } };
+    const em = (h: number) => { const s = sobras(d, [hoje, ontem], h * 60); return [s.para, s.itens.map((x) => x.titulo)]; };
+    expect(em(9)).toEqual([HOJE, ["Ler", "b"]]);
+    expect(em(20)).toEqual(["2026-12-24", ["h", "Ler", "b", "T5"]]);
+    expect(sobras(d, [{ ...hoje, estado: "proposta" }], 20 * 60).itens.map((x) => x.titulo)).toEqual(["T5", "T3", "T4"]);
+    const d2 = montarDia(d, [hoje], HOJE);
+    expect([d2.linha.map((m) => m.titulo), numeros(d2.lista)]).toEqual([["h", "i"], [5, 2]]); // o levado some de hoje
   });
   it("dias e durações por extenso", () => {
     expect([maisDias("2026-12-31", 1), nomeDoDia("2026-12-22", HOJE), nomeDoDia(HOJE, HOJE), nomeDoDia("2026-12-24", HOJE), nomeDoDia("2026-12-25", HOJE), nomeDoDia("2027-01-02", HOJE)]).toEqual(["2027-01-01", "ontem", "hoje", "amanhã", "sex 25/12", "sáb 02/01/2027"]);

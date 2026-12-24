@@ -54,9 +54,12 @@ Peça "me organiza" ou "o que eu faço hoje?". Ela escolhe de 1 a 3 coisas, da l
 
 - Na tela dá para mover, tirar e marcar como feito. Marcar um item que veio da lista também conclui a tarefa.
 - Um compromisso novo por cima de um item aparece como conflito.
-- No resumo da semana sai quanto do planejado foi feito.
+- **A proposta anda com o relógio:** sem resposta, os horários dela mudam sozinhos conforme o dia passa. O plano aprovado só muda com você: **Encaixar no resto do dia** leva o que atrasou para os espaços livres.
+- **Fechar o dia:** o que não foi feito vai para amanhã, volta para a lista ou é dado como feito, com um clique. Se sobrou algo, às 21h chega um aviso no sino, sem voz.
+- **Esvaziar a cabeça:** conte tudo de uma vez, fora de ordem. Ela separa em tarefas, rotinas, contas e compromissos, e pede um só Aprovar para as tarefas (`skills/esvaziar-a-cabeca`).
+- No resumo da semana sai quanto do planejado foi feito e o próximo passo de cada projeto.
 - As tarefas dos projetos são copiadas enquanto o OpenProject está ligado, para valer com ele desligado: a cada 10 minutos, depois de uma mudança pela conversa e antes de desligar.
-- **Para o HUD:** `roteiros`, no estado, traz hoje e amanhã. O clique vai para `/motor/roteiro`, com `dia`, `acao` (`aprovar`, `descartar`, `feito`, `desfazer`, `tirar`, `mover`), `id` e `de` (hora nova). `incluir` põe uma `tarefa` ou um passo de `projeto`, pelo número, no primeiro espaço livre, com `minutos`.
+- **Para o HUD:** `roteiros`, no estado, traz hoje e amanhã. O clique vai para `/motor/roteiro`, com `dia`, `acao` (`aprovar`, `descartar`, `feito`, `desfazer`, `tirar`, `mover`, `levar`, `reajustar`), `id` e `de` (hora nova). `levar` passa o item, ou todos os que sobraram, para o dia `para`; `reajustar` encaixa o que atrasou no resto do dia. `incluir` põe uma `tarefa` ou um passo de `projeto`, pelo número, no primeiro espaço livre, com `minutos`.
 
 ## Painel Tarefas
 
@@ -64,7 +67,8 @@ Peça "me organiza" ou "o que eu faço hoje?". Ela escolhe de 1 a 3 coisas, da l
 
 - `/motor/tarefa`: `acao` (`adicionar`, `editar`, `concluir`, `reabrir`, `apagar`), `numero` e os campos que mudam;
 - `/motor/vencimento`: `acao` (`resolver`, `reabrir`), `numero` e `data`;
-- `/motor/roteiro`, acima.
+- `/motor/roteiro`, acima;
+- `/motor/refeicao`: com `texto` e `refeicao`, devolve o que entendeu e um `codigo`; só com o `codigo`, grava na Nutrição. Alimento que não estiver na base não é gravado.
 
 Concluir uma tarefa em qualquer lugar marca o item dela no plano e tira o lembrete dela do sino.
 
@@ -145,6 +149,7 @@ O Claude Code também guarda uma cópia das conversas em `~/.claude/projects/`, 
 | `lembretes.ts`, `avisos.ts` | Lembretes e vencimentos pela conversa; os avisos na hora certa |
 | `compromissos.ts` | Compromisso novo: confere conflitos e monta o link da Google Agenda |
 | `lista.ts`, `telaDoDia.ts` | Mudar a lista de tarefas, pela conversa e pelo painel; o que o painel Tarefas mostra |
+| `refeicoes.ts` | As refeições da Nutrição: ler as do dia e anotar uma |
 | `dia.ts`, `roteiro.ts`, `encaixe.ts` | O dia que vai com a mensagem; o plano do dia; a conta dos horários |
 | `correio.ts`, `plano.ts` | E-mails, só de leitura; uso do plano do Claude |
 | `aberto.ts` | O Claude aberto antes da pergunta |
@@ -186,11 +191,11 @@ podman logs --tail 50 openproject     # mensagens, se algo falhar
 ```bash
 cd ~/projeto_cortana/motor
 npm test                        # sem IA, dados inventados
-npm run comportamento           # 28 perguntas ao Claude, dados inventados; gasta um pouco do plano
+npm run comportamento           # 31 perguntas ao Claude, dados inventados; gasta um pouco do plano
 npm run comportamento -- 4 11   # só os casos 4 e 11
 ```
 
-Rode `comportamento` só depois de mudar o modelo, as instruções, os guias ou as ferramentas. Referência de 24/12/2026: 28 de 28, o equivalente a US$ 0,41 em preço de API, dentro do plano.
+Rode `comportamento` só depois de mudar o modelo, as instruções, os guias ou as ferramentas. Referência de 24/12/2026: 30 de 31 na rodada inteira, e a que falhou ("fechar o dia") passou depois de acertar as instruções. Equivalente a US$ 0,42 em preço de API, dentro do plano.
 
 ## Instalar de novo
 

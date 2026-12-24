@@ -2,9 +2,7 @@
 // próximos passos dos projetos em uma leitura só, para a tela ou em texto. Não usa IA. O que não
 // puder ser lido vem dizendo que não foi lido, para uma falha nunca parecer um dia livre.
 
-import { readFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import { maisDias, maiuscula, minutos, minutosDe, montarDia, nomeDoDia, porExtenso, quandoVence, REFEICOES, type DiaNaTela, type Momento, type Refeicoes, type Roteiro, type Tarefa, type Vencimento } from "../frontend/src/motor/tarefas.ts";
+import { maisDias, maiuscula, minutos, minutosDe, montarDia, nomeDoDia, porExtenso, quandoVence, REFEICOES, sobras, type DiaNaTela, type Momento, type Refeicoes, type Roteiro, type Tarefa, type Vencimento } from "../frontend/src/motor/tarefas.ts";
 import type { Dia } from "./dia.ts";
 import { hora } from "./encaixe.ts";
 import { limpar, rodar as rodarScript, TAREFAS } from "./ferramentas.ts";
@@ -39,11 +37,13 @@ export function diaEmTexto(dados: DiaNaTela, roteiros: Roteiro[], quando: "hoje"
     .flatMap(([r]) => (comida?.planejadas ?? []).filter((x) => x.dia === dia && x.nome === r).map((x) => `${maiuscula(r)}: ${x.prato}`));
   const parte = (titulo: string, itens: string[]) => itens.length ? `**${titulo}**\n${itens.map((i) => `- ${i}`).join("\n")}` : "";
   const emLinha = (m: Momento) => `${m.de}${m.ate ? ` às ${m.ate}` : ""}: ${m.titulo}${m.lugar ? ` [${m.lugar}]` : ""}${m.conflito ? " (um compromisso entrou neste horário)" : ""}${m.passo ? `. Comece por: ${m.passo}` : ""}`;
+  const ficou = dia === hoje ? sobras(dados, roteiros, minutosDe(agora)).itens.filter((s) => s.dia < hoje) : [];
   const falta = [
     diaTodo.length ? `O dia todo: ${diaTodo.join(", ")}.` : "",
     parte("Horários", linha.filter((m) => !m.feito && !(proposta && m.bloco) && !(m.tipo === "compromisso" && acabou(m))).map(emLinha)),
     parte(`Para ${nome}`, [...vencem.filter((v) => !v.resolvido).map((v) => `${v.nome} (${quandoVence(v, hoje)})`),
       ...lista.filter((t) => !t.feita).map((t) => `${t.descricao}${t.prazo && t.prazo < hoje ? ` (atrasada, era ${nomeDoDia(t.prazo, hoje)})` : ""}`)]),
+    ficou.length ? parte(`Ficou de ${nomeDoDia(ficou[0].dia, hoje)}`, ficou.map((s) => s.titulo)) : "",
     parte("Projetos", passos.map((p) => `${p.titulo} (${p.projeto}, ${p.prazo! < hoje ? "venceu" : "até"} ${nomeDoDia(p.prazo!, hoje)})`)),
     parte("Rotina", repetem.filter((t) => !t.feita).map((t) => t.descricao)),
     parte("Refeições", pratos),
@@ -55,28 +55,4 @@ export function diaEmTexto(dados: DiaNaTela, roteiros: Roteiro[], quando: "hoje"
     outras.length && `Há ${outras.length === 1 ? "outra tarefa aberta" : `outras ${outras.length} tarefas abertas`}, para outro dia ou sem data.`,
     proposta ? parte("Proposta de plano, esperando o seu sim em Tarefas", linha.filter((m) => m.bloco && !acabou(m)).map(emLinha)) || "Há uma proposta de plano esperando o seu sim, em Tarefas." : !roteiro && `Ainda não há plano para ${nome}. Diga "me organiza", e eu monto.`,
   ].filter(Boolean).join("\n\n");
-}
-
-/** O que foi comido hoje e o que está planejado, pela API da Nutrição, com a chave da Cortana. Só lê. */
-export async function lerRefeicoes(dias: string[]): Promise<Refeicoes> {
-  const ler = async (rota: string) => {
-    const chaveDela = await readFile(`${process.env.MEAL_PLANNER_SEGREDOS || `${homedir()}/.config/cortana/meal-planner`}/cortana.token`, "utf-8");
-    const r = await fetch(`http://127.0.0.1:${process.env.MEAL_PLANNER_PORTA || 5180}/api/${rota}`, { headers: { authorization: `Bearer ${chaveDela.trim()}` }, redirect: "error", signal: AbortSignal.timeout(4_000) });
-    if (r.status === 404) return { refeicoes: [] }; // semana sem planejamento
-    if (!r.ok) throw new Error(`erro ${r.status}`);
-    return r.json() as Promise<any>;
-  };
-  try {
-    // Os 7 dias podem cair em duas semanas do planejamento.
-    const [d, ...semanas] = await Promise.all([ler(`registro?data=${dias[0]}`), ler(`plano?semana=${dias[0]}`), ler(`plano?semana=${dias.at(-1)}`)]);
-    const planejadas = new Map(semanas.flatMap((s) => s.refeicoes).filter((m) => dias.includes(m.data)).map((m) => [m.id, { dia: m.data, nome: m.tipo, prato: limpar(m.nome) }]));
-    return {
-      agora: d.agora, hoje: d.refeicoes.map((r: any) => ({ nome: r.refeicao, itens: r.itens.map((i: any) => limpar(i.nome)) })), planejadas: [...planejadas.values()],
-      ...(d.itens && { total: { kcal: d.total.kcal, proteina: d.total.proteina, faltam: !!(d.total.faltam.kcal || d.total.faltam.proteina) } }),
-      metas: d.metas.map((m: any) => ({ nutriente: m.nutriente, texto: m.texto, situacao: m.situacao })),
-    };
-  } catch (erro) {
-    console.warn(`Refeições: ${(erro as Error).message}`);
-    return { falha: "A Nutrição está desligada ou não respondeu." };
-  }
 }

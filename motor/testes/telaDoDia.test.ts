@@ -11,7 +11,8 @@ import { rodar, TAREFAS } from "../ferramentas.ts";
 import { VENCIMENTOS } from "../lembretes.ts";
 import { OpenProject } from "../openproject.ts";
 import { criarMotor } from "../servidor.ts";
-import { diaEmTexto, lerODia, lerRefeicoes } from "../telaDoDia.ts";
+import { Anotador, lerRefeicoes } from "../refeicoes.ts";
+import { diaEmTexto, lerODia } from "../telaDoDia.ts";
 
 const pasta = `${mkdtempSync(`${tmpdir()}/tela-`)}/`;
 Object.assign(process.env, { CORTANA_TAREFAS: `${pasta}tarefas.json`, CORTANA_VENCIMENTOS: `${pasta}vencimentos.json`, CORTANA_AGENDA: "/nao-existe", CORTANA_GMAIL: "/nao-existe", MEAL_PLANNER_SEGREDOS: pasta }); // nunca os dados de verdade
@@ -69,6 +70,8 @@ test("o dia em texto traz só o que falta, com o plano, e nunca esconde uma falh
   assert.match(proposto, /Motor \(Braço, até hoje\)[\s\S]*Há outras 2 tarefas abertas[\s\S]*\n\n\*\*Proposta de plano, esperando o seu sim em Tarefas\*\*\n- 10:00 às 11:00: Relatório\. Comece por: abrir o arquivo\n- 16:00 às 17:00: Motor[^\n]+$/);
   assert.doesNotMatch(proposto.split("**Proposta")[0], /Relatório|16:00/); // enquanto é proposta, não conta como horário
   assert.match(diaEmTexto(dados, plano("proposta"), "hoje", new Date(2026, 11, 24, 18, 0)), /Há uma proposta de plano esperando o seu sim, em Tarefas\.$/); // os horários dela já passaram
+  const comSobra = diaEmTexto(dados, [...plano("aprovado"), { ...plano("aprovado")[0], dia: "2026-12-23", blocos: [{ id: "o", de: "09:00", ate: "10:00", titulo: "Lavar o carro", tipo: "outro" }] }], "hoje", AGORA);
+  assert.match(comSobra, /atrasada, era ontem\)\n\n\*\*Ficou de ontem\*\*\n- Lavar o carro\n\n\*\*Projetos/);
   const amanha = diaEmTexto({ ...dados, projetos: undefined }, [], "amanha", AGORA);
   assert.equal(amanha, ["Sexta-feira, 25 de dezembro: 0 de 1 feitas.", "**Horários**\n- 20:00 às 24:00: Ceia", "**Rotina**\n- Estudar", "**Refeições**\n- Almoço: Peixe", "Há outras 3 tarefas abertas, para outro dia ou sem data.", "Ainda não há plano para amanhã. Diga \"me organiza\", e eu monto."].join("\n\n"));
   const vazio: DiaNaTela = { hoje: dados.hoje, agenda: { em: AGORA.getTime(), compromissos: [] }, tarefas: [] };
@@ -96,7 +99,24 @@ test("refeições: o comido hoje, o planejado nas duas semanas, e a Nutrição d
   const porta = process.env.MEAL_PLANNER_PORTA;
   process.env.MEAL_PLANNER_PORTA = "1";
   assert.deepEqual(await lerRefeicoes(["2026-12-24"]), { falha: "A Nutrição está desligada ou não respondeu." });
+  await assert.rejects(new Anotador().entender("1 ovo", "ceia"), /desligada/);
   process.env.MEAL_PLANNER_PORTA = porta;
+});
+
+test("anotar uma refeição: mostra o que entendeu, e só grava o que mostrou, uma vez", async () => {
+  const a = new Anotador(), item = (mais = {}) => ({ refeicao: "almoço", nome: "Ovo", texto: "2 unidades (100 g)", kcal: 145.6, ...mais });
+  respostas = { "registro/frase": { precisa_confirmar: true, codigo: "abc", avisos: ["Em \"x\", não considerei \"y\"."], efeito_previsto: { data: "2026-12-23", itens: [item(), item({ refeicao: "jantar", nome: "Pão", kcal: null })] } }, "pendencias/abc/confirmar": { efetivado: true } };
+  assert.deepEqual(await a.entender("2 ovos e pão no jantar", "almoço", "2026-12-24"), { codigo: "abc", notas: ["Em \"x\", não considerei \"y\"."],
+    itens: ["Ovo, 2 unidades (100 g), 146 kcal (ontem)", "Pão, 2 unidades (100 g), sem valor de calorias (Jantar, ontem)"] });
+  await assert.rejects(a.gravar("outro"), /não vale mais/); // um pedido da conversa não é aprovado por aqui
+  await a.gravar("abc");
+  await assert.rejects(a.gravar("abc"), /já foi gravado/);
+  respostas = { "registro/frase": { registrado: false, perguntas: [{ pergunta: "Quanto de Banana?" }] } };
+  assert.deepEqual(await a.entender("banana", "almoço"), { itens: [], notas: ["Quanto de Banana?"] });
+  respostas = { "registro/frase": { registrado: false, perguntas: [] } };
+  assert.deepEqual((await a.entender("oi", "almoço")).notas, ["Não achei nenhum alimento nessa frase."]);
+  respostas = {};
+  await assert.rejects(a.entender("oi", "almoço"), /^Error: não há$/); // a recusa da Nutrição chega como veio
 });
 
 test("no motor: ler, mudar e fazer hoje pela tela", async () => {
@@ -119,6 +139,7 @@ test("no motor: ler, mudar e fazer hoje pela tela", async () => {
     assert.equal(await clicar("mensagem", { id: "pergunta-1", texto: "O que eu tenho que fazer hoje?" }), 202);
     while (m.estado().execucao) await new Promise((ok) => setTimeout(ok, 20));
     assert.match(m.estado().mensagens.at(-1)!.texto, /0 de 2 feitas\.\n\nA agenda ainda não foi configurada[\s\S]*\*\*Para hoje\*\*\n- Luz \(vence hoje\)\n- Ler\n/);
+    assert.equal(await clicar("refeicao", { texto: "1 ovo", refeicao: "almoço" }), 409); // sem a Nutrição instalada
     const incluir = (mais: object) => clicar("roteiro", { acao: "incluir", dia: amanha, minutos: 30, ...mais });
     assert.deepEqual([await incluir({}), await incluir({ tarefa: 1, projeto: 2 }), await incluir({ tarefa: 1, minutos: 5 }), await incluir({ tarefa: 1 }), await incluir({ tarefa: 1 })], [400, 400, 400, 200, 409]);
     assert.deepEqual(m.estado().roteiros.map((r) => [r.estado, r.blocos[0].titulo, r.blocos[0].de]), [["aprovado", "Ler", "08:00"]]);

@@ -4,12 +4,13 @@
 
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { GOOGLE_AGENDA } from "../configuracao";
-import { agoraEDepois, chave, duracao, maisDias, maiuscula, minutos, minutosDe, montarDia, nomeDoDia, podeMarcar, porExtenso, porProjeto, quandoVence, type Bloco, type DiaNaTela, type Momento, type Tarefa, type Vencimento } from "../motor/tarefas";
+import { agoraEDepois, chave, duracao, maisDias, maiuscula, minutos, minutosDe, montarDia, NOITE, nomeDoDia, podeMarcar, porExtenso, porProjeto, quandoVence, sobras, type Bloco, type DiaNaTela, type Momento, type Tarefa, type Vencimento } from "../motor/tarefas";
 import type { Cortana } from "../usarCortana";
 import { marcaDa, marcaDoVencimento, usarDia, type Fazer } from "../usarDia";
-import { EditarTarefa, Marcar, NovaTarefa } from "./CamposDaTarefa";
+import { EditarTarefa, Esvaziar, Marcar, NovaTarefa } from "./CamposDaTarefa";
 import { Projetos, Refeicoes } from "./EmVolta";
 import { Mostrador } from "./Mostrador";
+import { Sobras } from "./Sobras";
 
 const semFeira = (dia: string) => porExtenso(dia).replace("-feira", "");
 /** Abre a Google Agenda no dia: é lá que um compromisso muda. */
@@ -34,14 +35,22 @@ export function Tarefas({ cortana, esfera, estado, aoEscrever, aoFechar }: Props
     setEscolhido(qual); setAberta(undefined); setFoco(undefined);
     painel.current!.querySelectorAll(".coluna, .lista").forEach((e) => { e.scrollTop = 0; }); // outro dia, desde o começo
   };
-  const pedirPlano = () => void cortana.enviar(roteiro ? `Refaça o plano de ${nomeDoDia(dia, hoje)} com o que mudou.` : `Me organiza: monte o plano de ${nomeDoDia(dia, hoje)}.`);
+  // À noite, montar o dia de hoje já não serve: o plano que falta é o de amanhã.
+  const noite = minuto >= NOITE, alvo = ehHoje && noite ? amanha : dia, temPlano = roteiros.some((r) => r.dia === alvo);
+  const pedirPlano = () => void cortana.enviar(temPlano ? `Refaça o plano de ${nomeDoDia(alvo, hoje)} com o que mudou.` : `Me organiza: monte o plano de ${nomeDoDia(alvo, hoje)}.`);
+  const sobrou = useMemo(() => sobras(d, roteiros, minuto), [d, roteiros, minuto]);
+  const passaram = ehHoje && !noite && !proposta ? linha.filter((m) => m.bloco && !m.feito && (m.conflito || minutos(m.ate!) <= minuto)).length : 0;
   // O que não foi lido nunca pode parecer um dia livre.
   const semVencimentos = d.vencimentos && "falha" in d.vencimentos && d.vencimentos.falha, incompleto = !dados || !!d.agenda.falha || !Array.isArray(d.tarefas) || !!semVencimentos;
+  const listaVazia = Array.isArray(d.tarefas) && !d.tarefas.some((t) => !t.feita);
   const vazio = !linha.length && !vencem.length && !lista.length && !repetem.length && !diaTodo.length;
   const noPlano = new Set(roteiro?.blocos.map((b) => b.projeto).filter(Boolean));
   const [projeto] = porProjeto((d.projetos?.tarefas ?? []).filter((p) => !noPlano.has(p.numero)), hoje);
   const vence = vencem.find((v) => !v.resolvido), solta = [...lista, ...repetem].find((t) => !t.feita);
-  const sugestao = vence ? { titulo: vence.nome, de: maiuscula(quandoVence(vence, hoje)) + "." } : solta ? { titulo: solta.descricao, de: "É a próxima da sua lista." } : projeto && { titulo: projeto.passos[0].titulo, de: `É o próximo passo de ${projeto.nome}.` };
+  const primeiro = semana[1].linha.find((m) => !m.feito);
+  const sugestao = noite && !sobrou.itens.length ? { titulo: "Nada mais por hoje", de: primeiro ? `Amanhã começa às ${primeiro.de}, com ${primeiro.titulo}.` : "Amanhã ainda não tem nada marcado." }
+    : listaVazia && !vence && !projeto ? { titulo: "Sua lista está vazia", de: "Esvazie a cabeça aqui, e eu monto o seu dia." }
+    : vence ? { titulo: vence.nome, de: maiuscula(quandoVence(vence, hoje)) + "." } : solta ? { titulo: solta.descricao, de: "É a próxima da sua lista." } : projeto && { titulo: projeto.passos[0].titulo, de: `É o próximo passo de ${projeto.nome}.` };
   const conversando = !ligada || !!cortana.ativa || cortana.conversa.pendentes.some((p) => !p.erro);
 
   const marcarBloco = (b: Bloco) => (feito: boolean) => void fazer("roteiro", { dia, acao: feito ? "feito" : "desfazer", id: b.id }, [b.id, feito]);
@@ -124,15 +133,16 @@ export function Tarefas({ cortana, esfera, estado, aoEscrever, aoFechar }: Props
             <Mostrador linha={linha} proposta={proposta} minuto={ehHoje ? minuto : undefined} foco={foco} aoFocar={setFoco}
               aoEscolher={(id) => document.getElementById(id)?.scrollIntoView({ block: "center", behavior: "smooth" })}
               grande={ehHoje ? agora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : `${dia.slice(8)}/${dia.slice(5, 7)}`}
-              pequeno={total ? feitas === total ? "tudo feito" : `${feitas} de ${total} feitas` : compromissos ? `${compromissos} na agenda` : incompleto ? "" : "nada marcado"}
+              pequeno={total ? feitas === total ? ehHoje && noite ? "dia fechado" : "tudo feito" : `${feitas} de ${total} feitas` : compromissos ? `${compromissos} na agenda` : incompleto ? "" : "nada marcado"}
               rotulo={`${maiuscula(nomeDoDia(dia, hoje))}: ${compromissos} na agenda, ${feitas} de ${total} feitas.`}>{esfera}</Mostrador>
             <div className="estado">{estado}</div>
             {dados && <Cartao linha={linha.filter((m) => !proposta || !m.bloco)} sugestao={sugestao} incompleto={incompleto} vazio={vazio} minuto={ehHoje ? minuto : undefined} marcar={marcar} desligado={!ligada} />}
-            {dados && planejavel && !proposta && <button type="button" className={roteiro ? "discreto montar" : "discreto aprovar montar"} disabled={conversando} onClick={pedirPlano}>{roteiro ? "Refazer o plano" : "Montar meu dia"}</button>}
+            {dados && planejavel && !proposta && (alvo === dia || !temPlano) && !(listaVazia && !projeto) && <button type="button" className={temPlano ? "discreto montar" : "discreto aprovar montar"} disabled={conversando} onClick={pedirPlano}>{temPlano ? "Refazer o plano" : alvo === dia ? "Montar meu dia" : "Montar o dia de amanhã"}</button>}
           </div>
           <div className="em-volta">
-            {d.refeicoes && <Refeicoes key={dia} comida={d.refeicoes} dia={dia} hoje={hoje} aoEscrever={aoEscrever} />}
-            {dados && <Projetos projetos={d.projetos} dia={dia} hoje={hoje} planejavel={planejavel} noPlano={noPlano} desligado={ocupado || !ligada} fazer={fazer} />}
+            {d.refeicoes && <Refeicoes key={dia} comida={d.refeicoes} dia={dia} hoje={hoje} desligado={!ligada} fazer={fazer} aoEscrever={aoEscrever} />}
+            {dados && <Projetos projetos={d.projetos} dia={dia} hoje={hoje} planejavel={planejavel} noPlano={noPlano} desligado={ocupado || !ligada} fazer={fazer}
+              aoDividir={conversando ? undefined : (p) => void cortana.enviar(`Divida "${p.titulo}" (#${p.numero}, do projeto ${p.projeto}) em passos pequenos, de até 1 hora cada.`)} />}
           </div>
         </div>
 
@@ -152,12 +162,14 @@ export function Tarefas({ cortana, esfera, estado, aoEscrever, aoFechar }: Props
             </section>
           )}
 
+          {ehHoje && <Sobras {...sobrou} hoje={hoje} desligado={ocupado || !ligada} fazer={fazer} />}
           {(d.agenda.falha ?? d.agenda.aviso) && <p className="alerta">{d.agenda.falha ?? d.agenda.aviso}</p>}
           {diaTodo.length > 0 && <p className="dia-todo">O dia todo: {diaTodo.join(", ")}</p>}
           {linha.length > 0 && (
             <section>
               <h3>Horários<small className="legenda"><i className="ponto agenda" />agenda<i className="ponto fazer" />a fazer</small></h3>
               {!proposta && roteiro?.foco && <p className="foco">{roteiro.foco}</p>}
+              {passaram > 0 && <p className="passaram">{passaram === 1 ? "1 item do plano perdeu a hora." : `${passaram} itens do plano perderam a hora.`}<button type="button" className="discreto" disabled={ocupado || !ligada} onClick={() => void fazer("roteiro", { dia, acao: "reajustar" })}>Encaixar no resto do dia</button></p>}
               <ol className="linha">
                 {linha.slice(0, ehHoje ? antes : undefined).map(momento)}
                 {ehHoje && <li className="agora" aria-hidden="true"><time>{agora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</time><i /></li>}
@@ -171,8 +183,9 @@ export function Tarefas({ cortana, esfera, estado, aoEscrever, aoFechar }: Props
           {semVencimentos && <p className="alerta">Os vencimentos não foram lidos: {semVencimentos}</p>}
           {vencem.length + lista.length > 0 && <section><h3>Para {nomeDoDia(dia, hoje)}</h3><ul className="linha">{vencem.map(doVencimento)}{lista.map(daLista)}</ul></section>}
           {repetem.length > 0 && <section><h3>Rotina</h3><ul className="linha">{repetem.map(daLista)}</ul></section>}
-          {!incompleto && vazio && <p className="vazio">Nada marcado para {nomeDoDia(dia, hoje)}.<br />Escreva uma tarefa acima{planejavel && " ou peça para eu montar o seu dia"}.</p>}
+          {!incompleto && vazio && !listaVazia && <p className="vazio">Nada marcado para {nomeDoDia(dia, hoje)}.<br />Escreva uma tarefa acima{planejavel && " ou peça para eu montar o seu dia"}.</p>}
           {outras.length > 0 && <details><summary>Outras tarefas: {outras.length}</summary><ul className="linha">{outras.map(daLista)}</ul></details>}
+          {ehHoje && Array.isArray(dados?.tarefas) && <Esvaziar vazia={listaVazia} desligado={conversando} aoMandar={(texto) => void cortana.enviar(texto)} />}
         </div>
       </div>
     </section>

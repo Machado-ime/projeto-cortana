@@ -26,9 +26,11 @@ O dia inteiro em uma tela, sem usar IA. Aqui, cada clique já é a aprovação.
 - **Em volta da esfera:** o dia, das 6h à meia-noite. Por fora, a agenda; por dentro, o que há para fazer. Embaixo, o que fazer agora e o que vem depois.
 - **Nova tarefa:** escreva como fala, "dentista sexta 14h" ou "estudar controle toda segunda". O dia, a hora do aviso e a repetição aparecem antes de guardar; toque em um deles para devolvê-lo ao texto. Em "aula das 14h às 15h", ela avisa às 14h.
 - **Horários, Para hoje e Rotina:** marque o que fez. Toque no nome para mudar, apagar ou achar um horário livre no dia. Um compromisso abre na Google Agenda, que é onde ele muda.
-- **Montar meu dia:** pede o plano pela conversa. A proposta espera na tela o seu Aprovar.
-- **Refeições:** o que foi registrado e o que está planejado na Nutrição. **Registrar** começa a frase na conversa.
-- **Projetos:** os próximos passos, de quando o OpenProject esteve ligado pela última vez. **Fazer hoje** põe um deles no plano.
+- **Esvaziar a cabeça:** escreva ou fale tudo o que tem para fazer, fora de ordem. Ela devolve a lista separada para o seu Aprovar. É por onde começar.
+- **Montar meu dia:** pede o plano pela conversa. A proposta espera na tela o seu Aprovar. A partir das 20h, o botão monta o dia de amanhã.
+- **Ficou para trás:** o que passou da hora ou sobrou de ontem. **Encaixar no resto do dia**, **Levar tudo para amanhã** ou resolva um por um.
+- **Refeições:** o que foi registrado e o que está planejado na Nutrição. **Anotar** abre um campo ali mesmo: "2 ovos e 1 pão francês". Ela mostra o que entendeu, e **Gravar** guarda.
+- **Projetos:** os próximos passos, de quando o OpenProject esteve ligado pela última vez. **Fazer hoje** põe um deles no plano; toque no nome para dividi-lo em passos menores.
 
 Em cima, os próximos 7 dias. O que não pôde ser lido aparece como falha, nunca como um dia livre.
 

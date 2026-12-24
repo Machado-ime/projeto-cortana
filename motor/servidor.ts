@@ -33,14 +33,17 @@ import { Transcricao } from "./ouvir.ts";
 import { pesquisar } from "./pesquisa.ts";
 import { ACOES, ATIVIDADES_DO_ROTEIRO, ferramentasDoRoteiro, Roteiros, tituloDoPedido } from "./roteiro.ts";
 import { avisosDoPlano, lerPlano, type Plano } from "./plano.ts";
+import { Anotador, lerRefeicoes } from "./refeicoes.ts";
 import { arrumarSemana, Despertador, SEMANA, temFalha } from "./resumo.ts";
 import { Sistema } from "./sistema.ts";
-import { diaEmTexto, lerODia, lerRefeicoes } from "./telaDoDia.ts";
+import { REFEICOES } from "../frontend/src/motor/tarefas.ts";
+import { diaEmTexto, lerODia } from "./telaDoDia.ts";
 
 const ATIVIDADES: Record<string, string> = { ...ATIVIDADES_DA_LISTA, ...DOS_LEMBRETES, ...ATIVIDADES_DO_OPENPROJECT, ...ATIVIDADES_DO_ENCAIXE, ...ATIVIDADES_DO_CORREIO, ...ATIVIDADES_DO_ROTEIRO };
 const AQUI = fileURLToPath(new URL(".", import.meta.url));
 const MODELO = process.env.CORTANA_MODELO || "claude-sonnet-5-5";
 const LIMITE = 20_000; // caracteres por mensagem
+const FECHAR_O_DIA = 21; // a hora em que ela avisa do que ficou
 const DESCANSO = 4 * 3_600_000; // depois disso, o Claude recomeça com um resumo da conversa
 const MAXIMO_DE_PEDIDOS = 30; // por sessão do Claude, para o contexto não crescer sem fim
 
@@ -147,6 +150,7 @@ export function criarMotor({
   const guardaMeal = criarGuardaDoMealPlanner(aprovacoes, () => !!conversa.comAnexo);
   const dia = new Dia();
   const roteiros = new Roteiros(dados, dia);
+  const anotador = new Anotador();
   /** Ele mexeu na tarefa, pela conversa ou por um clique: o plano acompanha, e o lembrete dela sai do sino. */
   const daTarefa: Pick<Roteiros, "acompanhar"> = { acompanhar(numero, mudou) { roteiros.acompanhar(numero, mudou); avisos.daTarefa(numero); } };
   const abridor = abrir ?? (motor === query ? startup as Abrir : undefined);
@@ -368,12 +372,19 @@ export function criarMotor({
   }
 
   let mostrado = "";
-  /** Relê a agenda e avisa do que começa em até 15 minutos. */
+  /** Relê a agenda, põe a proposta de hoje em dia e avisa do que começa em até 15 minutos e, à noite, do que ficou. */
   async function conferirDia(agora = new Date()): Promise<void> {
     await dia.conferir(agora);
+    const hoje = agora.toLocaleDateString("en-CA");
+    // Com a pergunta aberta na conversa, o texto dela tem de continuar valendo.
+    if (!aprovacoes.lista().some((p) => p.titulo === tituloDoPedido(hoje))) roteiros.renovar(agora);
     const resumo = JSON.stringify([dia.resumo(agora, roteiros.aFazer(agora)), roteiros.ver(agora)]);
     if (resumo !== mostrado) { mostrado = resumo; avisar(); }
     for (const c of [...dia.chegando(agora), ...roteiros.comecando(agora)]) avisos.avisar({ ...c, tipo: "compromisso" }, agora);
+    const passou = roteiros.passou(agora);
+    if (!passou.length) avisos.doFechamento();
+    else if (agora.getHours() >= FECHAR_O_DIA) avisos.avisar({ id: `compromisso-fechar-${hoje}`, tipo: "compromisso", ate: new Date(agora).setHours(24, 0, 0, 0),
+      texto: `Para fechar o dia: ${passou.length === 1 ? "ficou 1 item" : `ficaram ${passou.length} itens`} do plano (${passou.join("; ")}). Em Tarefas, um clique leva para amanhã.` }, agora);
   }
 
   async function conferirResumo(agora = new Date()): Promise<void> {
@@ -404,7 +415,7 @@ export function criarMotor({
       const id = `${lido.erro ? "falha-" : ""}semana-${vez}`;
       if (!conversa.mensagens.some((m) => m.id === id)) {
         guardar(lido.erro ? { id, de: "aviso", texto: `O resumo da semana falhou: ${lido.erro}` }
-          : { id, de: "cortana", texto: [arrumarSemana(lido.texto), roteiros.placar(agora)].filter(Boolean).join("\n\n"), direto: "Faça o resumo da minha semana." });
+          : { id, de: "cortana", texto: [arrumarSemana(lido.texto), roteiros.placar(agora), roteiros.proximosPassos(agora)].filter(Boolean).join("\n\n"), direto: "Faça o resumo da minha semana." });
       }
       semanal.terminou();
     } finally {
@@ -579,12 +590,22 @@ export function criarMotor({
         const aberto = acao === "aprovar" || acao === "descartar" ? aprovacoes.lista().find((p) => p.titulo === tituloDoPedido(dia)) : undefined;
         if (aberto) return aprovacoes.encerrar(aberto.id, acao === "aprovar" ? "aprovado" : "negado") ? fim(200) : fim(410, "Esse pedido não vale mais.");
         try {
-          const tarefa = await roteiros.agir(dia, acao, { id: String(d.id), de: String(d.de) });
+          const tarefa = await roteiros.agir(dia, acao, { id: String(d.id), de: String(d.de), para: String(d.para) });
           avisos.doBloco(String(d.id));
+          if (!roteiros.passou().length) avisos.doFechamento();
           if (tarefa && acao === "feito") avisos.daTarefa(tarefa);
         } catch (erro) { return fim(409, (erro as Error).message); }
         avisar();
         return fim(200);
+      }
+      case "/motor/refeicao": { // primeiro mostra o que entendeu; o clique em Gravar é a aprovação
+        const { texto, refeicao, codigo } = d, nome = REFEICOES.find(([r]) => r === refeicao)?.[0];
+        if (!temMealPlanner()) return fim(409, "A Nutrição não está instalada.");
+        try {
+          if (typeof codigo === "string") { await anotador.gravar(codigo); return fim(200); }
+          if (typeof texto !== "string" || !texto.trim() || texto.length > 600 || !nome) return fim(400, "Pedido inválido.");
+          return entregar(await anotador.entender(texto, nome));
+        } catch (erro) { return fim(409, (erro as Error).message); }
       }
       case "/motor/escuta": { // o que a escuta fez, só em números: serve para descobrir por que ela não atendeu
         const { evento, ...dados } = d;

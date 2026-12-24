@@ -57,7 +57,7 @@ export async function descricaoDa(numero: number): Promise<string> {
 
 /** Os guias são as Skills do projeto, lidas na hora: há uma cópia só. */
 export const GUIAS = ["google-calendar", "google-calendar-daily-brief", "google-calendar-free-up-time", "google-calendar-group-scheduler",
-  "tarefas", "noticias", "resumo-da-manha", "pesquisa-com-fontes"] as const;
+  "tarefas", "esvaziar-a-cabeca", "noticias", "resumo-da-manha", "pesquisa-com-fontes"] as const;
 const lerGuia = (nome: string) => readFileSync(`${RAIZ}skills/${nome}/SKILL.md`, "utf-8").replace(/^---\n[\s\S]*?\n---\n/, "");
 
 const CORTANA = "mcp__cortana__";
