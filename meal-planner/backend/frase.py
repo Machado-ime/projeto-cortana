@@ -29,14 +29,14 @@ _REFEICOES = {"cafe da manha": "café da manhã", "cafe": "café da manhã", "de
               "lanche da tarde": "lanche", "lanche": "lanche", "lanchei": "lanche", "jantar": "jantar", "janta": "jantar", "jantei": "jantar", "ceia": "ceia", "ceei": "ceia"}
 _REFEICAO = re.compile(r"(?:\b(no|na|do|da|pro|pra|pela|para o|para a)\s+)?\b(cafe da manha|desjejum|colacao|almoco|lanche da tarde|lanche|jantar|janta|ceia|cafe"
                        r"|almocei|jantei|lanchei|ceei)\b(\s*:)?")
-_NOMES = "cafe da manha|desjejum|colacao|almoco|lanche da tarde|lanche|jantar|janta|ceia|cafe"
+_NOMES = "cafe[ ]da[ ]manha|desjejum|colacao|almoco|lanche[ ]da[ ]tarde|lanche|jantar|janta|ceia|cafe"  # [ ]: com re.X, um espaço solto não conta
 # "o mesmo de ontem no almoço", "a mesma janta de ontem", "repete o almoço de ontem", "almoço igual ao de ontem", "jantei o mesmo do almoço".
 _MESMO = re.compile(rf"""(?:\b(?:e|com|mais)\s+)?(?:(?:\b(?:no|na|o|a|meu|minha)\s+)?\b(?P<antes>{_NOMES})\s+(?=(?:foi\s+)?(?:[oa]\s+mesm|igual)))?(?:\bfoi\s+)?
     (?:\b(?:repet(?:e|i|ir)|repita)\s+(?=(?:[oa]\s+)?mesm))?(?:\b[oa]\s+)?
     \b(?P<jeito>mesm[oa]s?(?:\s+(?:coisas?|comida|refeicao|prato))?|igual(?:zinho)?(?:\s+ao)?|repet(?:e|i|ir)|repita)\b(?:\s+[oa]\b)?
     (?:\s+que\s+(?:eu\s+)?(?P<verbo>comi|almocei|jantei|lanchei|ceei|tomei)\b)?
-    (?:\s+(?:(?:do|da|no|na)\s+)?(?P<fonte>{_NOMES})\b)?
-    (?:\s+(?:de\s+)?(?P<dia>anteontem|ontem|hoje)\b(?:\s+(?:no|na|do|da)\s+(?P<depois>{_NOMES})\b)?)?""", re.X)
+    (?:\s+(?:que\s+)?(?:(?:do|da|no|na|o|a)\s+)?(?P<fonte>{_NOMES})\b)?
+    (?:\s+(?:(?:de|que)\s+)?(?P<dia>anteontem|ontem|hoje)\b(?:\s+(?:no|na|do|da)\s+(?P<depois>{_NOMES})\b)?)?""", re.X)
 _DIA = {"hoje": 0, "ontem": -1, "anteontem": -2}
 _ENFEITE = re.compile(r"\b(?:mais ou menos|cerca de|aproximadamente|quase|(?:um )?(?:pouco|pouquinho|bocado) de|bastante|uns|umas|alguns|algumas|comi|comendo|tomei|bebi|belisquei|"
                       r"provei|eu|tambem|so|ai|depois|entao|foi|foram|registr[ae]|anot[ae]|coloc[ae]|adicion[ae]|cortana|sobremesa(?=\s*:))\b")
@@ -338,6 +338,7 @@ class Leitor:
             r = r or {"termo": texto[ini:fim], "achados": [], "quantidade": None, "medida": None, "pediu": None, "trocou": False}
             escrito = texto[ini:fim].strip(" ,;.")
             saida.append({"ini": ini, "texto": escrito + ")" * (escrito.count("(") - escrito.count(")")), "refeicao": onde(ini), **r})
-        for c in copias:
-            c["refeicao"] = c["refeicao"] or onde(c["ini"])
+        for c in copias:  # em "jantei o mesmo de ontem no almoço", vai para o jantar; em "no café 2 ovos e o mesmo de ontem no almoço", fica no almoço
+            colada = next((d for p, d in reversed(ditas) if p < c["ini"] and not any(p < i["ini"] < c["ini"] for i in saida)), None)
+            c["refeicao"] = c["refeicao"] or (colada if c["depois"] else onde(c["ini"]))
         return {"itens": saida, "copias": copias, "dia": dias[0] if dias else None, "refeicao": ditas[0][1] if len({d for _, d in ditas}) == 1 else None}

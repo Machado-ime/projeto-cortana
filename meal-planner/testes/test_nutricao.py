@@ -460,11 +460,20 @@ ALMOCO, JANTAR = ["Arroz branco cozido", "Feijão carioca cozido"], ["Pão franc
     ("almocei o mesmo de ontem", ALMOCO, "almoço"), ("almoço igual ao de ontem", ALMOCO, "almoço"), ("no almoço foi o mesmo de ontem", ALMOCO, "almoço"), ("repete o almoço de ontem", ALMOCO, "almoço"),
     ("repetir o mesmo de ontem no almoço", ALMOCO, "almoço"), ("hoje o mesmo que almocei ontem", ALMOCO, "almoço"), ("almoço: o mesmo de ontem", ALMOCO, "almoço"),
     ("a mesma janta de ontem", JANTAR, "jantar"), ("o mesmo de ontem no jantar", JANTAR, "jantar"), ("jantei o mesmo de ontem no almoço", ALMOCO, "jantar"),
-    ("o mesmo do jantar de ontem no almoço", JANTAR, "almoço"), ("no jantar, o mesmo do almoço de ontem", ALMOCO, "jantar")])
+    ("o mesmo do jantar de ontem no almoço", JANTAR, "almoço"), ("no jantar, o mesmo do almoço de ontem", ALMOCO, "jantar"),
+    ("almocei o mesmo que ontem", ALMOCO, "almoço"), ("a mesma coisa que ontem", ALMOCO, "almoço"), ("jantei a mesma coisa que no almoço de ontem", ALMOCO, "jantar")])
 def test_o_mesmo_de_ontem(com_ontem, frase, nomes, refeicao):
     r = com_ontem.ler(frase)
     assert r["data"] == HOJE.isoformat() and [i["opcoes"][0]["nome"] for i in r["itens"]] == nomes
     assert {i["refeicao"] for i in r["itens"]} == {refeicao} and not any(i["duvida"] for i in r["itens"]) and "21/12/2026" in r["notas"][0]
+
+
+@pytest.mark.parametrize("frase,refeicao", [("o mesmo de ontem no café da manhã", "café da manhã"), ("o mesmo café da manhã de ontem", "café da manhã"), ("repete o café da manhã de ontem", "café da manhã"),
+                                            ("no café da manhã a mesma coisa que ontem", "café da manhã"), ("o mesmo de ontem no lanche da tarde", "lanche"), ("repetir o lanche da tarde de ontem", "lanche")])
+def test_o_mesmo_na_refeicao_de_nome_comprido(nut, frase, refeicao):
+    anotar(nut, "2 ovos", ONTEM, refeicao)
+    r = nut.ler(frase)
+    assert r["data"] == HOJE.isoformat() and [(i["texto"], i["refeicao"], i["duvida"]) for i in r["itens"]] == [("Ovo cozido", refeicao, None)]
 
 
 def test_o_mesmo_com_outras_coisas(com_ontem):
@@ -472,6 +481,9 @@ def test_o_mesmo_com_outras_coisas(com_ontem):
     assert [(i["opcoes"][0]["nome"], i["quantidade"], i["refeicao"]) for i in r["itens"]] == [("Banana-prata", 1, "jantar"), ("Pão francês", 2, "jantar"), ("Ovo cozido", 1, "jantar")]
     r = com_ontem.ler("no almoço o mesmo de ontem e no jantar 2 ovos")
     assert [(i["opcoes"][0]["nome"], i["refeicao"]) for i in r["itens"]] == [(n, "almoço") for n in ALMOCO] + [("Ovo cozido", "jantar")]
+    for frase, certo in [("no café da manhã 2 ovos e o mesmo de ontem no almoço", [("Ovo cozido", "café da manhã")] + [(n, "almoço") for n in ALMOCO]),
+                         ("o mesmo de ontem no almoço e no jantar 2 ovos", [(n, "almoço") for n in ALMOCO] + [("Ovo cozido", "jantar")])]:
+        assert [(i["opcoes"][0]["nome"], i["refeicao"]) for i in com_ontem.ler(frase)["itens"]] == certo
     assert [i["refeicao"] for i in com_ontem.ler("o mesmo de ontem", refeicao="jantar")["itens"]] == ["jantar"]  # a refeição escolhida na lista
     anotar(com_ontem, "o mesmo de ontem no almoço")
     assert [i["opcoes"][0]["nome"] for i in com_ontem.ler("jantei o mesmo do almoço")["itens"]] == ALMOCO  # o de hoje
