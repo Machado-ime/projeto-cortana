@@ -46,6 +46,8 @@ Continuam valendo as regras da especificação original do Meal Planner:
 Visão geral no [LEIA-ME](../LEIA-ME.md), dados em [DADOS.md](DADOS.md), origem dos valores em [FONTES.md](FONTES.md), testes e limitações em [RELATORIO.md](RELATORIO.md).
 
 - **A frase é lida por regras** (`backend/frase.py`), sem IA. Ela experimenta as divisões possíveis e fica com a que mais combina com alimentos conhecidos. O que não reconhece vira pergunta.
+- **"O mesmo de ontem no almoço"** (26/12/2026) vira os itens daquela refeição, para conferir antes de gravar, com os valores atuais de cada alimento. `Leitor.ler` devolve isso em `copias`, e `Nutricao._copiar` procura a refeição. Sem achar, pergunta. Vale na tela, em Tarefas e pela Cortana.
+- **O dia vira às 4h** (26/12/2026, escolha do Fernando): `Nutricao.hoje()`, só para o registro e as metas. O resto usa `Planner.hoje()`, o do calendário. Na tela, `DIA` e `HOJE`. Quem mandar a data do calendário antes das 4h recebe o dia anterior.
 - **A busca** (`backend/alimentos.py`) devolve a certeza de cada resultado: certa, provável ou duvidosa. A duvidosa sempre pergunta.
 - **O programa aprende** o alimento que ele escolhe para uma palavra. Se a primeira sugestão já era certa, só muda depois que a escolha se repete.
 - **Cada registro guarda uma cópia dos valores.** Mudar um alimento não muda o passado, a não ser que ele peça.

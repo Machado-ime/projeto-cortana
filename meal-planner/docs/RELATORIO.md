@@ -6,10 +6,11 @@ Feito em 22/12/2026, só com dados inventados.
 
 | Grupo | Resultado |
 |---|---|
-| Testes automáticos | 169 passando no total, 95 deles novos: tabela, busca, leitura de frases, registro, totais com valor faltando, alimentos do rótulo, medidas, receitas, metas, permissões, exportação, conversão do banco antigo e as ferramentas da Cortana |
+| Testes automáticos | 196 passando no total (em 26/12/2026), 122 deles da Nutrição: tabela, busca, leitura de frases, registro, totais com valor faltando, alimentos do rótulo, medidas, receitas, metas, permissões, exportação, conversão do banco antigo e as ferramentas da Cortana |
 | Leitura de frases | 137 frases escritas de jeitos diferentes. O que o programa não entende vira pergunta. Cada uma leva menos de 150 ms |
 | Tabela | 597 linhas da TACO comparadas com o PDF: iguais |
 | Tela | Conferida em um navegador automático, em tamanho de computador e de celular: registrar por frase, resolver dúvidas, cadastrar pelo rótulo, corrigir, desfazer, metas, receita com nutrientes. As nove abas abrem sem erro |
+| "O mesmo de ontem" e a virada às 4h | Em 26/12/2026, em um navegador automático e com dados inventados, em tamanho de computador e de celular, na página separada e pelo endereço dela na Cortana: copiar uma refeição, trocar a refeição pela lista, tirar um item, gravar e desfazer. A virada foi conferida com o relógio do programa em 1h |
 | Dentro da Cortana | Em 26/12/2026, as nove abas foram usadas do começo ao fim no centro da tela dela, em tamanho de computador e de celular: 135 conferências em um navegador automático, com dados inventados. Também com a Nutrição desligada e por um telefone de mentira, com e sem autorização. **Não testado em um telefone real** |
 | Cortana | As quatro ferramentas novas foram chamadas pela ponte, contra um servidor de teste. Pelo HUD, "comi 2 ovos e 1 pão francês" abriu o cartão com os itens certos, recusar não gravou nada, e a pergunta sobre o total do dia foi respondida certo. **Não testado pelo HUD:** aprovar um registro, cadastrar alimento e responder a uma dúvida da frase |
 
@@ -21,7 +22,8 @@ De passagem, corrigi um erro antigo da tela: abrir e salvar um item de "1.500 g"
 - Medidas caseiras são médias. O resultado é uma estimativa, não uma pesagem ([o que é aproximado](FONTES.md)).
 - Produto de marca precisa ser cadastrado uma vez, pelo rótulo. Não há consulta à internet nem código de barras.
 - No celular, a tela abre só por dentro da Cortana, em um aparelho autorizado.
-- Depois da meia-noite, o dia já é o seguinte. Para anotar no dia anterior, escolha a data ou escreva "ontem".
+- O dia do registro vira às 4h. Antes disso, "hoje" ainda é o dia anterior e "ontem" é o dia antes dele. O planejamento, a despensa e o histórico seguem o calendário.
+- "O mesmo de" entende hoje, ontem e anteontem, não os dias da semana.
 
 ## Planejamento, receitas e mercado
 

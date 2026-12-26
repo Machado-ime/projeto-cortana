@@ -64,7 +64,8 @@ export const plural = (n, um, varios) => `${num(n)} ${n === 1 ? um : varios}`;
 /** Lê "12,5" e "12.5". "2.200" são dois mil e duzentos, como a própria tela escreve. */
 export const lerNum = (t) => { const s = String(t).trim(); return s === "" ? null : Number(s.includes(",") || /^[1-9]\d{0,2}(\.\d{3})+$/.test(s) ? s.replaceAll(".", "").replace(",", ".") : s); };
 
-export let CAMPOS, HOJE = new Date().toLocaleDateString("sv-SE");
+/** HOJE é o do calendário, para o planejamento. DIA é o do registro, que só vira às 4h; o servidor confirma os dois. */
+export let CAMPOS, HOJE = new Date().toLocaleDateString("sv-SE"), DIA = new Date(Date.now() - 4 * 3_600_000).toLocaleDateString("sv-SE");
 export const opcoesDe = (lista, atual) => lista.map((x) => h("option", { value: x, selected: x === atual }, CAMPOS.unidades.includes(x) ? x : maiuscula(x)));
 export const seletor = (nome, lista, atual, extra = {}) => h("select", { name: nome, ...extra }, opcoesDe(lista, atual));
 export const campo = (rotulo, entrada, classe = "") => h("label", { className: classe }, rotulo, entrada);
@@ -97,7 +98,7 @@ export async function mostrar(vista, ainda = () => true) {
   naTela = vista;
   // A situação da IA não segura a tela: registrar comida não depende dela.
   const estado = ler("estado").then((e) => {
-    HOJE = e.hoje;
+    HOJE = e.hoje; DIA = e.dia_do_registro;
     $("ia").textContent = e.trabalhos.length ? "IA trabalhando" : DENTRO ? "" : e.ia.disponivel ? "IA local pronta" : "IA local desligada";
   }).catch(() => { $("ia").textContent = ""; });
   try {

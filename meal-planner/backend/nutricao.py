@@ -13,6 +13,7 @@ ROTULOS = {"kcal": "calorias", "proteina": "proteína", "gordura": "gordura", "c
 FONTES = {"taco": "TACO, 4ª edição (NEPA/UNICAMP)", "ibge": "IBGE, POF 2008-2009"}
 # Até que hora vale cada refeição quando a pessoa não diz qual foi.
 HORARIOS = [(time(4), "ceia"), (time(10), "café da manhã"), (time(11, 30), "colação"), (time(15), "almoço"), (time(18, 30), "lanche"), (time(21, 30), "jantar")]
+VIRADA = time(4)  # até esta hora, o registro ainda é do dia anterior: a ceia da meia-noite e meia fecha o dia
 LIMITE = {"g": 10_000, "ml": 10_000, "un": 200, "porção": 50}
 DIAS_DE_USO = 90
 # Sem dado na tabela e em quantidade que quase não conta: a receita avisa que não somou, mas não fica incompleta por isso.
@@ -135,6 +136,9 @@ class Cadastro:
             raise ErroRegra("Alimento não encontrado.", 404)
         return {**d, "medidas": self.medidas(codigo), "favorito": codigo in self.favoritos, "basico": codigo in self.basicos}
 
+    def tem(self, codigo: str) -> bool:
+        return codigo in TABELA or codigo in self.alimentos or codigo in self.receitas
+
     # --- receitas ------------------------------------------------------------
     def receita(self, codigo: str) -> dict:
         """Nutrientes da receita. Ingrediente sem valor aparece com o motivo e deixa o total como "pelo menos"."""
@@ -195,18 +199,22 @@ class Nutricao:
         self.p, self.db, self.relogio = planner, planner.db, relogio
         self._prontas: dict = {}
 
+    def hoje(self) -> date:
+        """O dia do registro, que vira às 4h. O planejamento e a despensa seguem o calendário."""
+        return self.p.hoje() - timedelta(days=self.relogio().time() < VIRADA)
+
     def _cadastro(self) -> Cadastro:
         with self.db.leitura() as c:
-            return Cadastro(c, self.p.hoje(), self._prontas)
+            return Cadastro(c, self.hoje(), self._prontas)
 
     def _dia(self, valor: str | None) -> date:
         try:
-            dia = date.fromisoformat(valor) if valor else self.p.hoje()
+            dia = date.fromisoformat(valor) if valor else self.hoje()
         except ValueError:
             raise ErroRegra("Data inválida. Use o formato AAAA-MM-DD.") from None
         if dia > self.p.hoje():
             raise ErroRegra("Esse dia ainda não chegou. O registro é do que você já comeu; para o que vai comer, use o planejamento.")
-        return dia
+        return min(dia, self.hoje())  # antes das 4h, a data do calendário ainda é o dia anterior
 
     def refeicao_agora(self) -> str:
         h = self.relogio().time()
@@ -218,12 +226,55 @@ class Nutricao:
         cad = self._cadastro()
         cad.apelidos |= {"registro " + " ".join(raizes(t)): c for t, c in (escolhas or {}).items()}
         lido = cad.leitor().ler(texto, completar)
-        dia = self._dia(data) if lido["dia"] is None else self.p.hoje() + timedelta(days=lido["dia"])
-        return {"data": dia.isoformat(), "itens": [self._linha(cad, i, i["refeicao"] or refeicao or self.refeicao_agora()) for i in lido["itens"]]}
+        dia = self._dia(data) if lido["dia"] is None else self.hoje() + timedelta(days=lido["dia"])
+        # "o mesmo de ontem no almoço e 1 banana": sem outra refeição dita, a banana também é do almoço
+        dita = next((r for c in lido["copias"] if (r := c["refeicao"] or c["depois"])), None)
+        sugerida = next((c["fonte"] for c in lido["copias"] if c["quando"] is not None and c["fonte"]), None)
+        itens = [(i["ini"], self._linha(cad, i, i["refeicao"] or dita or refeicao or sugerida or self.refeicao_agora(), bool(i["refeicao"] or dita or not refeicao and sugerida))) for i in lido["itens"]]
+        notas = []
+        for c in lido["copias"]:
+            novos, nota = self._copiar(cad, c, dia, refeicao, escolhas or {})
+            itens += [(c["ini"], x) for x in novos]
+            notas += [nota] if nota else []
+        vistos: dict[str, int] = {}
+        for _, x in itens:  # o mesmo alimento duas vezes: cada linha com o seu nome, para a tela não confundir as duas
+            vistos[x["texto"]] = n = vistos.get(x["texto"], 0) + 1
+            x["texto"] += f" ({n})" if n > 1 and x["copiado"] else ""
+        return {"data": dia.isoformat(), "itens": [x for _, x in sorted(itens, key=lambda i: i[0])], "notas": notas}
 
-    def _linha(self, cad: Cadastro, i: dict, refeicao: str) -> dict:
+    def _copiar(self, cad: Cadastro, c: dict, dia: date, refeicao: str | None, escolhas: dict[str, str]) -> tuple[list[dict], str]:
+        """"o mesmo de ontem no almoço": os itens daquela refeição, para conferir antes de gravar. Sem achar a refeição, pergunta."""
+        fonte, depois = c["fonte"], c["depois"]
+        dita = depois if fonte and depois else c["refeicao"] or depois
+        sugerida = fonte if c["quando"] is not None else None
+        para = dita or refeicao or sugerida or self.refeicao_agora()
+        fonte = fonte or depois or para
+        de = dia if c["quando"] is None else self.hoje() + timedelta(days=c["quando"])
+        base = {"termo": c["texto"], "refeicao": para, "dita": bool(dita or not refeicao and sugerida), "quantidade": None, "medida": None, "pediu": None,
+                "costume": False, "trocou": False, "ignorou": [], "duvida": "copia", "pergunta": "", "opcoes": [], "copiado": True}
+        if (de, fonte) == (dia, para):
+            return [{**base, "texto": c["texto"], "pergunta": "O mesmo de que dia? Escreva, por exemplo: o mesmo de ontem no almoço."}], ""
+        with self.db.leitura() as con:
+            antes = con.execute("SELECT * FROM registros WHERE data = ? AND refeicao = ? ORDER BY id", (de.isoformat(), fonte)).fetchall()
+        if not antes:
+            return [{**base, "texto": c["texto"], "pergunta": f"Não há nada anotado para repetir: {fonte} de {de:%d/%m/%Y}."}], ""
+        trocas, linhas = {" ".join(raizes(t)): codigo for t, codigo in escolhas.items()}, []
+        for r in antes:
+            termo = r["nome"][:120]
+            codigo = trocas.get(" ".join(raizes(termo)), r["codigo"])
+            x = {**base, "texto": termo, "termo": termo, "quantidade": r["quantidade"], "medida": r["medida"], "pediu": r["medida"], "duvida": None}
+            if not cad.tem(codigo):
+                linhas.append({**x, "duvida": "alimento", "pergunta": f'Não achei mais "{termo}" nos seus alimentos.'})
+                continue
+            a = {**cad.item(codigo), "certeza": "certa"}
+            if not any(m["nome"] == r["medida"] for m in a["medidas"]):
+                x.update(medida=None, duvida="medida", pergunta=f'Quanto pesa 1 {r["medida"]} de {a["nome"]}?')
+            linhas.append({**x, "opcoes": [a]})
+        return linhas, f'"{c["texto"]}" repete: {fonte} de {de:%d/%m/%Y}.'
+
+    def _linha(self, cad: Cadastro, i: dict, refeicao: str, dita: bool) -> dict:
         opcoes = [{**cad.item(a["codigo"]), "certeza": a["certeza"]} for a in i["achados"][:6]]
-        d = {"texto": i["texto"], "termo": i["termo"], "refeicao": refeicao, "dita": bool(i["refeicao"]), "quantidade": i["quantidade"], "medida": i["medida"], "pediu": i["pediu"],
+        d = {"texto": i["texto"], "termo": i["termo"], "refeicao": refeicao, "dita": dita, "copiado": False, "quantidade": i["quantidade"], "medida": i["medida"], "pediu": i["pediu"],
              "costume": False, "trocou": i["trocou"], "ignorou": i["achados"][0]["sobra"] if opcoes else [], "duvida": None, "pergunta": "", "opcoes": opcoes}
         if not opcoes:
             return {**d, "duvida": "alimento", "pergunta": f'Não achei "{i["termo"]}" na tabela nem nos seus alimentos.'}
@@ -262,7 +313,7 @@ class Nutricao:
     def _resumo(self, c, dia: date, ids: list[int]) -> dict:
         """O que mudou e como ficou o dia: serve para a tela e para a Cortana contar."""
         x = self.dia(dia.isoformat())
-        return {"data": x["data"], "itens": [i for r in x["refeicoes"] for i in r["itens"] if i["id"] in ids], "total_do_dia": x["total"], "metas": x["metas"]}
+        return {"data": x["data"], "hoje": x["hoje"], "itens": [i for r in x["refeicoes"] for i in r["itens"] if i["id"] in ids], "total_do_dia": x["total"], "metas": x["metas"]}
 
     def registrar(self, data: str | None, itens: list[dict], origem: str = "navegador") -> dict:
         """Cada item: codigo, quantidade, medida, refeicao e, se a pessoa trocou o alimento sugerido, o termo que ela escreveu."""
@@ -302,6 +353,7 @@ class Nutricao:
             r = self._registro(c, rid)
             n = {**dict(r), **mudancas}
             dia = self._dia(n["data"])
+            n["data"] = dia.isoformat()
             if (n["quantidade"], n["medida"]) != (r["quantidade"], r["medida"]):
                 base = r["base"] * n["quantidade"] / r["quantidade"] if n["medida"] == r["medida"] else medir(self._cadastro().item(r["codigo"]), n["quantidade"], n["medida"])["base"]
                 n.update({k: None if r[k] is None else round(r[k] * base / r["base"], 3) for k in NUTRIENTES}, base=round(base, 3))
@@ -325,7 +377,7 @@ class Nutricao:
         with self.db.escrita() as c:
             cad, ids = self._cadastro(), []
             for r in c.execute("SELECT * FROM registros WHERE data = ? AND refeicao = ? ORDER BY id", (de, refeicao)).fetchall():
-                a = cad.item(r["codigo"]) if r["codigo"] in {*TABELA, *cad.alimentos, *cad.receitas} else None
+                a = cad.item(r["codigo"]) if cad.tem(r["codigo"]) else None
                 if a and any(m["nome"] == r["medida"] for m in a["medidas"]):
                     ids.append(self._gravar(c, dia, para_refeicao or refeicao, a, r["quantidade"], r["medida"], origem))
                 else:  # a medida não existe mais: vale o que foi anotado antes
@@ -356,7 +408,7 @@ class Nutricao:
                 refeicoes.append(r)
         dias = [(inicio + timedelta(days=n)).isoformat() for n in range(7)]
         total = somar(itens)
-        return {"data": dia.isoformat(), "hoje": self.p.hoje().isoformat(), "agora": self.refeicao_agora(), "refeicoes": refeicoes, "total": total, "itens": len(itens),
+        return {"data": dia.isoformat(), "hoje": self.hoje().isoformat(), "agora": self.refeicao_agora(), "refeicoes": refeicoes, "total": total, "itens": len(itens),
                 "metas": comparar(total, [m for m in plano["metas"] if not m["refeicao"]]), "plano": {k: plano[k] for k in ("desde", "nome")},
                 "semana": [{"data": d, "itens": 0, "kcal": None, "proteina": None, "sem_kcal": 0, **semana.get(d, {})} for d in dias]}
 
@@ -367,17 +419,17 @@ class Nutricao:
     def rapidos(self, refeicao: str, limite: int = 8) -> list[dict]:
         """O que você costuma comer nesta refeição e, depois, seus favoritos: um toque registra."""
         cad, vistos = self._cadastro(), {}
-        desde = (self.p.hoje() - timedelta(days=DIAS_DE_USO)).isoformat()
+        desde = (self.hoje() - timedelta(days=DIAS_DE_USO)).isoformat()
         with self.db.leitura() as c:
             for r in c.execute("SELECT codigo, quantidade, medida FROM registros WHERE refeicao = ? AND data >= ? GROUP BY codigo, quantidade, medida "
                                "ORDER BY COUNT(*) DESC, MAX(data) DESC, MAX(id) DESC", (refeicao, desde)):
                 vistos.setdefault(r["codigo"], (r["quantidade"], r["medida"]))
         for codigo in sorted(cad.favoritos - set(vistos)):
-            primeira = cad.medidas(codigo)[0]["nome"] if codigo in {*TABELA, *cad.alimentos, *cad.receitas} else ""
+            primeira = cad.medidas(codigo)[0]["nome"] if cad.tem(codigo) else ""
             vistos[codigo] = self.costume(cad, codigo) or (100 if primeira in ABSOLUTAS else 1, primeira)
         saida = []
         for codigo, (q, medida) in vistos.items():
-            if len(saida) < limite and codigo in {*TABELA, *cad.alimentos, *cad.receitas} and any(m["nome"] == medida for m in cad.medidas(codigo)):
+            if len(saida) < limite and cad.tem(codigo) and any(m["nome"] == medida for m in cad.medidas(codigo)):
                 a = cad.item(codigo)
                 if not a["arquivado"]:
                     v = medir(a, q, medida)
@@ -525,7 +577,7 @@ class Nutricao:
     def plano_alimentar(self, data: str | None = None) -> dict:
         """As metas que valem no dia: as do plano mais recente que já começou."""
         with self.db.leitura() as c:
-            r = c.execute("SELECT * FROM planos_alimentares WHERE desde <= ? ORDER BY desde DESC LIMIT 1", (data or self.p.hoje().isoformat(),)).fetchone()
+            r = c.execute("SELECT * FROM planos_alimentares WHERE desde <= ? ORDER BY desde DESC LIMIT 1", (data or self.hoje().isoformat(),)).fetchone()
             if not r:
                 return {"desde": None, "nome": "", "obs": "", "metas": []}
             metas = [dict(m) for m in c.execute("SELECT refeicao, nutriente, minimo, maximo FROM metas WHERE plano = ?", (r["desde"],))]
@@ -539,7 +591,7 @@ class Nutricao:
     def salvar_plano_alimentar(self, desde: str | None, metas: list[dict], nome: str = "", obs: str = "", origem: str = "navegador") -> dict:
         """Troca as metas a partir de um dia. Os dias anteriores continuam com as metas que valiam. Sem meta nenhuma, desliga."""
         try:
-            desde = (date.fromisoformat(desde) if desde else self.p.hoje()).isoformat()
+            desde = (date.fromisoformat(desde) if desde else self.hoje()).isoformat()
         except ValueError:
             raise ErroRegra("Data inválida. Use o formato AAAA-MM-DD.") from None
         with self.db.escrita() as c:

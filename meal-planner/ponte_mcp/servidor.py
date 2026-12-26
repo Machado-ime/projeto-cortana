@@ -260,7 +260,7 @@ def generate_weekly_plan(pedido: Annotated[str, Field(max_length=400)] = "", ref
 @mcp.tool(annotations=ESCRITA)
 def log_food(texto: Annotated[str, Field(min_length=1, max_length=600, description='O que ele comeu, nas palavras dele: "2 ovos e 1 pão francês com manteiga"')],
              refeicao: Annotated[Tipo | None, Field(description="Só se ele disser; vazio usa a hora de agora")] = None, data: Annotated[Data | None, Field(description="Vazio é hoje")] = None) -> dict:
-    """Anota o que o usuário comeu ou bebeu. Exige confirm_change. Se algo ficar em dúvida, voltam perguntas e nada é gravado: pergunte a ele e chame de novo com a frase inteira, já com a resposta. Não chute quantidade nem alimento."""
+    """Anota o que o usuário comeu ou bebeu. Exige confirm_change. Se algo ficar em dúvida, voltam perguntas e nada é gravado: pergunte a ele e chame de novo com a frase inteira, já com a resposta. Não chute quantidade nem alimento. Entende "o mesmo de ontem no almoço": passe assim, sem listar os alimentos. Até as 4h, hoje ainda é o dia anterior."""
     d = api("POST", "registro/frase", {"texto": texto, "refeicao": refeicao, "data": data})
     if "perguntas" in d:
         return _sem({"gravado": False, "perguntas": d["perguntas"], "entendi": d["entendi"]}) if d["perguntas"] else {"gravado": False, "instrucao": "Não achei nenhum alimento na frase."}

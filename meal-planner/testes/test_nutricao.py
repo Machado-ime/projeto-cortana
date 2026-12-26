@@ -441,3 +441,100 @@ def test_banco_da_versao_2_ganha_os_basicos_sem_perder_nada(tmp_path):
         assert c.execute("SELECT COUNT(*) FROM favoritos").fetchone()[0] == 1 and c.execute("SELECT COUNT(*) FROM basicos").fetchone()[0] == 0
         assert c.execute("PRAGMA user_version").fetchone()[0] == VERSAO
     assert any("antes-da-versao" in x["nome"] for x in b.listar_backups())
+
+
+# --- "o mesmo de ontem"
+@pytest.fixture
+def com_ontem(nut):
+    """Ontem: almoço de arroz e feijão, jantar de pão. Hoje, 12h30, nada."""
+    anotar(nut, "100 g de arroz e 1 concha de feijão", ONTEM, "almoço")
+    anotar(nut, "2 pães franceses", ONTEM, "jantar")
+    return nut
+
+
+ALMOCO, JANTAR = ["Arroz branco cozido", "Feijão carioca cozido"], ["Pão francês"]
+
+
+@pytest.mark.parametrize("frase,nomes,refeicao", [
+    ("o mesmo de ontem no almoço", ALMOCO, "almoço"), ("O mesmo almoço de ontem", ALMOCO, "almoço"), ("comi o mesmo de ontem", ALMOCO, "almoço"), ("a mesma coisa de ontem", ALMOCO, "almoço"),
+    ("almocei o mesmo de ontem", ALMOCO, "almoço"), ("almoço igual ao de ontem", ALMOCO, "almoço"), ("no almoço foi o mesmo de ontem", ALMOCO, "almoço"), ("repete o almoço de ontem", ALMOCO, "almoço"),
+    ("repetir o mesmo de ontem no almoço", ALMOCO, "almoço"), ("hoje o mesmo que almocei ontem", ALMOCO, "almoço"), ("almoço: o mesmo de ontem", ALMOCO, "almoço"),
+    ("a mesma janta de ontem", JANTAR, "jantar"), ("o mesmo de ontem no jantar", JANTAR, "jantar"), ("jantei o mesmo de ontem no almoço", ALMOCO, "jantar"),
+    ("o mesmo do jantar de ontem no almoço", JANTAR, "almoço"), ("no jantar, o mesmo do almoço de ontem", ALMOCO, "jantar")])
+def test_o_mesmo_de_ontem(com_ontem, frase, nomes, refeicao):
+    r = com_ontem.ler(frase)
+    assert r["data"] == HOJE.isoformat() and [i["opcoes"][0]["nome"] for i in r["itens"]] == nomes
+    assert {i["refeicao"] for i in r["itens"]} == {refeicao} and not any(i["duvida"] for i in r["itens"]) and "21/12/2026" in r["notas"][0]
+
+
+def test_o_mesmo_com_outras_coisas(com_ontem):
+    r = com_ontem.ler("1 banana e o mesmo de ontem no jantar e 1 ovo")
+    assert [(i["opcoes"][0]["nome"], i["quantidade"], i["refeicao"]) for i in r["itens"]] == [("Banana-prata", 1, "jantar"), ("Pão francês", 2, "jantar"), ("Ovo cozido", 1, "jantar")]
+    r = com_ontem.ler("no almoço o mesmo de ontem e no jantar 2 ovos")
+    assert [(i["opcoes"][0]["nome"], i["refeicao"]) for i in r["itens"]] == [(n, "almoço") for n in ALMOCO] + [("Ovo cozido", "jantar")]
+    assert [i["refeicao"] for i in com_ontem.ler("o mesmo de ontem", refeicao="jantar")["itens"]] == ["jantar"]  # a refeição escolhida na lista
+    anotar(com_ontem, "o mesmo de ontem no almoço")
+    assert [i["opcoes"][0]["nome"] for i in com_ontem.ler("jantei o mesmo do almoço")["itens"]] == ALMOCO  # o de hoje
+
+
+@pytest.mark.parametrize("frase", ["o mesmo", "o mesmo de hoje", "o mesmo de ontem no lanche", "o mesmo de anteontem", "ontem no almoço o mesmo de ontem"])
+def test_o_mesmo_sem_ter_de_onde_copiar_pergunta(com_ontem, frase):
+    (i,) = com_ontem.ler(frase)["itens"]
+    assert i["duvida"] == "copia" and i["pergunta"] and not i["opcoes"]
+
+
+def test_copia_usa_os_valores_de_agora_e_avisa_o_que_sumiu(nut):
+    nut.salvar_alimento(WHEY)
+    nut.salvar_medida("taco:3", "marmita", 250)
+    nut.registrar(ONTEM, [{"codigo": "meu:1", "quantidade": 1, "medida": "scoop", "refeicao": "almoço"}, {"codigo": "taco:3", "quantidade": 1, "medida": "marmita", "refeicao": "almoço"},
+                          {"codigo": "taco:3", "quantidade": 50, "medida": "g", "refeicao": "almoço"}])
+    nut.salvar_alimento({"kcal": 130}, 1)
+    nut.remover_medida("taco:3", "marmita")
+    whey, marmita, arroz = nut.ler("o mesmo de ontem")["itens"]
+    assert whey["opcoes"][0]["kcal"] == 130 and whey["duvida"] is None
+    assert marmita["duvida"] == "medida" and "marmita" in marmita["pergunta"] and marmita["texto"] != arroz["texto"]
+    trocado = nut.ler("o mesmo de ontem", escolhas={arroz["termo"]: "taco:1"})["itens"]
+    assert [i["opcoes"][0]["codigo"] for i in trocado] == ["meu:1", "taco:1", "taco:1"]
+
+
+def test_o_mesmo_nao_rouba_nome_de_alimento(nut):
+    assert lidos(nut, "1 pão francês igual")[0][0] == "Pão francês"
+    assert not any(i["copiado"] for i in nut.ler("o mesmo pão e 2 ovos")["itens"])
+
+
+def test_cortana_repete_o_almoco_de_ontem(web, cortana):
+    web.post("/api/registro", json={"data": ONTEM, "itens": [{"codigo": "taco:3", "quantidade": 100, "medida": "g", "refeicao": "almoço"}]})
+    r = cortana.post("/api/registro/frase", json={"texto": "o mesmo de ontem no almoço"})
+    assert r.status_code == 202 and r.json()["avisos"] == ['"o mesmo de ontem no almoço" repete: almoço de 21/12/2026.'] and web.get("/api/registro").json()["itens"] == 0
+    cortana.post(f'/api/pendencias/{r.json()["codigo"]}/confirmar')
+    assert web.get("/api/registro").json()["total"]["kcal"] == 128
+    r = cortana.post("/api/registro/frase", json={"texto": "o mesmo de ontem na ceia"}).json()
+    assert not r["registrado"] and r["perguntas"][0]["pergunta"] == "Não há nada anotado para repetir: ceia de 21/12/2026."
+
+
+# --- o dia do registro vira às 4h
+def test_ate_as_4h_ainda_e_o_dia_anterior(planner):
+    hora = [datetime(2026, 12, 22, 0, 30)]
+    n = Nutricao(planner, lambda: hora[0])
+    assert n.dia()["hoje"] == ONTEM and n.dia()["agora"] == "ceia"
+    r = anotar(n, "1 banana")
+    assert (r["data"], r["itens"][0]["refeicao"]) == (ONTEM, "ceia")
+    assert n.dia(HOJE.isoformat())["data"] == ONTEM and n.registrar(HOJE.isoformat(), [{"codigo": "taco:3", "quantidade": 1, "medida": "g"}])["data"] == ONTEM  # quem mandar a data do calendário
+    assert n.mudar_registro(r["itens"][0]["id"], {"data": HOJE.isoformat()})["data"] == ONTEM
+    assert n.ler("ontem 1 ovo")["data"] == (HOJE - timedelta(days=2)).isoformat()
+    with pytest.raises(ErroRegra, match="ainda não chegou"):
+        n.dia((HOJE + timedelta(days=1)).isoformat())
+    hora[0] = datetime(2026, 12, 22, 3, 59)
+    assert n.dia()["hoje"] == ONTEM
+    hora[0] = datetime(2026, 12, 22, 4)
+    assert (n.dia()["hoje"], n.dia()["itens"], n.dia()["agora"]) == (HOJE.isoformat(), 0, "café da manhã") and n.dia(ONTEM)["itens"] == 2
+
+
+def test_o_planejamento_segue_o_calendario(tmp_path, ia):
+    from fastapi.testclient import TestClient
+
+    from backend.api import criar_app
+    with TestClient(criar_app(tmp_path / "d", tmp_path / "s", 5180, ia, lambda: HOJE, lambda: datetime(2026, 12, 22, 1)), base_url="http://localhost:5180") as c:
+        c.get("/")
+        e = c.get("/api/estado").json()
+        assert (e["hoje"], e["dia_do_registro"]) == (HOJE.isoformat(), ONTEM)

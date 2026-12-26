@@ -144,7 +144,7 @@ dialog h2 { font-size: 21px; }
   .lado-a-lado select { width: 100%; }
 }
 .leitura { display: grid; gap: 6px; }
-.leitura:empty, .rapidos:empty, .anotar [role=status]:empty { display: none; }
+.leitura:empty, .rapidos:empty, .anotar > p:empty { display: none; }
 .leitura > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 8px; padding: 9px 6px 9px 10px; border: 1px solid var(--linha); border-radius: 4px; background: var(--painel); }
 .leitura > li.duvida { border-color: var(--aviso); }
 .leitura .tirar { grid-area: 1 / 2; }

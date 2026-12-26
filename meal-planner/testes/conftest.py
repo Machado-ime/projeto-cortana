@@ -1,5 +1,5 @@
 import sys
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
@@ -12,6 +12,7 @@ from backend.ia import IAIndisponivel  # noqa: E402
 from backend.servico import Planner  # noqa: E402
 
 HOJE = date(2026, 12, 22)  # uma terça-feira
+AGORA = datetime(2026, 12, 22, 12, 30)
 
 
 class IAFalsa:
@@ -44,7 +45,7 @@ def planner(tmp_path):
 
 @pytest.fixture
 def app(tmp_path, ia):
-    return criar_app(tmp_path / "dados", tmp_path / "segredos", 5180, ia, lambda: HOJE)
+    return criar_app(tmp_path / "dados", tmp_path / "segredos", 5180, ia, lambda: HOJE, lambda: AGORA)
 
 
 @pytest.fixture

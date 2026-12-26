@@ -29,6 +29,14 @@ _REFEICOES = {"cafe da manha": "café da manhã", "cafe": "café da manhã", "de
               "lanche da tarde": "lanche", "lanche": "lanche", "lanchei": "lanche", "jantar": "jantar", "janta": "jantar", "jantei": "jantar", "ceia": "ceia", "ceei": "ceia"}
 _REFEICAO = re.compile(r"(?:\b(no|na|do|da|pro|pra|pela|para o|para a)\s+)?\b(cafe da manha|desjejum|colacao|almoco|lanche da tarde|lanche|jantar|janta|ceia|cafe"
                        r"|almocei|jantei|lanchei|ceei)\b(\s*:)?")
+_NOMES = "cafe da manha|desjejum|colacao|almoco|lanche da tarde|lanche|jantar|janta|ceia|cafe"
+# "o mesmo de ontem no almoço", "a mesma janta de ontem", "repete o almoço de ontem", "almoço igual ao de ontem", "jantei o mesmo do almoço".
+_MESMO = re.compile(rf"""(?:\b(?:e|com|mais)\s+)?(?:(?:\b(?:no|na|o|a|meu|minha)\s+)?\b(?P<antes>{_NOMES})\s+(?=(?:foi\s+)?(?:[oa]\s+mesm|igual)))?(?:\bfoi\s+)?
+    (?:\b(?:repet(?:e|i|ir)|repita)\s+(?=(?:[oa]\s+)?mesm))?(?:\b[oa]\s+)?
+    \b(?P<jeito>mesm[oa]s?(?:\s+(?:coisas?|comida|refeicao|prato))?|igual(?:zinho)?(?:\s+ao)?|repet(?:e|i|ir)|repita)\b(?:\s+[oa]\b)?
+    (?:\s+que\s+(?:eu\s+)?(?P<verbo>comi|almocei|jantei|lanchei|ceei|tomei)\b)?
+    (?:\s+(?:(?:do|da|no|na)\s+)?(?P<fonte>{_NOMES})\b)?
+    (?:\s+(?:de\s+)?(?P<dia>anteontem|ontem|hoje)\b(?:\s+(?:no|na|do|da)\s+(?P<depois>{_NOMES})\b)?)?""", re.X)
 _DIA = {"hoje": 0, "ontem": -1, "anteontem": -2}
 _ENFEITE = re.compile(r"\b(?:mais ou menos|cerca de|aproximadamente|quase|(?:um )?(?:pouco|pouquinho|bocado) de|bastante|uns|umas|alguns|algumas|comi|comendo|tomei|bebi|belisquei|"
                       r"provei|eu|tambem|so|ai|depois|entao|foi|foram|registr[ae]|anot[ae]|coloc[ae]|adicion[ae]|cortana|sobremesa(?=\s*:))\b")
@@ -278,6 +286,15 @@ class Leitor:
     def ler(self, texto: str, completar: bool = False) -> dict:
         texto = limpar(str(texto).replace("\n", "; "))
         plano = _plano(texto)
+        copias = []  # "o mesmo de ontem": sai do texto antes, para esse "ontem" não virar o dia do registro
+        for m in _MESMO.finditer(plano):
+            fonte, depois = (_REFEICOES.get(m[g]) for g in ("fonte", "depois"))
+            antes = _REFEICOES.get(m["antes"])
+            sozinho = m["jeito"].startswith("mesm") and plano[m.end():].lstrip()[:1] in ("", ",", ";", ".", "+")
+            if m["dia"] or m["fonte"] or sozinho:  # em "o mesmo pão", é um alimento
+                copias.append({"ini": m.start(), "texto": texto[m.start():m.end()].strip(), "refeicao": antes, "quando": _DIA.get(m["dia"]),
+                               "fonte": fonte or _REFEICOES.get(m["verbo"]), "depois": depois})
+                plano = plano[:m.start()] + ";" + " " * (m.end() - m.start() - 1) + plano[m.end():]
         dias = [_DIA[m[0]] for m in re.finditer(r"\b(?:anteontem|ontem|hoje)\b", plano)]
         plano = re.sub(r"\b(?:anteontem|ontem|hoje)\b", lambda m: " " * len(m[0]), plano)
         ditas = []  # (posição, refeição)
@@ -307,18 +324,20 @@ class Leitor:
                 else:
                     itens += self._trecho(trecho, completar and trecho[-1] is ts[-1])
             trecho = []
-        antes = bool(ditas) and not any(t.tipo != "s" and t.ini < ditas[0][0] and t.v not in _JUNTA for t in ts)
+        def onde(ini: int) -> str | None:
+            """A refeição dita que vale para o que está nesta posição."""
+            if len(ditas) < 2:
+                return ditas[0][1] if ditas else None
+            return ([d for p, d in ditas if p <= ini] or [ditas[0][1]])[-1] if antes else ([d for p, d in ditas if p >= ini] or [ditas[-1][1]])[0]
+        antes = bool(ditas) and not any(c["ini"] < ditas[0][0] for c in copias) and not any(t.tipo != "s" and t.ini < ditas[0][0] and t.v not in _JUNTA for t in ts)
         saida = []
         for pedacos, r in itens:
             ini, fim = pedacos[0].ini, pedacos[-1].fim
             if pedacos[0].e(*_JUNTA) and len(pedacos) > 1:
                 ini = pedacos[1].ini
-            onde = None
-            if len(ditas) == 1:
-                onde = ditas[0][1]
-            elif ditas:
-                onde = ([d for p, d in ditas if p <= ini] or [ditas[0][1]])[-1] if antes else ([d for p, d in ditas if p >= ini] or [ditas[-1][1]])[0]
             r = r or {"termo": texto[ini:fim], "achados": [], "quantidade": None, "medida": None, "pediu": None, "trocou": False}
             escrito = texto[ini:fim].strip(" ,;.")
-            saida.append({"texto": escrito + ")" * (escrito.count("(") - escrito.count(")")), "refeicao": onde, **r})
-        return {"itens": saida, "dia": dias[0] if dias else None, "refeicao": ditas[0][1] if len({d for _, d in ditas}) == 1 else None}
+            saida.append({"ini": ini, "texto": escrito + ")" * (escrito.count("(") - escrito.count(")")), "refeicao": onde(ini), **r})
+        for c in copias:
+            c["refeicao"] = c["refeicao"] or onde(c["ini"])
+        return {"itens": saida, "copias": copias, "dia": dias[0] if dias else None, "refeicao": ditas[0][1] if len({d for _, d in ditas}) == 1 else None}

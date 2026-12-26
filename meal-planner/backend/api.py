@@ -5,6 +5,7 @@ import hmac
 import logging
 import os
 import secrets
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -312,10 +313,10 @@ def _segredo(pasta: Path, nome: str) -> str:
 
 
 def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, porta: int = config.PORTA,
-              ollama: Any = None, hoje=None) -> FastAPI:
+              ollama: Any = None, hoje=None, relogio=datetime.now) -> FastAPI:
     banco = Banco(dados)
     p = Planner(banco, hoje) if hoje else Planner(banco)
-    n = Nutricao(p)
+    n = Nutricao(p, relogio)
     chef = Cozinheiro(p, ollama or Ollama(config.OLLAMA))
 
     def opcoes(**e):
@@ -424,7 +425,7 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
     # --- rotas ---------------------------------------------------------------
     @app.get("/api/estado")
     def estado(_: Le):
-        return {"ia": chef.estado(), "trabalhos": fila.ativos(), "hoje": p.hoje().isoformat()}
+        return {"ia": chef.estado(), "trabalhos": fila.ativos(), "hoje": p.hoje().isoformat(), "dia_do_registro": n.hoje().isoformat()}
 
     @app.get("/api/opcoes-de-campos")
     def campos(_: Le):
@@ -486,7 +487,7 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
             return {"registrado": False, "perguntas": [{"trecho": i["texto"], "pergunta": i["pergunta"], "opcoes": [a["nome"] for a in i["opcoes"][:4]],
                                                         "medidas": [m["nome"] for m in i["opcoes"][0]["medidas"]] if i["opcoes"] else []} for i in duvidas],
                     "entendi": [{"trecho": i["texto"], "alimento": i["opcoes"][0]["nome"]} for i in lido["itens"] if not i["duvida"]]}
-        avisos = [f'Em "{i["texto"]}", não considerei "{" ".join(i["ignorou"])}".' for i in lido["itens"] if i["ignorou"]]
+        avisos = lido["notas"] + [f'Em "{i["texto"]}", não considerei "{" ".join(i["ignorou"])}".' for i in lido["itens"] if i["ignorou"]]
         avisos += [f'Em "{i["texto"]}", usei {i["medida"]} no lugar de {i["pediu"]}.' for i in lido["itens"] if i["trocou"] and i["pediu"]]
         return executar(q, "registro.criar", {"data": lido["data"], "itens": [
             {"codigo": i["opcoes"][0]["codigo"], "quantidade": i["quantidade"], "medida": i["medida"], "refeicao": i["refeicao"]} for i in lido["itens"]]}, avisos=avisos)

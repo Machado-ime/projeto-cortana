@@ -14,6 +14,8 @@ O programa mostra o alimento, a quantidade e os nutrientes de cada item antes de
 
 - **Só o nome** ("banana") também serve: ele sugere a quantidade e você confere.
 - **Refeição e dia na frase** funcionam: "ontem no jantar 1 fatia de pizza".
+- **Repetir na frase:** "o mesmo de ontem no almoço" ou "jantei o mesmo do almoço". Você confere os itens antes de gravar.
+- **Depois da meia-noite,** o que você anotar até as 4h ainda conta no dia anterior.
 - **Alimento errado?** Troque na lista ao lado do nome. O programa aprende a sua escolha.
 - **Medida sua** ("1 concha" que pesa 90 g na sua casa): abra o alimento, em **Alimentos**, e guarde a medida. Ela vale no lugar da medida da tabela.
 - **Um toque** repete o que você costuma comer naquela refeição, e **Repetir** copia a refeição de outro dia.

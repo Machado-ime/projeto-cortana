@@ -1,10 +1,10 @@
 // Registro do que foi comido: a tela que abre primeiro.
-import { CAMPOS, HOJE, $, abrir, acao, api, botao, campo, dia, diaCurto, entrada, fechar, h, ir, ler, lerNum, maiuscula, mostrar, num, plural, recado, rever, seletor, somar } from "./base.js";
+import { CAMPOS, DIA, $, abrir, acao, api, botao, campo, dia, diaCurto, entrada, fechar, h, ir, ler, lerNum, maiuscula, mostrar, num, plural, recado, rever, seletor, somar } from "./base.js";
 import { NUTRIENTES, comUnidade, curto, escolherAlimento, formAlimento, medir, nomeDaUnidade, opcoesDeMedida, resumo, verAlimento } from "./alimentos.js";
 
 let aberto = null, agora = null, vistoEm = 0; // o dia na tela (null é hoje), a refeição desta hora e quando foram lidos
 export const refeicaoAgora = () => agora ?? CAMPOS.tipos[0];
-const irPara = (d) => { aberto = d === HOJE ? null : d; return mostrar(registro); };
+const irPara = (d) => { aberto = d === DIA ? null : d; return mostrar(registro); };
 const na = (r) => (["café da manhã", "almoço", "lanche", "jantar"].includes(r) ? "no " : "na ") + r;
 
 export async function registro() {
@@ -21,7 +21,7 @@ document.addEventListener("visibilitychange", voltar);
 
 /** Depois de gravar: mostra o dia, conta o total e deixa desfazer. */
 export async function feito(r) {
-  const nomes = r.itens.map((i) => i.nome), t = r.total_do_dia, onde = r.data === HOJE ? "Hoje" : `Em ${dia(r.data)}`;
+  const nomes = r.itens.map((i) => i.nome), t = r.total_do_dia, onde = r.data === DIA ? "Hoje" : `Em ${dia(r.data)}`;
   const nestaAba = () => !location.hash || location.hash === "#registro";
   if (!nestaAba()) ir("registro");
   await irPara(r.data);
@@ -35,11 +35,11 @@ export async function feito(r) {
 // --- escrever o que comeu
 function anotar(d) {
   let linhas = [], data = d.data, lido = "", vez = 0, espera;
-  let padrao = d.agora, mandou = ""; // a refeição do que a frase não diz, e as refeições da frase que a pessoa trocou pela lista
+  let padrao = d.agora, escolhida, mandou = ""; // a refeição do que a frase não diz, e as refeições da frase que a pessoa trocou pela lista
   const alimentoDe = new Map(), quantoDe = new Map(); // o que a pessoa trocou, para não perder enquanto continua escrevendo (null: tirou)
-  const lista = h("ul", { className: "leitura" }), total = h("p", { role: "status" }), rapidos = h("div", { className: "rapidos" });
+  const lista = h("ul", { className: "leitura" }), notas = h("p", { className: "fraco pequeno" }), total = h("p", { role: "status" }), rapidos = h("div", { className: "rapidos" });
   const enviar = h("button", { className: "principal" }, "Registrar");
-  const onde = seletor("refeicao", CAMPOS.tipos, padrao, { onchange: () => { padrao = onde.value; mandou = ditas(); costumes(); desenhar(); } });
+  const onde = seletor("refeicao", CAMPOS.tipos, padrao, { onchange: () => { padrao = escolhida = onde.value; mandou = ditas(); costumes(); desenhar(); if (lido) return entender(); } });
   onde.append(h("option", { value: "", hidden: true }, "mais de uma"));
   const frase = h("textarea", { name: "frase", rows: 1, maxLength: 600, enterKeyHint: "send", placeholder: "2 ovos e 1 pão francês", autocomplete: "off",
     oninput: () => { rapidos.hidden = Boolean(frase.value.trim()); clearTimeout(espera); espera = setTimeout(entender, 220); },
@@ -50,9 +50,9 @@ function anotar(d) {
     const texto = frase.value.trim(), minha = ++vez;
     if (!texto) mandou = "";
     try {
-      const r = texto ? await api("POST", "registro/ler", { texto, data: aberto, completar: true, escolhas: Object.fromEntries(alimentoDe) }) : { itens: [], data: d.data };
+      const r = texto ? await api("POST", "registro/ler", { texto, data: aberto, completar: true, ...(escolhida && { refeicao: escolhida }), escolhas: Object.fromEntries(alimentoDe) }) : { itens: [], data: d.data };
       if (minha !== vez) return;
-      lido = texto; data = r.data;
+      lido = texto; data = r.data; notas.textContent = (r.notas ?? []).join(" ");
       linhas = r.itens.map((i) => {
         const l = { ...i, a: i.opcoes[0], fora: quantoDe.get(i.texto) === null }, quanto = quantoDe.get(i.texto);
         if (quanto && l.a?.medidas.some((m) => m.nome === quanto.medida)) Object.assign(l, quanto, { trocou: false, duvida: l.duvida === "alimento" ? "alimento" : null });
@@ -67,6 +67,7 @@ function anotar(d) {
   const procurar = (l) => escolherAlimento(`O que é "${l.termo}"?`, l.termo, async (a) => { fechar(); await escolher(l, a); });
 
   function linha(l) {
+    if (l.duvida === "copia") return h("li", { className: "duvida" }, h("span", { className: "aviso pequeno" }, l.pergunta), botao("Tirar", () => tirar(l), "leve tirar", { ariaLabel: `Tirar ${l.texto}` }));
     const quanto = entrada("q", l.quantidade == null ? "" : num(l.quantidade), { inputMode: "decimal", ariaLabel: `Quantidade de ${l.a?.nome ?? l.termo}` });
     const medida = l.a && h("select", { name: "m", ariaLabel: `Medida de ${l.a.nome}` }, !l.medida && h("option", { value: "" }, l.pediu || "medida"), opcoesDeMedida(l.a, l.medida));
     const valores = h("span", { className: "valores" });
@@ -143,12 +144,12 @@ function anotar(d) {
     if (falta >= 0 || xs.some((l) => !(l.quantidade > 0))) {
       const i = falta >= 0 ? falta : xs.findIndex((l) => !(l.quantidade > 0));
       const l = lista.children[i];
-      (l.querySelector("[name=peso]") ?? (xs[i].duvida === "alimento" ? l.querySelector(".detalhe button") : l.querySelector("[name=q]")))?.focus();
+      (l.querySelector("[name=peso]") ?? (xs[i].duvida === "alimento" ? l.querySelector(".detalhe button") : l.querySelector("[name=q]")) ?? frase)?.focus();
       throw new Error(xs[i].pergunta || `Quanto de ${xs[i].a.nome}?`);
     }
-    await feito(await api("POST", "registro", { data, itens: xs.map((l) => ({ codigo: l.a.codigo, quantidade: l.quantidade, medida: l.medida, refeicao: refeicaoDe(l), ...(alimentoDe.has(l.termo) && { termo: l.termo }) })) }));
+    await feito(await api("POST", "registro", { data, itens: xs.map((l) => ({ codigo: l.a.codigo, quantidade: l.quantidade, medida: l.medida, refeicao: refeicaoDe(l), ...(alimentoDe.has(l.termo) && !l.copiado && { termo: l.termo }) })) }));
     $("tela").querySelector("[name=frase]")?.focus();
-  }) }, campo(d.data === d.hoje ? "O que você comeu?" : `O que você comeu em ${dia(d.data)}?`, frase, "frase"), lista, total,
+  }) }, campo(d.data === d.hoje ? "O que você comeu?" : `O que você comeu em ${dia(d.data)}?`, frase, "frase"), lista, notas, total,
     h("div", { className: "acoes" }, h("label", { className: "lado-a-lado" }, h("span", {}, "Refeição"), onde), enviar,
       botao("Procurar alimento", () => escolherAlimento("Procurar alimento", "", (a) => verAlimento(a.codigo, d.data, onde.value || padrao)), "leve")), rapidos);
 }
@@ -198,7 +199,7 @@ async function editar(i) {
     await api("PATCH", `registro/${i.id}`, { quantidade: q, medida: f.medida.value, refeicao: f.refeicao.value, data: f.data.value });
     fechar(); await mostrar(registro);
   }) }, h("div", { className: "campos" }, campo("Quantidade", entrada("quantidade", num(i.quantidade), { required: true, inputMode: "decimal" })), campo("Medida", h("select", { name: "medida" }, medidas)),
-    campo("Refeição", seletor("refeicao", CAMPOS.tipos, i.refeicao)), campo("Dia", entrada("data", i.data, { type: "date", required: true, max: HOJE }))),
+    campo("Refeição", seletor("refeicao", CAMPOS.tipos, i.refeicao)), campo("Dia", entrada("data", i.data, { type: "date", required: true, max: DIA }))),
     h("div", { className: "acoes" }, h("button", { className: "principal" }, "Salvar"),
       botao("Tirar do registro", async () => {
         await api("DELETE", `registro/${i.id}`); fechar(); await mostrar(registro);
@@ -222,7 +223,7 @@ async function formMetas() {
     }
     await api("PUT", "metas", { desde: f.desde.value, nome: f.nome.value, metas });
     fechar(); await mostrar(registro); recado(metas.length ? "Metas salvas." : "Metas desligadas.");
-  }) }, h("div", { className: "campos" }, campo("Valem a partir de", entrada("desde", aberto ?? HOJE, { type: "date", required: true })), campo("Nome do plano (opcional)", entrada("nome", atual.nome, { maxLength: 80 }))),
+  }) }, h("div", { className: "campos" }, campo("Valem a partir de", entrada("desde", aberto ?? DIA, { type: "date", required: true })), campo("Nome do plano (opcional)", entrada("nome", atual.nome, { maxLength: 80 }))),
     h("div", {}, h("h3", {}, "Dia inteiro"), grade("")),
     h("details", { open: atual.metas.some((m) => m.refeicao) }, h("summary", {}, "Metas por refeição"), CAMPOS.tipos.map((t) => h("details", { open: atual.metas.some((m) => m.refeicao === t) }, h("summary", {}, maiuscula(t)), grade(t)))),
     h("p", { className: "fraco pequeno" }, "Os dias anteriores continuam com as metas que valiam neles."),

@@ -1,5 +1,5 @@
 // A tabela e os seus alimentos: procurar, ver, cadastrar pelo rótulo e guardar medidas.
-import { CAMPOS, HOJE, abrir, acao, api, atualizar, botao, cabeca, campo, dia, entrada, fechar, h, ler, lerNum, maiuscula, num, plural, recado, seletor } from "./base.js";
+import { CAMPOS, DIA, abrir, acao, api, atualizar, botao, cabeca, campo, dia, entrada, fechar, h, ler, lerNum, maiuscula, num, plural, recado, seletor } from "./base.js";
 import { feito, refeicaoAgora } from "./registro.js";
 
 export const NUTRIENTES = { kcal: ["Calorias", "kcal"], proteina: ["Proteína", "g"], gordura: ["Gordura", "g"], carboidrato: ["Carboidrato", "g"], fibra: ["Fibra", "g"] };
@@ -68,7 +68,7 @@ export function escolherAlimento(titulo, termo, f) {
 }
 
 /** Janela com tudo de um alimento. data e refeicao: onde "Registrar" anota (hoje e a refeição desta hora, se não vierem). */
-export async function verAlimento(codigo, data = HOJE, refeicao = refeicaoAgora()) {
+export async function verAlimento(codigo, data = DIA, refeicao = refeicaoAgora()) {
   const rever = () => verAlimento(codigo, data, refeicao);
   const a = await ler(caminho(codigo)), un = nomeDaUnidade(a), caseira = a.medidas[0];
   const quanto = entrada("quantidade", ["g", "ml"].includes(caseira.nome) ? "100" : "1", { inputMode: "decimal", required: true });
@@ -81,10 +81,10 @@ export async function verAlimento(codigo, data = HOJE, refeicao = refeicaoAgora(
     h("table", { className: "tabela" }, h("thead", {}, h("tr", {}, h("th", {}, "Nutriente"), h("th", {}, `Em ${porBase(a)}`))),
       h("tbody", {}, CAMPOS.nutrientes.map((n) => h("tr", {}, h("th", { scope: "row" }, NUTRIENTES[n][0]), h("td", { className: a[n] == null ? "aviso" : "" }, (a.minimos.includes(n) ? "pelo menos " : "") + comUnidade(a[n], n)))))),
     !a.arquivado && h("form", { className: "painel", onsubmit: acao(async (e) => {
-      const f = e.target.elements, r = await api("POST", "registro", { data: data === HOJE ? null : data, itens: [{ codigo, quantidade: lerNum(f.quantidade.value) || 0, medida: f.medida.value, refeicao: f.refeicao.value }] });
+      const f = e.target.elements, r = await api("POST", "registro", { data: data === DIA ? null : data, itens: [{ codigo, quantidade: lerNum(f.quantidade.value) || 0, medida: f.medida.value, refeicao: f.refeicao.value }] });
       fechar(); await feito(r);
     }) }, h("div", { className: "campos" }, campo("Quantidade", quanto), campo("Medida", medida), campo("Refeição", seletor("refeicao", CAMPOS.tipos, refeicao))), previa,
-      h("div", { className: "acoes" }, h("button", { className: "principal" }, data === HOJE ? "Registrar hoje" : `Registrar em ${dia(data)}`))),
+      h("div", { className: "acoes" }, h("button", { className: "principal" }, data === DIA ? "Registrar hoje" : `Registrar em ${dia(data)}`))),
     h("div", {}, h("h3", {}, "Medidas"), medidas.length ? h("ul", { className: "linhas" }, medidas.map((m) => h("li", {}, h("span", { className: "cresce" }, maiuscula(m.nome), m.sua && h("span", { className: "fraco pequeno" }, " (sua)")), h("span", { className: "qtd" }, `${num(m.quantidade)} ${un}`),
       m.sua && botao("Tirar", async () => { await api("DELETE", `${caminho(codigo)}/medidas?` + new URLSearchParams({ nome: m.nome })); await rever(); }, "leve")))) : h("p", { className: "fraco" }, "Nenhuma medida caseira ainda."),
       h("form", { onsubmit: acao(async (e) => {
