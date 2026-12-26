@@ -15,6 +15,8 @@ from pathlib import Path
 from unittest import mock
 from zoneinfo import ZoneInfo
 
+os.environ["CORTANA_AGENDA_GOOGLE"] = "/nao-existe"  # nunca a permissão de verdade
+
 import agenda as a
 
 BRASIL = ZoneInfo("America/Sao_Paulo")

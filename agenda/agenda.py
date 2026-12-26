@@ -197,6 +197,26 @@ def chave(quando):
     return quando.astimezone(timezone.utc) if isinstance(quando, datetime) else quando
 
 
+def ler_na_hora(agenda, primeiro_dia, dias, local):
+    """Pela permissão de escrita (agenda_google.py), o que acabou de mudar já aparece.
+    None se ela não existe ou falhou: aí vale o endereço secreto, que demora a mudar."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import agenda_google
+
+    if not agenda_google.ARQUIVO.exists():
+        return None
+    try:
+        eventos = agenda_google.listar(agenda, primeiro_dia, primeiro_dia + timedelta(days=dias), local)
+    except ValueError:
+        return None
+    ultimo_dia, achados = primeiro_dia + timedelta(days=dias - 1), []
+    for e in eventos:
+        inicio, fim = agenda_google.momento(e["start"], local), agenda_google.momento(e["end"], local)
+        achados += por_dia(inicio, fim - inicio, local, primeiro_dia, ultimo_dia, agenda_google.titulo(e),
+                           agenda_google.limpar(e.get("location", "")), agenda_google.livre(e))
+    return achados
+
+
 def compromissos(texto, primeiro_dia, dias, local, de_quem=""):
     """Lista (dia, hora de início ou None, hora de fim ou None, título, lugar, livre).
 
@@ -296,6 +316,13 @@ def montar_texto(achados, primeiro_dia, dias, hoje):
     return "\n\n".join(partes) or "Nenhum compromisso nesse período."
 
 
+def fuso_daqui():
+    try:
+        return ZoneInfo(os.environ.get("TZ") or os.path.realpath("/etc/localtime").split("zoneinfo/")[1])
+    except (IndexError, KeyError, ValueError):
+        return datetime.now().astimezone().tzinfo
+
+
 def main():
     leitor = argparse.ArgumentParser(description="Agenda do Cortana (só leitura)")
     leitor.add_argument("comando", choices=["configurar", *QUANTOS_DIAS])
@@ -310,17 +337,14 @@ def main():
     hoje = date.today()
     primeiro = hoje + timedelta(days=1) if comando == "amanha" else hoje
     dias = QUANTOS_DIAS[comando]
-    local = datetime.now().astimezone().tzinfo
-    try:
-        local = ZoneInfo(os.environ.get("TZ") or os.path.realpath("/etc/localtime").split("zoneinfo/")[1])
-    except (IndexError, KeyError, ValueError):
-        pass
+    local = fuso_daqui()
     try:
         achados = []
         for url in ARQUIVO.read_text().split():
             if not endereco_valido(url):
                 raise ValueError("o endereço guardado é inválido")
-            achados += compromissos(baixar(url), primeiro, dias, local, dono(url))
+            na_hora = ler_na_hora(dono(url), primeiro, dias, local)
+            achados += compromissos(baixar(url), primeiro, dias, local, dono(url)) if na_hora is None else na_hora
     except ValueError as erro:
         sys.exit(f"Não deu para ler a agenda: {erro}")
     achados = juntar(achados)

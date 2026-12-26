@@ -21,6 +21,7 @@ with tempfile.NamedTemporaryFile("w") as endereco:
     endereco.write("https://calendar.google.com/calendar/ical/teste%40exemplo.com/private-inventado/basic.ics")
     endereco.flush()
     os.environ["CORTANA_AGENDA"] = endereco.name
+    os.environ["CORTANA_AGENDA_GOOGLE"] = "/nao-existe"
     runpy.run_path(${JSON.stringify(DE_VERDADE)}, run_name="__main__")
 `);
 }

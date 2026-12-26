@@ -17,7 +17,7 @@ const DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 
 /** O mínimo de variáveis: os scripts e o Claude não recebem o resto, nem chaves de API. */
 export function ambiente(): Record<string, string> {
-  const nomes = ["HOME", "PATH", "USER", "LANG", "TZ", "CORTANA_TAREFAS", "CORTANA_VENCIMENTOS", "CORTANA_AGENDA", "CORTANA_NOTICIAS", "CORTANA_CIDADE", "CORTANA_GMAIL", "MEAL_PLANNER_PORTA", "MEAL_PLANNER_SEGREDOS"];
+  const nomes = ["HOME", "PATH", "USER", "LANG", "TZ", "CORTANA_TAREFAS", "CORTANA_VENCIMENTOS", "CORTANA_AGENDA", "CORTANA_NOTICIAS", "CORTANA_CIDADE", "CORTANA_GMAIL", "CORTANA_AGENDA_GOOGLE", "MEAL_PLANNER_PORTA", "MEAL_PLANNER_SEGREDOS"];
   return Object.fromEntries(nomes.flatMap((n) => (process.env[n] ? [[n, process.env[n]!]] : [])));
 }
 

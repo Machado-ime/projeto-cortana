@@ -136,7 +136,7 @@ class Entrar(ComPasta):
         self.assertEqual(stat.S_IMODE(c.ARQUIVO.stat().st_mode), 0o600)
 
     def test_recusa_outra_permissao_e_resposta_de_outro_pedido(self):
-        self.assertIn("só de leitura", self.ligar(escopo="https://mail.google.com/")[2][0])
+        self.assertIn("permissão esperada", self.ligar(escopo="https://mail.google.com/")[2][0])
         _, trocas, erro = self.ligar(estado="inventado")
         self.assertEqual(trocas, [])
         self.assertIn("não foi concluída", erro[0])

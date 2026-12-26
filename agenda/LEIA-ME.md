@@ -1,6 +1,6 @@
 # Agenda do Cortana
 
-Mostra os compromissos da sua Google Agenda no terminal. **Só lê**: não cria, muda nem apaga nada. Não usa IA e não gasta o plano.
+`agenda.py` mostra os compromissos da sua Google Agenda no terminal e **só lê**. `agenda_google.py` cria, muda e exclui, se você ligar (veja "Criar, mudar e excluir"). Não usa IA e não gasta o plano.
 
 ## Configurar (uma vez)
 
@@ -43,8 +43,21 @@ Testes, com compromissos inventados:
 cd ~/projeto_cortana && python3 -m unittest discover agenda
 ```
 
+## Criar, mudar e excluir
+
+1. Com a conta da agenda, crie a [permissão pessoal](https://console.cloud.google.com/auth/overview/personal?clientType=desktop) do tipo **Desktop app** e baixe o JSON.
+2. No mesmo projeto, ative a [API da Agenda](https://console.cloud.google.com/flows/enableapi?apiid=calendar-json.googleapis.com) e, se quiser os e-mails, a [API do Gmail](https://console.cloud.google.com/flows/enableapi?apiid=gmail.googleapis.com).
+3. Rode `python3 agenda/agenda_google.py entrar CHAVE.json`, abra o link no navegador deste computador e autorize. Se o administrador da conta bloquear o Gmail, ligue só a agenda: `entrar CHAVE.json agenda`. Depois o JSON baixado pode ser apagado.
+
+A Cortana percebe sozinha. Cada mudança é conferida, aparece na tela e só vai ao Google com a sua aprovação. O pedido leva a versão do compromisso que você viu: se ele mudou nesse meio-tempo, o Google recusa. A leitura também passa a ser na hora, sem o atraso do endereço secreto.
+
+- A permissão é `calendar.events.owned`: só compromissos de agendas suas. Fica em `~/.config/cortana/agenda-google.json`, legível só por você. Com o login único, a chave do Gmail (`gmail.json`) é a mesma e também alcança a agenda.
+- Para desligar, apague esse arquivo e remova o acesso em [Conta Google](https://myaccount.google.com/connections). Isso desliga também o Gmail, se o login foi um só.
+- Não faz: convidar pessoas, mudar a regra de repetição, mudar "desta em diante", mexer em agendas que não são a principal. Os conflitos são os da agenda principal.
+- Quando um compromisso seu tem convidados, o Google avisa todos por e-mail da mudança. A tela diz isso antes.
+
 ## Limites
 
-- Uma mudança feita na agenda pode demorar a aparecer aqui.
+- Sem a escrita ligada, uma mudança feita na agenda pode demorar a aparecer aqui.
 - Convites que você recusou não aparecem. O script sabe quem é você pelo endereço da agenda; se o convite foi para outro e-mail seu, ele continua aparecendo.
 - A Cortana lê a agenda pelo motor, sem pedir aprovação, e segue os guias `google-calendar*` (ver `COMO_TESTAR.md`).
