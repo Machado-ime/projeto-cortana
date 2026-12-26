@@ -1,5 +1,6 @@
 // A tabela e os seus alimentos: procurar, ver, cadastrar pelo rótulo e guardar medidas.
 import { CAMPOS, DIA, abrir, acao, api, atualizar, botao, cabeca, campo, dia, entrada, fechar, h, ler, lerNum, maiuscula, num, plural, recado, seletor } from "./base.js";
+import { campoFoto, foto } from "./fotos.js";
 import { feito, refeicaoAgora } from "./registro.js";
 
 export const NUTRIENTES = { kcal: ["Calorias", "kcal"], proteina: ["Proteína", "g"], gordura: ["Gordura", "g"], carboidrato: ["Carboidrato", "g"], fibra: ["Fibra", "g"] };
@@ -8,6 +9,13 @@ export const curto = (v, n) => v.toLocaleString("pt-BR", { maximumFractionDigits
 export const comUnidade = (v, n) => v == null ? "sem valor" : `${curto(v, n)} ${NUTRIENTES[n][1]}`;
 /** "131 kcal, 12 g de proteína, 8,6 g de gordura" */
 export const resumo = (v) => ["kcal", "proteina", "gordura"].map((n) => v[n] == null ? `${NUTRIENTES[n][0].toLowerCase()} sem valor` : comUnidade(v[n], n) + (n === "kcal" ? "" : ` de ${NUTRIENTES[n][0].toLowerCase()}`)).join(", ");
+/** "2 fatias (40 g)", como o servidor escreve. */
+export function quantia(a, quantidade, medida) {
+  const v = medir(a, quantidade, medida), [antes, ...depois] = medida.split(" de ");
+  if (["g", "ml"].includes(medida)) return `${num(quantidade)} ${medida}`;
+  const muitos = antes.split(" ").map((p) => p.endsWith("s") ? p : p.endsWith("ão") ? p.slice(0, -2) + "ões" : p.endsWith("m") ? p.slice(0, -1) + "ns" : /[rz]$/.test(p) ? p + "es" : p + "s").join(" ");
+  return `${num(quantidade)} ${quantidade < 2 ? medida : [muitos, ...depois].join(" de ")}` + (v && !["un", "porção"].includes(a.unidade) ? ` (${curto(v.base)} ${a.unidade})` : "");
+}
 /** A mesma regra de três do servidor, só para mostrar antes de registrar. */
 export function medir(a, quantidade, medida) {
   const m = a?.medidas.find((x) => x.nome === medida);
@@ -18,7 +26,7 @@ export function medir(a, quantidade, medida) {
 const NOME_DA_UNIDADE = { un: "unidade", "porção": "porção" };
 export const nomeDaUnidade = (a) => NOME_DA_UNIDADE[a.unidade] ?? a.unidade;
 const porBase = (a) => `${num(a.base)} ${nomeDaUnidade(a)}`;
-const nomeInteiro = (a) => a.nome + (a.marca ? ` (${a.marca})` : "");
+export const nomeInteiro = (a) => a.nome + (a.marca ? ` (${a.marca})` : "");
 export const opcoesDeMedida = (a, atual) => a.medidas.map((m) => h("option", { value: m.nome, selected: m.nome === atual }, m.nome));
 const caminho = (codigo) => "alimentos/" + encodeURIComponent(codigo);
 
@@ -27,15 +35,15 @@ const linhaDeAlimento = (a, f) => h("li", {}, h("div", { className: "cresce" }, 
   h("span", { className: "fraco pequeno" }, [deOnde(a), a.favorito && "favorito"].filter(Boolean).join(", "))), h("span", { className: "fraco pequeno" }, `${resumo(a)} em ${porBase(a)}`));
 
 /** Lista que acompanha o que é digitado. semBusca: o que mostrar com o campo vazio. */
-function buscador(termo, f, semBusca, rotulo = "Buscar alimento") {
+export function buscador(termo, f, semBusca, rotulo = "Buscar alimento", { filtrar = () => true, cadastrar = true } = {}) {
   const lista = h("div");
   let vez = 0;
   const buscar = async (texto) => {
     const minha = ++vez, t = texto.trim();
-    const achados = t ? await ler("alimentos?" + new URLSearchParams({ busca: t })) : null;
+    const achados = t ? (await ler("alimentos?" + new URLSearchParams({ busca: t }))).filter(filtrar) : null;
     if (minha !== vez) return;
     lista.replaceChildren(achados == null ? await semBusca() : achados.length ? h("ul", { className: "linhas" }, achados.map((a) => linhaDeAlimento(a, f)))
-      : h("div", { className: "vazio" }, h("p", {}, `Nada parecido com "${t}" na tabela. Cadastre com os valores do rótulo.`), botao("Cadastrar alimento", () => formAlimento({ nome: maiuscula(t) }, f), "principal")));
+      : h("div", { className: "vazio" }, h("p", {}, `Nada parecido com "${t}" na tabela.${cadastrar ? " Cadastre com os valores do rótulo." : ""}`), cadastrar && botao("Cadastrar alimento", () => formAlimento({ nome: maiuscula(t) }, f), "principal")));
   };
   const busca = entrada("busca", termo, { type: "search", maxLength: 120, oninput: (e) => buscar(e.target.value).catch((x) => recado(x.message, true)) });
   return [campo(rotulo, busca), lista, buscar(termo)];
@@ -77,7 +85,7 @@ export async function verAlimento(codigo, data = DIA, refeicao = refeicaoAgora()
   quanto.oninput = medida.onchange = calcular;
   calcular();
   const medidas = a.medidas.filter((m) => !["g", "ml", un].includes(m.nome));
-  abrir(h("h2", {}, nomeInteiro(a)), h("p", { className: "fraco" }, [a.grupo, a.usos ? `anotado ${plural(a.usos, "vez", "vezes")}` : "ainda não anotado"].join(", ") + "."),
+  abrir(h("h2", {}, nomeInteiro(a)), a.foto && h("div", { className: "foto grande" }, foto(a)), h("p", { className: "fraco" }, [a.grupo, a.usos ? `anotado ${plural(a.usos, "vez", "vezes")}` : "ainda não anotado"].join(", ") + "."),
     h("table", { className: "tabela" }, h("thead", {}, h("tr", {}, h("th", {}, "Nutriente"), h("th", {}, `Em ${porBase(a)}`))),
       h("tbody", {}, CAMPOS.nutrientes.map((n) => h("tr", {}, h("th", { scope: "row" }, NUTRIENTES[n][0]), h("td", { className: a[n] == null ? "aviso" : "" }, (a.minimos.includes(n) ? "pelo menos " : "") + comUnidade(a[n], n)))))),
     !a.arquivado && h("form", { className: "painel", onsubmit: acao(async (e) => {
@@ -104,10 +112,10 @@ export async function verAlimento(codigo, data = DIA, refeicao = refeicaoAgora()
 
 /** Cadastro pelo rótulo. a: alimento seu para editar, ou um ponto de partida sem código. */
 export function formAlimento(a, depois) {
-  const editar = a?.codigo ? a : null, avisos = h("div", { role: "status" });
+  const editar = a?.codigo ? a : null, imagem = campoFoto(editar), avisos = h("div", { role: "status" });
   const nutriente = (n) => campo(`${NUTRIENTES[n][0]} (${NUTRIENTES[n][1]})`, entrada(n, a?.[n] == null ? "" : num(a[n]), { inputMode: "decimal" }));
   const rotulo = (f) => {
-    const d = { nome: f.nome.value, marca: f.marca.value, base: lerNum(f.base.value), unidade: f.unidade.value, ...Object.fromEntries(CAMPOS.nutrientes.map((n) => [n, lerNum(f[n].value)])) };
+    const d = { nome: f.nome.value, marca: f.marca.value, obs: f.obs.value, base: lerNum(f.base.value), unidade: f.unidade.value, ...Object.fromEntries(CAMPOS.nutrientes.map((n) => [n, lerNum(f[n].value)])) };
     if ([d.base, ...CAMPOS.nutrientes.map((n) => d[n])].some(Number.isNaN) || !(d.base > 0)) throw new Error("Os valores precisam ser números, como 12,5. Deixe em branco o que o rótulo não traz.");
     return d;
   };
@@ -124,10 +132,10 @@ export function formAlimento(a, depois) {
   abrir(h("h2", {}, editar ? "Editar alimento" : "Cadastrar alimento"), h("form", { onchange: conferir, onsubmit: acao(async (e) => {
     const f = e.target.elements, d = { ...rotulo(f), ...medida(f) };
     const r = await (editar ? api("PATCH", caminho(a.codigo), { ...d, corrigir: !!f.corrigir?.checked }) : api("POST", "alimentos", d));
-    fechar();
+    fechar(); await imagem.guardar(r.codigo);
     recado(`${nomeInteiro(r)} ${editar ? "atualizado" : "cadastrado"}.` + (r.corrigidos ? ` Corrigi ${plural(r.corrigidos, "anotação antiga", "anotações antigas")}.` : ""));
     await depois(r);
-  }) }, h("div", { className: "campos" }, campo("Nome", entrada("nome", a?.nome, { required: true, maxLength: 120, placeholder: "Whey de baunilha" })), campo("Marca (opcional)", entrada("marca", a?.marca, { maxLength: 60 }))),
+  }) }, h("div", { className: "campos" }, campo("Nome", entrada("nome", a?.nome, { required: true, maxLength: 120, placeholder: "Whey de baunilha" })), campo("Marca (opcional)", entrada("marca", a?.marca, { maxLength: 60 }))), campo("O que é (opcional)", entrada("obs", a?.obs, { maxLength: 200, placeholder: "Barra de castanhas" })), imagem.no,
     h("fieldset", {}, h("legend", {}, "Valores do rótulo"), h("p", { className: "fraco pequeno" }, "Copie a coluna da porção ou a de 100 g e diga aqui a que quantidade ela se refere. O que o rótulo não traz fica em branco: não conta como zero."),
       h("div", { className: "campos" }, campo("Valores para", entrada("base", num(a?.base ?? 100), { required: true, inputMode: "decimal" })),
         campo("Unidade", h("select", { name: "unidade" }, [["g", "g"], ["ml", "ml"], ["un", "unidade"]].map(([v, t]) => h("option", { value: v, selected: v === a?.unidade }, t))))),
@@ -153,7 +161,7 @@ export async function nutrientesDaReceita(id, voltar) {
       problemas.length > 0 && h("p", { className: "aviso pequeno" }, `Ficou de fora da conta: ${problemas.map((i) => i.nome).join(", ")}. Resolva abaixo.`),
       h("details", { open: problemas.length > 0 }, h("summary", {}, "Conferir ingrediente por ingrediente"), h("ul", { className: "linhas" }, r.ingredientes.map((i) => h("li", {}, h("div", { className: "cresce" }, `${i.texto} de ${i.nome}`, h("br"),
         h("span", { className: (i.problema && !i.tempero ? "aviso" : "fraco") + " pequeno" }, [i.alimento, i.nota, i.problema].filter(Boolean).join(", ")), i.medida && pesar(i)),
-        !i.problema && h("span", { className: "fraco pequeno" }, comUnidade(i.kcal, "kcal")), botao(i.codigo ? "Trocar" : "Escolher", () => trocar(i), "leve"))))),
+        !i.problema && h("span", { className: "fraco pequeno" }, comUnidade(i.kcal, "kcal")), !i.escolhido && botao(i.codigo ? "Trocar" : "Escolher", () => trocar(i), "leve"))))),
       h("form", { className: "acoes", onsubmit: acao(async (e) => {
         const q = lerNum(e.target.elements.gramas.value);
         if (Number.isNaN(q) || q === 0) throw new Error("Informe o peso em números ou deixe em branco.");

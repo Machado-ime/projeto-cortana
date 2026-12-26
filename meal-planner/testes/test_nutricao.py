@@ -408,14 +408,14 @@ def test_dados_antigos_sao_atualizados_com_backup(tmp_path):
         c.executescript(ESQUEMA + "INSERT INTO despensa (nome, chave, categoria, quantidade, unidade, incluido_em) VALUES ('Arroz', 'arroz', 'Mercearia', 1, 'kg', '2026-12-01'); PRAGMA user_version = 1;")
         c.close()
     p = Planner(Banco(pasta), lambda: HOJE)
-    assert p.despensa()[0]["nome"] == "Arroz" and [b["nome"] for b in p.db.listar_backups() if "antes-da-versao-3" in b["nome"]]
+    assert p.despensa()[0]["nome"] == "Arroz" and [b["nome"] for b in p.db.listar_backups() if f"antes-da-versao-{VERSAO}" in b["nome"]]
     n = Nutricao(p)
     anotar(n, "1 banana")
     assert Banco(pasta).fazer_backup("de-novo") and Nutricao(Planner(Banco(pasta), lambda: HOJE)).dia()["itens"] == 1  # abrir de novo não refaz nada
     p.db.restaurar("velho.sqlite")
     assert n.dia()["itens"] == 0 and p.despensa()[0]["nome"] == "Arroz"  # o backup antigo volta já na versão nova
     with p.db.leitura() as c:
-        assert c.execute("PRAGMA user_version").fetchone()[0] == VERSAO == 3
+        assert c.execute("PRAGMA user_version").fetchone()[0] == VERSAO == 4
 
 
 def test_alimentos_basicos_sao_os_mesmos_da_tabela(nut):
@@ -550,3 +550,67 @@ def test_o_planejamento_segue_o_calendario(tmp_path, ia):
         c.get("/")
         e = c.get("/api/estado").json()
         assert (e["hoje"], e["dia_do_registro"]) == (HOJE.isoformat(), ONTEM)
+
+
+@pytest.mark.parametrize("frase,certo", [
+    ("o mesmo de ontem no almoço e no jantar", [(n, "almoço") for n in ALMOCO] + [(JANTAR[0], "jantar")]), ("o mesmo de ontem no almoço, no jantar", [(n, "almoço") for n in ALMOCO] + [(JANTAR[0], "jantar")]),
+    ("o mesmo de ontem no almoço sem o feijão", [(ALMOCO[0], "almoço")]), ("o mesmo de ontem no almoço, sem feijão e 1 banana", [(ALMOCO[0], "almoço"), ("Banana-prata", "almoço")]),
+    ("almocei o mesmo de ontem menos o arroz", [(ALMOCO[1], "almoço")]), ("o mesmo de ontem no almoço e no jantar sem o arroz e o pão", [(ALMOCO[1], "almoço")]),
+    ("o mesmo almoço de ontem sem arroz com 2 ovos", [(ALMOCO[1], "almoço"), ("Ovo cozido", "almoço")])])
+def test_o_mesmo_em_duas_refeicoes_e_sem_um_item(com_ontem, frase, certo):
+    r = com_ontem.ler(frase)
+    assert [(i["opcoes"][0]["nome"], i["refeicao"]) for i in r["itens"]] == certo and not any(i["duvida"] for i in r["itens"])
+
+
+def test_tirar_o_que_nao_estava_la_pergunta(com_ontem):
+    r = com_ontem.ler("o mesmo de ontem no almoço sem a batata")["itens"]
+    assert len(r) == 3 and [i["pergunta"] for i in r if i["duvida"]] == ['Não achei "batata" no que você quer repetir.']
+
+
+# --- a área Alimentos
+JPG = b"\xff\xd8\xff" + b"0" * 50
+OMELETE = {"nome": "Omelete de queijo", "tipo": "café da manhã", "porcoes": 1, "ingredientes": [
+    {"nome": "x", "codigo": "taco:488", "quantidade": 3, "medida": "unidade"}, {"nome": "x", "codigo": "taco:463", "quantidade": 2, "medida": "fatia"}, {"nome": "sal", "quantidade": 1, "unidade": "pitada"}]}
+
+
+def test_receita_montada_soma_os_basicos(web):
+    r = web.post("/api/receitas", json=OMELETE).json()
+    assert [(i["nome"], i["quantidade"], i["unidade"], i.get("medida"), i.get("vezes")) for i in r["ingredientes"]] == [
+        ("Ovo cozido", 135, "g", "unidade", 3), ("Queijo muçarela", 40, "g", "fatia", 2), ("sal", 1, "pitada", None, None)]
+    n = web.get(f'/api/receitas/{r["id"]}/nutrientes').json()
+    assert n["por_porcao"]["kcal"] == round(146 * 1.35 + 330 * .4, 2) and n["ingredientes"][1]["texto"] == "2 fatias (40 g)" and not n["total"]["faltam"]
+    ovo, queijo = TABELA["taco:488"], TABELA[next(i["codigo"] for i in r["ingredientes"] if i["nome"] == "Queijo muçarela")]
+    assert n["por_porcao"]["proteina"] == pytest.approx(ovo["proteina"] * 1.35 + queijo["proteina"] * .4, abs=.006)  # sem arredondar duas vezes
+    assert [i["quantidade"] for i in web.get(f'/api/receitas/{r["id"]}', params={"porcoes": 2}).json()["ingredientes"][:2]] == [270, 80]
+    m = web.patch(f'/api/receitas/{r["id"]}', json={"porcoes": 2}).json()
+    assert m["ingredientes"][0]["vezes"] == 3 and web.get(f'/api/receitas/{r["id"]}/nutrientes').json()["por_porcao"]["kcal"] == round((146 * 1.35 + 330 * .4) / 2, 2)
+    assert web.post("/api/registro", json={"itens": [{"codigo": f'receita:{r["id"]}', "quantidade": 1, "medida": "porção"}]}).json()["total_do_dia"]["proteina"] > 10
+    for ruim in ({"codigo": "receita:1", "quantidade": 1}, {"codigo": "taco:488", "quantidade": 1, "medida": "balde"}):
+        assert web.post("/api/receitas", json={**OMELETE, "nome": "Outra", "ingredientes": [{"nome": "x", **ruim}]}).status_code == 422
+
+
+def test_montada_com_alimento_sem_valor_diz_que_falta(web):
+    web.post("/api/alimentos", json=WHEY)
+    r = web.post("/api/receitas", json={**OMELETE, "ingredientes": [{"nome": "x", "codigo": "meu:1", "quantidade": 2, "medida": "scoop"}, {"nome": "x", "codigo": "meu:1", "quantidade": 10, "medida": "g"}]}).json()
+    assert len(r["ingredientes"]) == 2  # como a pessoa montou
+    n = web.get(f'/api/receitas/{r["id"]}/nutrientes').json()
+    assert n["por_porcao"]["kcal"] == 280 and n["por_porcao"]["fibra"] is None and n["total"]["faltam"] == {"fibra": 2}
+
+
+def test_cartoes_e_fotos(web, cortana):
+    web.post("/api/alimentos", json={**WHEY, "obs": "Pote de 900 g"})
+    web.post("/api/alimentos", json={**WHEY, "nome": "Meu arroz"})
+    web.put("/api/alimentos/meu:2/basico", json={"basico": True})
+    r = web.post("/api/receitas", json=OMELETE).json()
+    c = web.get("/api/cartoes").json()
+    assert [a["codigo"] for a in c["prontos"]] == ["meu:1"] and c["prontos"][0]["obs"] and c["prontos"][0]["foto"] is None and c["montadas"][0]["ingredientes"] == ["Ovo cozido", "Queijo muçarela", "sal"]
+    codigo = f'receita:{r["id"]}'
+    assert web.get(f"/api/fotos/{codigo}").status_code == 404
+    assert web.put(f"/api/fotos/{codigo}", content=JPG).json()["foto"] and web.put("/api/fotos/meu:1", content=JPG).status_code == 200
+    f = web.get(f"/api/fotos/{codigo}")
+    assert f.content == JPG and f.headers["content-type"] == "image/jpeg" and web.get("/api/cartoes").json()["montadas"][0]["foto"]
+    assert web.put("/api/fotos/meu:1", content=b"<svg onload=x>").status_code == 422 and web.put("/api/fotos/taco:3", content=JPG).status_code == 422
+    assert web.put("/api/fotos/meu:1", content=JPG + b"0" * 800_000).status_code == 413 and web.put("/api/fotos/meu:9", content=JPG).status_code == 404
+    assert cortana.put("/api/fotos/meu:1", content=JPG).status_code == 403 and cortana.delete("/api/fotos/meu:1").status_code == 403
+    assert {"fotos/meu-1.jpg", f'fotos/receita-{r["id"]}.jpg'} <= set(zipfile.ZipFile(io.BytesIO(web.get("/api/exportar").content)).namelist())
+    assert web.delete("/api/fotos/meu:1").json()["foto"] is None and web.delete("/api/fotos/meu:1").status_code == 404

@@ -224,8 +224,10 @@ class Planner:
             raise ErroRegra("A receita precisa de um nome.")
         if d["tipo"] not in TIPOS:
             raise ErroRegra(f'Tipo de refeição inválido. Use: {", ".join(TIPOS)}.')
-        ings = consolidar_iguais([{"nome": limpar(i["nome"]), "quantidade": i["quantidade"], "unidade": unidades.unidade(i["unidade"])}
-                                  for i in d["ingredientes"]])
+        limpos = [{"nome": limpar(i["nome"]), "quantidade": i["quantidade"], "unidade": unidades.unidade(i["unidade"]),
+                   **({k: i[k] for k in ("codigo", "medida", "vezes")} if i.get("codigo") else {})} for i in d["ingredientes"]]
+        # O que foi escolhido na lista de alimentos fica como a pessoa montou: "2 fatias" e "30 g" de queijo não se juntam.
+        ings = [i for i in limpos if "codigo" in i] + consolidar_iguais([i for i in limpos if "codigo" not in i])
         if not ings:
             raise ErroRegra("A receita precisa de pelo menos um ingrediente.")
         if any(i["quantidade"] <= 0 or not chave(i["nome"]) for i in ings):
@@ -676,7 +678,7 @@ class Planner:
 
 
 def escalar(ingredientes: list[dict], fator: float) -> list[dict]:
-    return [{**i, "quantidade": round(i["quantidade"] * fator, 3)} for i in ingredientes]
+    return [{**i, "quantidade": round(i["quantidade"] * fator, 3), **({"vezes": round(i["vezes"] * fator, 3)} if "vezes" in i else {})} for i in ingredientes]
 
 
 def consolidar_iguais(ingredientes: list[dict]) -> list[dict]:

@@ -20,11 +20,11 @@ addEventListener("focus", voltar);
 document.addEventListener("visibilitychange", voltar);
 
 /** Depois de gravar: mostra o dia, conta o total e deixa desfazer. */
-export async function feito(r) {
+export async function feito(r, ficar) { // ficar: não sai da aba em que a pessoa está
   const nomes = r.itens.map((i) => i.nome), t = r.total_do_dia, onde = r.data === DIA ? "Hoje" : `Em ${dia(r.data)}`;
   const nestaAba = () => !location.hash || location.hash === "#registro";
-  if (!nestaAba()) ir("registro");
-  await irPara(r.data);
+  if (!ficar && !nestaAba()) ir("registro");
+  if (!ficar || nestaAba()) await irPara(r.data);
   recado(`Anotei ${nomes.length > 3 ? plural(nomes.length, "item", "itens") : nomes.join(", ")}. ${onde}: ${t.faltam.kcal || t.faltam.proteina ? "pelo menos " : ""}${curto(t.kcal, "kcal")} kcal e ${curto(t.proteina)} g de proteína.`, false, async () => {
     for (const i of r.itens) await api("DELETE", `registro/${i.id}`);
     if (nestaAba()) await irPara(r.data);

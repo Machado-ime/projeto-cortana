@@ -56,6 +56,8 @@ def _sem(d: dict, *fora: str) -> dict:
 
 
 def _qtd(i: dict) -> str:
+    if i.get("medida"):
+        return f'{i["vezes"]:g} {i["medida"]} ({i["quantidade"]:g} {i["unidade"]})'
     return "a definir" if i.get("quantidade") is None else f'{i["quantidade"]:g} {i["unidade"]}'
 
 

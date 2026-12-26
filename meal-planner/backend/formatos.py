@@ -87,6 +87,8 @@ def exportar_zip(p: Planner, n: Nutricao) -> bytes:
         z.writestr("registro.csv", registro_csv(n))
         z.writestr("alimentos.json", json.dumps(n.alimentos(), ensure_ascii=False, indent=2))
         z.writestr("metas.json", json.dumps(n.planos_alimentares(), ensure_ascii=False, indent=2))
+        for f in n.fotos():
+            z.writestr(f'fotos/{f["codigo"].replace(":", "-")}.{f["tipo"][6:].replace("jpeg", "jpg")}', f["imagem"])
         for nome, texto in historico_txt(p).items():
             z.writestr(f"meal-history/{nome}", texto)
         for r in p.receitas() + p.receitas(arquivadas=True):

@@ -14,7 +14,7 @@ O programa mostra o alimento, a quantidade e os nutrientes de cada item antes de
 
 - **Só o nome** ("banana") também serve: ele sugere a quantidade e você confere.
 - **Refeição e dia na frase** funcionam: "ontem no jantar 1 fatia de pizza".
-- **Repetir na frase:** "o mesmo de ontem no almoço" ou "jantei o mesmo do almoço". Você confere os itens antes de gravar.
+- **Repetir na frase:** "o mesmo de ontem no almoço", "o mesmo de ontem no café da manhã e no almoço", "jantei o mesmo do almoço" ou "o mesmo de ontem no almoço sem o feijão". Você confere os itens antes de gravar.
 - **Depois da meia-noite,** o que você anotar até as 4h ainda conta no dia anterior.
 - **Alimento errado?** Troque na lista ao lado do nome. O programa aprende a sua escolha.
 - **Medida sua** ("1 concha" que pesa 90 g na sua casa): abra o alimento, em **Alimentos**, e guarde a medida. Ela vale no lugar da medida da tabela.
@@ -25,9 +25,16 @@ O programa mostra o alimento, a quantidade e os nutrientes de cada item antes de
 
 Já vêm 750 alimentos comuns no Brasil, da tabela TACO e do IBGE. O que faltar, como um whey ou um iogurte de marca, você cadastra em **Alimentos > Cadastrar alimento** com os valores do rótulo. O que o rótulo não traz fica em branco: aparece como "sem valor", nunca como zero.
 
+Em **Receitas > Alimentos** ficam, juntos e com foto, dois tipos de alimento:
+
+- **Pronto:** já vem com a tabela nutricional, como um iogurte. Cadastre em **Novo alimento pronto**.
+- **Montada:** uma receita sua. Em **Montar receita**, escolha os alimentos e a quantidade de cada um (3 ovos, 2 fatias de queijo), e o programa soma os valores.
+
+O botão **+** de cada cartão põe o alimento em uma refeição **de hoje**, na quantidade que você disser. Dá para desfazer.
+
 Em **Receitas > Alimentos básicos** ficam os alimentos simples que você mais usa: toque em um para registrar. Eles são os mesmos da tabela, sem cópia. Para incluir outro, use **Adicionar alimento** ou, ao abrir um alimento, **Pôr nos básicos**.
 
-As suas receitas também entram na busca, por porção. Ao abrir uma receita, dá para ver os nutrientes e a que alimento cada ingrediente foi ligado, e corrigir.
+As receitas também entram na busca, por porção. Ao abrir uma receita, dá para ver os nutrientes e a que alimento cada ingrediente foi ligado, e corrigir.
 
 ## Metas
 

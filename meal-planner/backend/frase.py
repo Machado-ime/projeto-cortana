@@ -37,6 +37,10 @@ _MESMO = re.compile(rf"""(?:\b(?:e|com|mais)\s+)?(?:(?:\b(?:no|na|o|a|meu|minha)
     (?:\s+que\s+(?:eu\s+)?(?P<verbo>comi|almocei|jantei|lanchei|ceei|tomei)\b)?
     (?:\s+(?:que\s+)?(?:(?:do|da|no|na|o|a)\s+)?(?P<fonte>{_NOMES})\b)?
     (?:\s+(?:(?:de|que)\s+)?(?P<dia>anteontem|ontem|hoje)\b(?:\s+(?:no|na|do|da)\s+(?P<depois>{_NOMES})\b)?)?""", re.X)
+# Depois da cópia: "... no almoço e no jantar" copia as duas; "... no almoço e no jantar 2 ovos", só a primeira.
+_OUTRA = re.compile(rf"\s*(?:,|\be\b)\s*(?:no|na|do|da)\s+({_NOMES})\b(?=\s*(?:$|[,;.+]|e\b|sem\b|menos\b))")
+_SEM = re.compile(r"\s*,?\s*\b(?:mas\s+|e\s+)?(?:sem|menos|tirando|exceto)\s+([a-z].*?)(?=\s*(?:$|[,;.+&\n(]|\b(?:com|mais|no|na|hoje|ontem|anteontem|sem|menos|tirando|exceto)\b|\be\s+(?:sem|menos|\d|[½¼¾]|(?:"
+                  + "|".join(_EXTENSO) + r"|meio|meia|metade|no|na)\b)))")
 _DIA = {"hoje": 0, "ontem": -1, "anteontem": -2}
 _ENFEITE = re.compile(r"\b(?:mais ou menos|cerca de|aproximadamente|quase|(?:um )?(?:pouco|pouquinho|bocado) de|bastante|uns|umas|alguns|algumas|comi|comendo|tomei|bebi|belisquei|"
                       r"provei|eu|tambem|so|ai|depois|entao|foi|foram|registr[ae]|anot[ae]|coloc[ae]|adicion[ae]|cortana|sobremesa(?=\s*:))\b")
@@ -292,9 +296,16 @@ class Leitor:
             antes = _REFEICOES.get(m["antes"])
             sozinho = m["jeito"].startswith("mesm") and plano[m.end():].lstrip()[:1] in ("", ",", ";", ".", "+")
             if m["dia"] or m["fonte"] or sozinho:  # em "o mesmo pão", é um alimento
-                copias.append({"ini": m.start(), "texto": texto[m.start():m.end()].strip(), "refeicao": antes, "quando": _DIA.get(m["dia"]),
-                               "fonte": fonte or _REFEICOES.get(m["verbo"]), "depois": depois})
-                plano = plano[:m.start()] + ";" + " " * (m.end() - m.start() - 1) + plano[m.end():]
+                fim, outras, sem = m.end(), [depois], []
+                while depois and (x := _OUTRA.match(plano, fim)):
+                    outras.append(_REFEICOES[x[1]])
+                    fim = x.end()
+                while x := _SEM.match(plano, fim):
+                    sem += [re.sub(r"^(?:[oa]s?)\s+", "", t.strip()) for t in re.split(r"\be\b", x[1]) if t.strip()]
+                    fim = x.end()
+                copias += [{"ini": m.start(), "texto": texto[m.start():fim].strip(), "refeicao": antes, "quando": _DIA.get(m["dia"]),
+                            "fonte": fonte or _REFEICOES.get(m["verbo"]), "depois": d, "sem": sem} for d in dict.fromkeys(outras)]
+                plano = plano[:m.start()] + ";" + " " * (fim - m.start() - 1) + plano[fim:]
         dias = [_DIA[m[0]] for m in re.finditer(r"\b(?:anteontem|ontem|hoje)\b", plano)]
         plano = re.sub(r"\b(?:anteontem|ontem|hoje)\b", lambda m: " " * len(m[0]), plano)
         ditas = []  # (posição, refeição)

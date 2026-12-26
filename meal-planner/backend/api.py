@@ -19,7 +19,7 @@ from . import config, formatos
 from .alimentos import NUTRIENTES
 from .banco import Banco, ErroRegra
 from .ia import MAXIMO, MINIMO, Cozinheiro, Ollama
-from .nutricao import Nutricao, conferir_rotulo
+from .nutricao import FOTO_MAXIMA, Nutricao, conferir_rotulo
 from .servico import DIAS, TIPOS, Planner
 from .trabalhos import Trabalhos
 from .unidades import CATEGORIAS, UNIDADES, UnidadeInvalida, ler_ingrediente
@@ -80,6 +80,8 @@ class Ingrediente(Entrada):
     nome: Nome
     quantidade: Qtd
     unidade: Annotated[str, Field(max_length=30)] = "un"
+    codigo: Annotated[str, Field(pattern=r"^(agua|(taco|ibge|meu):[0-9-]{1,20})$")] | None = None  # escolhido na lista: a quantidade é na medida dele
+    medida: Annotated[str, Field(min_length=1, max_length=40)] | None = None
 
 
 class NovaReceita(Entrada):
@@ -404,8 +406,8 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
     operacoes = {
         "despensa.adicionar": lambda d, o: p.adicionar_despensa(d["itens"], o),
         "despensa.atualizar": lambda d, o: p.atualizar_despensa(d["id"], d["mudancas"], o),
-        "receita.criar": lambda d, o: p.criar_receita(d, o),
-        "receita.atualizar": lambda d, o: p.atualizar_receita(d["id"], d["mudancas"], o),
+        "receita.criar": lambda d, o: p.criar_receita(n.pesar_ingredientes(d), o),
+        "receita.atualizar": lambda d, o: p.atualizar_receita(d["id"], n.pesar_ingredientes(d["mudancas"]), o),
         "proposta.confirmar": lambda d, o: p.confirmar_proposta(d["id"], d["semana"], d["itens"], o),
         "plano.salvar": lambda d, o: p.salvar_plano(d["semana"], d["refeicoes"], o),
         "refeicao.cozida": lambda d, o: p.registrar_cozida(d["id"], o),
@@ -548,6 +550,28 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
     @app.put("/api/alimentos/{codigo}/basico")
     def marcar_basico(codigo: Codigo, d: Basico, _: Dono):
         return n.marcar_basico(codigo, d.basico)
+
+    @app.get("/api/cartoes")
+    def ver_cartoes(_: Le):
+        return n.cartoes()
+
+    @app.get("/api/fotos/{codigo}")
+    def ver_foto(codigo: Codigo, _: Le):
+        imagem, tipo = n.foto(codigo)
+        return Response(imagem, media_type=tipo)
+
+    @app.put("/api/fotos/{codigo}")
+    async def poe_foto(codigo: Codigo, req: Request, q: Dono):
+        imagem = b""
+        async for parte in req.stream():
+            imagem += parte
+            if len(imagem) > FOTO_MAXIMA:
+                raise ErroRegra("A foto é grande demais.", 413)
+        return await asyncio.to_thread(n.salvar_foto, codigo, imagem, q.origem)
+
+    @app.delete("/api/fotos/{codigo}")
+    def tira_foto(codigo: Codigo, q: Dono):
+        return n.remover_foto(codigo, q.origem)
 
     @app.put("/api/alimentos/{codigo}/medidas")
     def muda_medida(codigo: Codigo, d: MedidaDoAlimento, q: Dono):

@@ -4,7 +4,7 @@
 
 | O quê | Onde |
 |---|---|
-| Tudo o que é seu (registro, alimentos, medidas, metas, preferências, despensa, receitas, planos, listas, histórico, preços) | `data/meal-planner.sqlite` |
+| Tudo o que é seu (registro, alimentos, medidas, metas, preferências, despensa, receitas, fotos, planos, listas, histórico, preços) | `data/meal-planner.sqlite` |
 | Tabela de alimentos que vem com o programa | `backend/dados/alimentos.json` ([fontes](FONTES.md)) |
 | Backups | `data/backups/` |
 | Chaves de acesso | `~/.config/cortana/meal-planner/` (só o dono lê) |
@@ -20,7 +20,7 @@ Existe uma cópia só dos dados. A tela e a Cortana usam a mesma API, então nã
 
 Em **Preferências > Seus dados**:
 
-- **Baixar tudo** gera um `.zip` com `meal-planner-config.json`, `pantry-fridge.csv`, `meal-history/`, `recipes/`, `meal-plans/` e `shopping-lists/`. Traz também `registro.csv`, `alimentos.json` e `metas.json`, que não existiam no projeto original.
+- **Baixar tudo** gera um `.zip` com `meal-planner-config.json`, `pantry-fridge.csv`, `meal-history/`, `recipes/`, `meal-plans/` e `shopping-lists/`. Traz também `registro.csv`, `alimentos.json`, `metas.json` e a pasta `fotos/`, que não existiam no projeto original.
 - **Importar** aceita `meal-planner-config.json`, `pantry-fridge.csv` e os `.txt` de `meal-history`. Antes de importar, é feito um backup. Se uma linha estiver errada, nada é gravado.
 
 Datas nesses arquivos seguem o original (`MM-DD-AAAA`); a importação também aceita `AAAA-MM-DD`. Orçamento em dólar não é convertido: o sistema avisa e pede o valor em reais.
@@ -28,7 +28,7 @@ Datas nesses arquivos seguem o original (`MM-DD-AAAA`); a importação também a
 ## Backups
 
 - Um automático por dia em que o serviço estiver ligado; ficam os 30 últimos.
-- Um antes de cada importação, de cada restauração e de cada mudança na estrutura do banco (`antes-da-versao-3`, por exemplo); esses não são apagados.
+- Um antes de cada importação, de cada restauração e de cada mudança na estrutura do banco (`antes-da-versao-4`, por exemplo); esses não são apagados.
 - Um backup antigo, de antes do registro de alimentos, pode ser restaurado: ele é convertido na hora.
 - Restaurar confere se o arquivo está íntegro e guarda antes o estado atual, então dá para desfazer.
 
@@ -39,7 +39,7 @@ Os backups ficam no mesmo disco. Para se proteger de um defeito no computador, u
 | Quem | Consulta | Altera |
 |---|---|---|
 | Tela | Tudo | Tudo |
-| Cortana (`cortana.token`) | Tudo, menos backups e exportação | Anotar o que você comeu, cadastrar alimento, despensa, receitas, planejamento e "refeição feita", com confirmação em dois passos. Gerar propostas e listas e marcar comprado não pedem confirmação. Metas, medidas, favoritos e correções do registro, não |
+| Cortana (`cortana.token`) | Tudo, menos backups e exportação | Anotar o que você comeu, cadastrar alimento, despensa, receitas, planejamento e "refeição feita", com confirmação em dois passos. Gerar propostas e listas e marcar comprado não pedem confirmação. Metas, medidas, favoritos, fotos e correções do registro, não |
 | Leitura (`leitura.token`) | O mesmo que a Cortana | Nada |
 
 A API só atende em `127.0.0.1` e recusa outros endereços e outros sites. Isso protege contra a rede e contra páginas da internet, mas não contra um programa malicioso já rodando no seu computador: ele poderia abrir a tela como você.

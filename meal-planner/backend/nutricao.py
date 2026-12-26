@@ -14,6 +14,8 @@ FONTES = {"taco": "TACO, 4ª edição (NEPA/UNICAMP)", "ibge": "IBGE, POF 2008-2
 # Até que hora vale cada refeição quando a pessoa não diz qual foi.
 HORARIOS = [(time(4), "ceia"), (time(10), "café da manhã"), (time(11, 30), "colação"), (time(15), "almoço"), (time(18, 30), "lanche"), (time(21, 30), "jantar")]
 VIRADA = time(4)  # até esta hora, o registro ainda é do dia anterior: a ceia da meia-noite e meia fecha o dia
+FOTO_MAXIMA = 800_000  # bytes; a tela reduz a foto antes de enviar
+TIPOS_DE_FOTO = {b"\xff\xd8\xff": "image/jpeg", b"\x89PNG\r\n\x1a\n": "image/png"}
 LIMITE = {"g": 10_000, "ml": 10_000, "un": 200, "porção": 50}
 DIAS_DE_USO = 90
 # Sem dado na tabela e em quantidade que quase não conta: a receita avisa que não somou, mas não fica incompleta por isso.
@@ -82,6 +84,7 @@ class Cadastro:
             self.suas.setdefault(r["codigo"], {})[r["nome"]] = r["quantidade"]
         self.favoritos = {r[0] for r in c.execute("SELECT codigo FROM favoritos")}
         self.basicos = {r[0] for r in c.execute("SELECT codigo FROM basicos")}
+        self.fotos = {r[0]: r[1] for r in c.execute("SELECT codigo, mudou_em FROM fotos")}
         self.apelidos = {r[0]: r[1] for r in c.execute("SELECT chave, codigo FROM apelidos")}
         self.usos = {r[0]: r[1] for r in c.execute("SELECT codigo, COUNT(*) FROM registros WHERE data >= ? GROUP BY codigo",
                                                    ((hoje - timedelta(days=DIAS_DE_USO)).isoformat(),))}
@@ -134,7 +137,7 @@ class Cadastro:
                      arquivado=bool(a["arquivada"]), minimos=list(r["por_porcao"]["faltam"]), fonte="Soma dos ingredientes da sua receita")
         else:
             raise ErroRegra("Alimento não encontrado.", 404)
-        return {**d, "medidas": self.medidas(codigo), "favorito": codigo in self.favoritos, "basico": codigo in self.basicos}
+        return {**d, "medidas": self.medidas(codigo), "favorito": codigo in self.favoritos, "basico": codigo in self.basicos, "foto": self.fotos.get(codigo)}
 
     def tem(self, codigo: str) -> bool:
         return codigo in TABELA or codigo in self.alimentos or codigo in self.receitas
@@ -146,13 +149,20 @@ class Cadastro:
         linhas = [self._ingrediente(i) for i in json.loads(r["ingredientes"])]
         contam = [i for i in linhas if not i["tempero"]]
         total = somar(contam)
-        porcao = {**total, **{n: None if contam and all(i[n] is None for i in contam) else round(total[n] / r["porcoes"], 2) for n in NUTRIENTES}}
+        porcao = {**total, **{n: None if contam and all(i[n] is None for i in contam) else round(sum(i[n] or 0 for i in contam) / r["porcoes"], 2) for n in NUTRIENTES}}
         return {"codigo": codigo, "nome": r["nome"], "porcoes": r["porcoes"], "rende_g": r["rende_g"], "ingredientes": linhas, "total": total, "por_porcao": porcao}
 
     def _ingrediente(self, i: dict) -> dict:
         achados = self.busca(True).buscar(i["nome"], 1, receita=True)
         d = {"nome": i["nome"], "texto": qtd_texto(i["quantidade"], i["unidade"]), "codigo": None, "alimento": None, "base": None, "unidade": None,
-             "problema": None, "nota": "", "medida": None, "tempero": False, **dict.fromkeys(NUTRIENTES)}
+             "problema": None, "nota": "", "medida": None, "tempero": False, "escolhido": bool(i.get("codigo")), **dict.fromkeys(NUTRIENTES)}
+        if i.get("codigo"):  # escolhido na lista de alimentos: não há nome para interpretar
+            d["texto"] = quantidade_texto(i["vezes"], i["medida"], i["quantidade"], i["unidade"])
+            a = self.item(i["codigo"]) if self.tem(i["codigo"]) else None
+            if not a or a["unidade"] != i["unidade"]:
+                return {**d, "problema": "a unidade deste alimento mudou, escolha de novo" if a else "este alimento não existe mais"}
+            return {**d, "codigo": a["codigo"], "alimento": a["nome"], "unidade": a["unidade"], "base": i["quantidade"],
+                    **{n: None if a[n] is None else a[n] * i["quantidade"] / a["base"] for n in NUTRIENTES}}
         ps = set(normalizar(i["nome"]).split())
         d["tempero"] = bool(ps & TEMPEROS) and ps <= TEMPEROS | _DE_TEMPERO and not (achados and achados[0]["certeza"] == "certa")
         if d["tempero"] or not achados or achados[0]["certeza"] == "duvidosa":
@@ -231,16 +241,32 @@ class Nutricao:
         dita = next((r for c in lido["copias"] if (r := c["refeicao"] or c["depois"])), None)
         sugerida = next((c["fonte"] for c in lido["copias"] if c["quando"] is not None and c["fonte"]), None)
         itens = [(i["ini"], self._linha(cad, i, i["refeicao"] or dita or refeicao or sugerida or self.refeicao_agora(), bool(i["refeicao"] or dita or not refeicao and sugerida))) for i in lido["itens"]]
-        notas = []
+        notas: list[str] = []
+        tirados: set[str] = set()
         for c in lido["copias"]:
             novos, nota = self._copiar(cad, c, dia, refeicao, escolhas or {})
+            for termo in c["sem"]:
+                if fora := [x for x in novos if x["duvida"] != "copia" and set(raizes(termo)) <= set(raizes(x["termo"]))]:
+                    tirados.add(termo)
+                    novos = [x for x in novos if x not in fora]
             itens += [(c["ini"], x) for x in novos]
             notas += [nota] if nota else []
+        for c in lido["copias"]:
+            for termo in c["sem"]:
+                if termo not in tirados and any(x["copiado"] and x["duvida"] != "copia" for _, x in itens):
+                    tirados.add(termo)
+                    itens.append((c["ini"], {**self._pergunta(termo, itens[0][1]["refeicao"]), "pergunta": f'Não achei "{termo}" no que você quer repetir.'}))
         vistos: dict[str, int] = {}
         for _, x in itens:  # o mesmo alimento duas vezes: cada linha com o seu nome, para a tela não confundir as duas
             vistos[x["texto"]] = n = vistos.get(x["texto"], 0) + 1
             x["texto"] += f" ({n})" if n > 1 and x["copiado"] else ""
         return {"data": dia.isoformat(), "itens": [x for _, x in sorted(itens, key=lambda i: i[0])], "notas": notas}
+
+    @staticmethod
+    def _pergunta(texto: str, refeicao: str) -> dict:
+        """Uma linha que não é alimento: só diz o que falta para copiar a refeição."""
+        return {"texto": texto, "termo": texto, "refeicao": refeicao, "dita": True, "quantidade": None, "medida": None, "pediu": None, "costume": False, "trocou": False,
+                "ignorou": [], "duvida": "copia", "pergunta": "", "opcoes": [], "copiado": True}
 
     def _copiar(self, cad: Cadastro, c: dict, dia: date, refeicao: str | None, escolhas: dict[str, str]) -> tuple[list[dict], str]:
         """"o mesmo de ontem no almoço": os itens daquela refeição, para conferir antes de gravar. Sem achar a refeição, pergunta."""
@@ -250,8 +276,7 @@ class Nutricao:
         para = dita or refeicao or sugerida or self.refeicao_agora()
         fonte = fonte or depois or para
         de = dia if c["quando"] is None else self.hoje() + timedelta(days=c["quando"])
-        base = {"termo": c["texto"], "refeicao": para, "dita": bool(dita or not refeicao and sugerida), "quantidade": None, "medida": None, "pediu": None,
-                "costume": False, "trocou": False, "ignorou": [], "duvida": "copia", "pergunta": "", "opcoes": [], "copiado": True}
+        base = {**self._pergunta(c["texto"], para), "dita": bool(dita or not refeicao and sugerida)}
         if (de, fonte) == (dia, para):
             return [{**base, "texto": c["texto"], "pergunta": "O mesmo de que dia? Escreva, por exemplo: o mesmo de ontem no almoço."}], ""
         with self.db.leitura() as con:
@@ -541,12 +566,70 @@ class Nutricao:
     def marcar_basico(self, codigo: str, basico: bool) -> dict:
         with self.db.escrita() as c:
             if self._cadastro().item(codigo)["tipo"] == "receita":
-                raise ErroRegra("Receita não entra nos alimentos básicos: ela já aparece em Suas receitas.")
+                raise ErroRegra("Receita não entra nos alimentos básicos: ela já aparece em Alimentos, como montada.")
             if basico:
                 c.execute("INSERT OR IGNORE INTO basicos (codigo, desde) VALUES (?,?)", (codigo, agora()))
             else:
                 c.execute("DELETE FROM basicos WHERE codigo = ?", (codigo,))
             return self.alimento(codigo)
+
+    # --- a área Alimentos: o que já vem pronto e as receitas montadas ----------------
+    def cartoes(self) -> dict:
+        """Prontos são os alimentos cadastrados pelo rótulo, menos os que estão nos básicos. Montadas são as receitas."""
+        cad, por_nome = self._cadastro(), lambda a: unidades.sem_acento(a["nome"]).lower()
+        prontos = [cad.item(c) for c, a in cad.alimentos.items() if not a["arquivado"] and c not in cad.basicos]
+        montadas = [{**cad.item(f'receita:{r["id"]}'), "id": r["id"], "obs": r["obs"], "refeicao": r["tipo"], "ingredientes": [i["nome"] for i in r["ingredientes"]], "avisos": r["avisos"]}
+                    for r in self.p.receitas()]
+        return {"prontos": sorted(prontos, key=por_nome), "montadas": sorted(montadas, key=por_nome)}
+
+    def pesar_ingredientes(self, dados: dict) -> dict:
+        """"2 fatias de queijo", escolhido na lista, vira 40 g para as contas e para as compras, e guarda como foi montado."""
+        if not dados.get("ingredientes"):
+            return dados
+        cad, saida = self._cadastro(), []
+        for i in dados["ingredientes"]:
+            if i.get("codigo"):
+                a = cad.item(i["codigo"])
+                if a["tipo"] == "receita":
+                    raise ErroRegra("Uma receita não entra dentro de outra. Escolha um alimento.")
+                medida = i.get("medida") or a["medidas"][0]["nome"]
+                i = {"nome": a["nome"], "quantidade": medir(a, i["quantidade"], medida)["base"], "unidade": a["unidade"], "codigo": a["codigo"], "medida": medida, "vezes": i["quantidade"]}
+            saida.append({k: v for k, v in i.items() if v is not None})
+        return {**dados, "ingredientes": saida}
+
+    def foto(self, codigo: str) -> tuple[bytes, str]:
+        with self.db.leitura() as c:
+            r = c.execute("SELECT imagem, tipo FROM fotos WHERE codigo = ?", (codigo,)).fetchone()
+        if not r:
+            raise ErroRegra("Esse alimento ainda não tem foto.", 404)
+        return r["imagem"], r["tipo"]
+
+    def salvar_foto(self, codigo: str, imagem: bytes, origem: str = "navegador") -> dict:
+        tipo = next((t for inicio, t in TIPOS_DE_FOTO.items() if imagem.startswith(inicio)), None)
+        if not tipo:
+            raise ErroRegra("A foto precisa ser JPG ou PNG.")
+        if len(imagem) > FOTO_MAXIMA:
+            raise ErroRegra("A foto é grande demais.", 413)
+        with self.db.escrita() as c:
+            a = self._cadastro().item(codigo)
+            if a["tipo"] == "tabela":
+                raise ErroRegra("Só os seus alimentos e as suas receitas têm foto.")
+            c.execute("INSERT INTO fotos (codigo, imagem, tipo, mudou_em) VALUES (?,?,?,?) ON CONFLICT (codigo) DO UPDATE SET imagem = excluded.imagem, tipo = excluded.tipo, mudou_em = excluded.mudou_em",
+                      (codigo, imagem, tipo, datetime.now().isoformat(timespec="milliseconds")))
+            self.p._registrar(c, origem, "alimentos", f'Pôs a foto de "{a["nome"]}"')
+            return self.alimento(codigo)
+
+    def remover_foto(self, codigo: str, origem: str = "navegador") -> dict:
+        with self.db.escrita() as c:
+            if not c.execute("DELETE FROM fotos WHERE codigo = ?", (codigo,)).rowcount:
+                raise ErroRegra("Esse alimento não tem foto.", 404)
+            a = self.alimento(codigo)
+            self.p._registrar(c, origem, "alimentos", f'Tirou a foto de "{a["nome"]}"')
+            return a
+
+    def fotos(self) -> list[dict]:
+        with self.db.leitura() as c:
+            return [dict(r) for r in c.execute("SELECT codigo, imagem, tipo FROM fotos ORDER BY codigo")]
 
     # --- receitas ------------------------------------------------------------------
     def receita(self, rid: int) -> dict:

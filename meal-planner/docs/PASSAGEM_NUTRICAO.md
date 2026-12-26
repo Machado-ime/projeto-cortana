@@ -46,7 +46,7 @@ Continuam valendo as regras da especificação original do Meal Planner:
 Visão geral no [LEIA-ME](../LEIA-ME.md), dados em [DADOS.md](DADOS.md), origem dos valores em [FONTES.md](FONTES.md), testes e limitações em [RELATORIO.md](RELATORIO.md).
 
 - **A frase é lida por regras** (`backend/frase.py`), sem IA. Ela experimenta as divisões possíveis e fica com a que mais combina com alimentos conhecidos. O que não reconhece vira pergunta.
-- **"O mesmo de ontem no almoço"** (26/12/2026) vira os itens daquela refeição, para conferir antes de gravar, com os valores atuais de cada alimento. `Leitor.ler` devolve isso em `copias`, e `Nutricao._copiar` procura a refeição. Sem achar, pergunta. Vale na tela, em Tarefas e pela Cortana.
+- **"O mesmo de ontem no almoço"** (26/12/2026) vira os itens daquela refeição, para conferir antes de gravar, com os valores atuais de cada alimento. `Leitor.ler` devolve isso em `copias`, e `Nutricao._copiar` procura a refeição. Sem achar, pergunta. "No café da manhã e no almoço" vira uma cópia para cada refeição, e "sem o feijão" (`sem`, na cópia) tira o item. Vale na tela, em Tarefas e pela Cortana.
 - **O dia vira às 4h** (26/12/2026, escolha do Fernando): `Nutricao.hoje()`, só para o registro e as metas. O resto usa `Planner.hoje()`, o do calendário. Na tela, `DIA` e `HOJE`. Quem mandar a data do calendário antes das 4h recebe o dia anterior.
 - **A busca** (`backend/alimentos.py`) devolve a certeza de cada resultado: certa, provável ou duvidosa. A duvidosa sempre pergunta.
 - **O programa aprende** o alimento que ele escolhe para uma palavra. Se a primeira sugestão já era certa, só muda depois que a escolha se repete.
@@ -54,12 +54,15 @@ Visão geral no [LEIA-ME](../LEIA-ME.md), dados em [DADOS.md](DADOS.md), origem 
 - **Valor que falta nunca vira zero.** O total aparece como "pelo menos".
 - **Metas** têm data de início (`planos_alimentares` e `metas`), mínimo e máximo, do dia ou de cada refeição. O plano que ele mandar entra por `PUT /api/metas` ou pela tela. É dado de saúde: nunca no repositório.
 - **Receitas** já contam nutrientes por porção e entram na busca. A fase 3 parte daí.
-- **Alimentos básicos** (23/12/2026, pedido do Fernando): área no alto de **Receitas**. A tabela `basicos` guarda só os códigos, então nada se repete na busca. Ele vai montar depois uma lista de alimentos mais complexos.
+- **Alimentos básicos** (23/12/2026, pedido do Fernando): área no alto de **Receitas**. A tabela `basicos` guarda só os códigos, então nada se repete na busca.
+- **Área Alimentos** (26/12/2026, pedido do Fernando, com modelo aprovado por ele): no alto de **Receitas**, em `frontend/cartoes.js`. Junta os **prontos** (alimentos próprios que não estão nos básicos) e as **montadas** (as receitas); não há uma segunda lista de receitas. `GET /api/cartoes` devolve os dois grupos. O **+** anota só o que ele comeu hoje: foi o que ele escolheu. Planejar para outro dia fica para a fase 2.
+- **Ingrediente escolhido:** na receita montada, cada ingrediente guarda `codigo`, `medida` e `vezes`, além do peso. Ele usa sempre aquele alimento, sem busca por nome. Os ingredientes escritos (da IA, da Cortana ou antigos) continuam pela busca. Uma receita não entra em outra.
+- **Fotos:** tabela `fotos`, uma por código, JPG ou PNG de até 800 kB. A tela reduz antes de enviar (`frontend/fotos.js`), com prévia em `<canvas>`, porque a Cortana bloqueia imagens `blob:` e `data:`.
 - **Cortana:** `log_food`, `add_food`, `get_food_log` e `search_foods`, em `ponte_mcp/servidor.py`.
 
 ## O que pega quem chega agora
 
-- **Banco:** `VERSAO = 3`. Para mudar tabelas, acrescente um passo em `MIGRACOES` (`backend/banco.py`). O backup antes da mudança é automático, e restaurar um backup antigo também converte.
+- **Banco:** `VERSAO = 4`. Para mudar tabelas, acrescente um passo em `MIGRACOES` (`backend/banco.py`). O backup antes da mudança é automático, e restaurar um backup antigo também converte.
 - **Cortana:** as ferramentas são usadas pelo `motor/` pelo prefixo `mcp__meal-planner__`. Avisar o coordenador antes de mudar nome ou comportamento. O motor só segura `confirm_change`: toda ferramenta nova que grave precisa passar por `precisa_confirmar`.
 - **A pasta está no ar.** Os arquivos de `frontend/` e a ponte valem assim que são salvos; o backend, só depois de `./meal-planner.sh reiniciar`. Trabalhe em uma cópia e traga tudo junto.
 - **Dentro da Cortana** (26/12/2026, pedido do Fernando): a mesma página abre no centro da tela dela, em `/nutricao/`, um caminho do `motor/` (`nutricao.ts`). Por isso os endereços em `frontend/` nunca começam com `/`, e as cores e os botões são os de `frontend/src/estilo.css`, da raiz: mudou lá, mude aqui. A classe `dentro` muda só a disposição. Confira sempre dos dois jeitos.
@@ -87,6 +90,6 @@ Uma fase por vez, com uma recomendação em cada pergunta.
 4. Quer manter as sugestões da IA local, que levam alguns minutos, ou só planejamento manual?
 
 **Fase 3, receitas e mercado**
-1. O que é um "item salvo": um alimento com seus valores, uma combinação pronta (por exemplo, um café da manhã), ou os dois?
+1. ~~O que é um "item salvo"?~~ Respondido em 26/12/2026: os dois, na área Alimentos.
 2. A aba Mercado desconta o que já há na despensa, ou ele não quer manter uma despensa?
 3. Para quantos dias a lista é feita, e ela deve mostrar preço?

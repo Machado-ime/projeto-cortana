@@ -207,6 +207,55 @@ progress.passou::-moz-progress-bar { background: var(--aviso); }
 .dentro dialog::backdrop { background: linear-gradient(rgba(6, 17, 35, .84), rgba(2, 6, 15, .84) 60%); } /* da cor do fundo: a página some, e a borda do quadro não aparece */
 .dentro .lado { max-height: calc(100cqh - 4px); overflow-y: auto; }
 
+/* ---------- a área Alimentos: pronto é etiqueta cheia; montada, vazada ---------- */
+.filtrar { margin-bottom: 14px; justify-content: space-between; }
+.filtros { display: flex; flex-wrap: wrap; gap: 6px; }
+.filtros [aria-pressed=true] { border-color: var(--realce); background: var(--painel-alto); color: var(--forte); }
+.cartoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 16px; }
+.cartao { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--linha); border-radius: 6px; background: var(--painel); }
+.foto { position: relative; aspect-ratio: 4 / 3; border-radius: 5px; background: var(--fundo-alto); }
+.cartao .foto { border-radius: 5px 5px 0 0; }
+.foto img, .foto canvas { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
+.foto.grande { max-width: 420px; }
+.sem-foto { display: grid; place-content: center; height: 100%; color: var(--fraco); font-size: 13px; text-align: center; }
+.etiqueta { position: absolute; left: 10px; top: 10px; padding: 1px 9px; border: 1px solid var(--realce); border-radius: 3px; font-size: 12px; }
+.etiqueta.pronto { background: var(--realce); color: var(--sobre-realce); }
+.etiqueta.montada { border-color: var(--aviso); background: #1c1407; color: var(--aviso); }
+.mais { position: absolute; right: 10px; bottom: -22px; width: 44px; height: 44px; padding: 0; border-radius: 50%; border-color: var(--realce); background: var(--realce); box-shadow: 0 3px 12px rgba(0, 0, 0, .5); }
+.mais::before, .mais::after { content: ""; position: absolute; width: 18px; height: 2px; background: var(--sobre-realce); }
+.mais::after { rotate: 90deg; }
+.corpo { display: grid; gap: 3px; align-content: start; padding: 13px 14px 14px; }
+.corpo .nome { justify-self: start; justify-content: start; max-width: calc(100% - 50px); font-size: 17px; color: var(--forte); overflow-wrap: anywhere; }
+.oque { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.numeros { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; margin-top: 7px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.numeros b { font-size: 23px; font-weight: 300; color: var(--forte); }
+.refeicoes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.refeicoes button { min-height: 46px; color: var(--texto); }
+.refeicoes [aria-pressed=true] { border-color: var(--realce); background: var(--realce); color: var(--sobre-realce); }
+.com-foto { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 14px; align-items: start; }
+.passo { display: grid; grid-template-columns: 40px 60px 40px; }
+.passo button { min-height: 36px; padding: 0; font-size: 18px; }
+.passo input:not([type=checkbox]) { min-height: 36px; border-radius: 0; text-align: center; }
+.passo + select { width: 150px; }
+.monta { display: grid; gap: 6px; }
+.monta:empty { display: none; }
+.monta li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 6px 10px; padding: 8px 10px; border: 1px solid var(--linha); border-radius: 4px; background: var(--painel); }
+.monta .vale { grid-column: 1 / -2; }
+.monta .leve { justify-self: end; }
+.toques { display: flex; flex-wrap: wrap; gap: 6px; }
+.soma { display: grid; grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); gap: 8px; padding: 12px; border: 1px solid var(--linha-forte); border-radius: 4px; }
+.soma dt { font-size: 12px; color: var(--fraco); }
+.soma dd { font-size: 19px; color: var(--forte); font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) {
+  .cartoes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .corpo { padding: 12px 11px; }
+  .corpo .nome { font-size: 15px; max-width: calc(100% - 48px); }
+  .com-foto { grid-template-columns: 104px minmax(0, 1fr); }
+  .monta li { grid-template-columns: minmax(0, 1fr) auto; }
+  .monta li > strong { grid-column: 1 / -1; }
+  .monta .vale { grid-column: 1; }
+}
+
 /* ---------- mouse: no toque, o destaque ficaria preso ao último botão ---------- */
 @media (hover: hover) {
   #abas a:not([aria-current]):hover { background: var(--painel); color: var(--forte); }
@@ -246,7 +295,7 @@ progress.passou::-moz-progress-bar { background: var(--aviso); }
   .marca { min-height: 40px; }
   input[type=checkbox] { width: 21px; height: 21px; }
   .semana li button { min-height: 52px; }
-  .toque { min-height: 44px; }
+  .toque, .passo button, .passo input:not([type=checkbox]) { min-height: 44px; }
   .dentro #abas a, #abas a { padding: 9px 11px; font-size: 14px; }
   .dentro main { padding-right: 0; }
 }

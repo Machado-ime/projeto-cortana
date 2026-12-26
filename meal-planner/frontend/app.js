@@ -1,6 +1,8 @@
 // As telas de planejamento, receitas, despensa e compras. Só mostra e envia: toda conta e toda regra ficam no servidor.
-import { ABAS, CAMPOS, HOJE, abrir, acao, api, atualizar, botao, cabeca, campo, confirmar, dia, diaCurto, entrada, fechar, h, ir, ler, lerNum, maiuscula, marca, mostrar, navegar, num, opcoesDe, plural, qtd, reais, recado, seletor, somar, talvez } from "./base.js";
-import { alimentos, alimentosBasicos, nutrientesDaReceita, verAlimento } from "./alimentos.js";
+import { ABAS, CAMPOS, HOJE, abrir, acao, api, atualizar, botao, cabeca, campo, confirmar, dia, diaCurto, entrada, fechar, h, ir, ler, lerNum, maiuscula, marca, mostrar, navegar, num, plural, qtd, reais, recado, seletor, somar, talvez } from "./base.js";
+import { alimentos, alimentosBasicos, nutrientesDaReceita, quantia } from "./alimentos.js";
+import { adicionar, areaAlimentos, montar } from "./cartoes.js";
+import { foto } from "./fotos.js";
 import { registro } from "./registro.js";
 
 function custo(c, porPorcao) {
@@ -136,58 +138,28 @@ function salvarProposta(p) {
 
 // --- receitas
 function corpoReceita(r) {
-  return [h("h2", {}, r.nome),
+  return [h("h2", {}, r.nome), r.foto && h("div", { className: "foto grande" }, foto(r)), r.obs && h("p", {}, r.obs),
     h("p", { className: "fraco" }, [maiuscula(r.tipo), plural(r.porcoes, "porção", "porções"), r.preparo_min != null && `${r.preparo_min} min de preparo`, r.cozimento_min != null && `${r.cozimento_min} min de cozimento`].filter(Boolean).join(", ")),
     (r.avisos ?? []).map((a) => h("p", { className: "aviso" }, a)),
-    h("div", {}, h("h3", {}, "Ingredientes"), h("ul", { className: "linhas" }, r.ingredientes.map((i) => h("li", {}, h("span", { className: "cresce" }, i.nome), h("span", { className: "qtd" }, qtd(i)))))),
+    h("div", {}, h("h3", {}, "Ingredientes"), h("ul", { className: "linhas" }, r.ingredientes.map((i) => h("li", {}, h("span", { className: "cresce" }, i.nome), h("span", { className: "qtd" }, i.medida ? quantia({ unidade: i.unidade, base: 1, medidas: [{ nome: i.medida, quantidade: i.quantidade / i.vezes }] }, i.vezes, i.medida) : qtd(i)))))),
     r.passos.length > 0 && h("div", {}, h("h3", {}, "Modo de preparo"), h("ol", { className: "passos" }, r.passos.map((p) => h("li", {}, h("span", {}, p))))),
     r.armazenamento && h("div", {}, h("h3", {}, "Como guardar"), h("p", {}, r.armazenamento)),
-    r.obs && h("div", {}, h("h3", {}, "Observações"), h("p", {}, r.obs)),
     r.origem === "IA local" && h("p", { className: "fraco pequeno" }, "Receita escrita pela IA local. Confira tempos e ponto de cozimento, principalmente de carnes, e os rótulos, se tiver alergia.")];
 }
 async function verReceita(id, porcoes) {
-  const [r, nutrientes] = await Promise.all([ler(`receitas/${id}` + (porcoes ? `?porcoes=${porcoes}` : "")), nutrientesDaReceita(id, () => verReceita(id, porcoes))]);
-  abrir(corpoReceita(r), nutrientes,
+  const [item, r, nutrientes] = await Promise.all([ler(`alimentos/receita:${id}`), ler(`receitas/${id}` + (porcoes ? `?porcoes=${porcoes}` : "")), nutrientesDaReceita(id, () => verReceita(id, porcoes))]);
+  abrir(corpoReceita({ ...r, codigo: item.codigo, foto: item.foto }), nutrientes,
     h("form", { onsubmit: acao(async (e) => { const n = lerNum(e.target.elements.porcoes.value); if (!(n > 0)) throw new Error("Informe as porções."); await verReceita(id, n); }) },
       h("div", { className: "acoes" }, campo("Ajustar porções", entrada("porcoes", num(r.porcoes), { inputMode: "decimal", size: 6 })), h("button", {}, "Recalcular"))),
     h("p", { className: "fraco pequeno" }, `Custo: ${custo(r.custo, true)}. ` + (r.usos.length ? `Usada ${plural(r.usos.length, "vez", "vezes")}, a última em ${dia(r.usos[0].data)}.` : "Nunca usada.")),
-    h("div", { className: "acoes" }, !r.arquivada && botao("Registrar que comi", () => verAlimento(`receita:${id}`), "principal"), botao("Editar", async () => formReceita(await ler(`receitas/${id}`))),
+    h("div", { className: "acoes" }, !r.arquivada && botao("Adicionar ao dia", () => adicionar(item), "principal"), botao("Editar", () => montar(id)),
       r.arquivada ? botao("Recuperar", async () => { await api("POST", `receitas/${id}/arquivar?arquivar=false`); fechar(); atualizar(); }) : botao("Arquivar", async () => { await api("POST", `receitas/${id}/arquivar`); fechar(); recado("Receita arquivada. Ela continua no histórico."); atualizar(); }),
       botao("Fechar", fechar)));
 }
-function formReceita(r) {
-  const area = (nome, linhas, dica) => h("textarea", { name: nome, value: linhas, placeholder: dica, rows: 6 });
-  abrir(h("h2", {}, r ? "Editar receita" : "Nova receita"), h("form", { onsubmit: acao(async (e) => {
-    const f = e.target.elements, linhas = (n) => f[n].value.split("\n").map((x) => x.trim()).filter(Boolean);
-    const d = { nome: f.nome.value, tipo: f.tipo.value, porcoes: lerNum(f.porcoes.value), preparo_min: lerNum(f.preparo.value), cozimento_min: lerNum(f.cozimento.value),
-      ingredientes: await api("POST", "ler-ingredientes", { linhas: linhas("ingredientes") }), passos: linhas("passos"), armazenamento: f.armazenamento.value, obs: f.obs.value,
-      tags: f.tags.value.split(",").map((x) => x.trim()).filter(Boolean) };
-    await (r ? api("PATCH", `receitas/${r.id}`, d) : api("POST", "receitas", d));
-    fechar(); recado("Receita salva."); atualizar();
-  }) }, campo("Nome", entrada("nome", r?.nome, { required: true, maxLength: 120 })),
-    h("div", { className: "campos" }, campo("Tipo", seletor("tipo", CAMPOS.tipos, r?.tipo ?? "jantar")), campo("Porções", entrada("porcoes", r ? num(r.porcoes) : "", { required: true, inputMode: "decimal" })),
-      campo("Preparo (min)", entrada("preparo", r?.preparo_min, { inputMode: "numeric" })), campo("Cozimento (min)", entrada("cozimento", r?.cozimento_min, { inputMode: "numeric" }))),
-    campo("Ingredientes, um por linha", area("ingredientes", r?.ingredientes.map((i) => `${qtd(i)} ${i.nome}`).join("\n") ?? "", "300 g peito de frango\n2 dentes de alho\n1 colher de sopa de azeite")),
-    campo("Modo de preparo, um passo por linha", area("passos", r?.passos.join("\n") ?? "", "")),
-    campo("Como guardar", entrada("armazenamento", r?.armazenamento)), campo("Observações", entrada("obs", r?.obs)), campo("Etiquetas, separadas por vírgula", entrada("tags", r?.tags.join(", "))),
-    h("div", { className: "acoes" }, h("button", { className: "principal" }, "Salvar"), botao("Cancelar", fechar))));
-}
 async function receitas() {
-  const lista = h("div"), f = { busca: "", tipo: "", arquivadas: false };
-  let vez = 0;
-  const buscar = async () => {
-    const minha = ++vez, rs = await ler("receitas?" + new URLSearchParams(f));
-    if (minha !== vez) return;
-    lista.replaceChildren(rs.length ? h("ul", { className: "linhas" }, rs.map((r) => h("li", {}, h("div", { className: "cresce" }, h("button", { type: "button", className: "nome", onclick: acao(() => verReceita(r.id)) }, r.nome), h("br"),
-      h("span", { className: "fraco pequeno" }, r.ingredientes.map((i) => i.nome).join(", ")), r.avisos.length > 0 && h("p", { className: "aviso pequeno" }, "Conflita com suas restrições")),
-      h("span", { className: "fraco pequeno" }, [maiuscula(r.tipo), (r.preparo_min || r.cozimento_min) && `${(r.preparo_min ?? 0) + (r.cozimento_min ?? 0)} min`, r.vezes_usada ? `usada ${plural(r.vezes_usada, "vez", "vezes")}` : "nunca usada"].filter(Boolean).join(", ")))))
-      : h("div", { className: "vazio" }, h("p", {}, f.busca || f.tipo ? "Nenhuma receita encontrada." : f.arquivadas ? "Nenhuma receita arquivada." : "Você ainda não tem receitas. Cadastre uma ou salve um planejamento com as sugestões da IA."))); };
-  const muda = acao(buscar);
-  const [basicos] = await Promise.all([alimentosBasicos(), buscar()]);
-  return [basicos, h("section", {}, cabeca("Suas receitas", botao("Nova receita", () => formReceita(), "principal")),
-    h("div", { className: "campos" }, campo("Nome ou ingrediente", entrada("busca", "", { type: "search", oninput: (e) => { f.busca = e.target.value; muda(e); } })),
-      campo("Tipo", h("select", { onchange: (e) => { f.tipo = e.target.value; muda(e); } }, h("option", { value: "" }, "Todos"), opcoesDe(CAMPOS.tipos))), marca("Arquivadas", { onchange: (e) => { f.arquivadas = e.target.checked; buscar(); } })),
-    h("div", { className: "bloco" }, lista))];
+  const [area, basicos, arquivadas] = await Promise.all([areaAlimentos(verReceita), alimentosBasicos(), ler("receitas?arquivadas=true")]);
+  return [area, basicos, arquivadas.length > 0 && h("details", { className: "bloco" }, h("summary", {}, `Receitas arquivadas (${arquivadas.length})`),
+    h("ul", { className: "linhas" }, arquivadas.map((r) => h("li", {}, botao(r.nome, () => verReceita(r.id), "nome")))))];
 }
 
 // --- despensa
