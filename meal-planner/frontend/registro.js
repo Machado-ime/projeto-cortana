@@ -167,7 +167,7 @@ function painel(d) {
     const m = metas[n];
     return h("div", { className: grande ? "total grande" : "total" }, h("dt", {}, NUTRIENTES[n][0] + (d.total.faltam[n] ? ", pelo menos" : "")), h("dd", {}, h("span", { className: "numero" }, curto(d.total[n], n)), ` ${NUTRIENTES[n][1]}`,
       m && h("progress", { max: m.maximo ?? m.minimo, value: Math.min(m.valor, m.maximo ?? m.minimo), className: m.situacao, ariaLabel: `${NUTRIENTES[n][0]}: ${m.texto}` }),
-      m && h("p", { className: "pequeno " + (m.situacao === "passou" ? "aviso" : "fraco") }, `${m.texto} (${alvo(m, n)})`)));
+      m && h("p", { className: "meta pequeno" }, h("span", { className: m.situacao === "passou" ? "aviso" : "" }, m.texto), " ", h("span", { className: "fraco" }, alvo(m, n)))));
   };
   const seguinte = d.semana[0].data > somar(d.hoje, -7);
   const semKcal = (x) => x.sem_kcal > 0 ? "mais de " : "";
@@ -189,8 +189,8 @@ function refeicoes(d) {
   const semValor = Object.keys(d.total.faltam).length > 0;
   return h("section", { className: "dia-inteiro" }, h("table", { className: "tabela" }, h("caption", { className: "oculto" }, `O que você comeu em ${dia(d.data)}`),
     h("thead", {}, h("tr", {}, h("th", {}, "Refeição"), h("th", {}, "kcal"), h("th", {}, "Proteína"), h("th", {}, "Gordura"))),
-    d.refeicoes.map((r) => h("tbody", {}, h("tr", { className: "titulo" }, h("th", { scope: "rowgroup" }, maiuscula(r.refeicao), r.metas.map((m) => h("span", { className: "pequeno " + (m.situacao === "passou" ? "aviso" : "fraco") }, ` ${NUTRIENTES[m.nutriente][0].toLowerCase()}: ${m.texto}`))),
-      r.itens.length ? colunas.map((n) => celula(r.total[n], n, r.total.faltam[n])) : h("td", { colSpan: 3 }, r.anterior && botao(`Repetir ${dia(r.anterior.data).slice(0, 5)}`, async () => feito(await api("POST", "registro/repetir", { de: r.anterior.data, refeicao: r.refeicao, para: d.data })), "leve",
+    d.refeicoes.map((r) => h("tbody", {}, h("tr", { className: r.itens.length ? "titulo" : "titulo vazia" }, h("th", { scope: "rowgroup" }, maiuscula(r.refeicao), !r.itens.length && r.anterior && h("span", { className: "anterior pequeno" }, `Em ${dia(r.anterior.data).slice(0, 5)}: ${r.anterior.itens.join(", ")}`), r.metas.map((m) => h("span", { className: "pequeno " + (m.situacao === "passou" ? "aviso" : "fraco") }, ` ${NUTRIENTES[m.nutriente][0].toLowerCase()}: ${m.texto}`))),
+      r.itens.length ? colunas.map((n) => celula(r.total[n], n, r.total.faltam[n])) : h("td", { colSpan: 3 }, !r.anterior ? h("span", { className: "pequeno" }, "nada anotado") : botao("Repetir", async () => feito(await api("POST", "registro/repetir", { de: r.anterior.data, refeicao: r.refeicao, para: d.data })), "leve",
         { title: r.anterior.itens.join(", "), ariaLabel: `Repetir ${r.refeicao} de ${dia(r.anterior.data)}: ${r.anterior.itens.join(", ")}` }))),
       r.itens.map((i) => h("tr", {}, h("td", {}, h("button", { type: "button", className: "nome", onclick: acao(() => editar(i)) }, i.nome), h("span", { className: "fraco pequeno" }, i.texto)), colunas.map((n) => celula(i[n], n, i.minimos.includes(n)))))))),
     semValor && h("p", { className: "fraco pequeno" }, "Alguns itens não têm todos os valores no cadastro. Onde falta, o total conta só o que existe e aparece como “pelo menos” ou “≥”. Dá para completar em Alimentos."));

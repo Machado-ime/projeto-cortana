@@ -178,6 +178,19 @@ progress.passou::-moz-progress-bar { background: var(--aviso); }
 .tabela .titulo .leve { margin: -4px -8px -4px 0; }
 .dia-inteiro .tabela th:not(:first-child) { width: 84px; }
 .dia-inteiro > p { margin-top: 12px; }
+/* a linha separa refeições, não alimentos, e o total da refeição é o que se lê primeiro */
+.dia-inteiro .tabela th, .dia-inteiro .tabela td { border-bottom: 0; }
+.dia-inteiro tbody { border-top: 1px solid var(--linha); }
+.dia-inteiro .tabela tbody td { padding-block: 4px; }
+.dia-inteiro .tabela tbody tr:last-child > * { padding-bottom: 14px; }
+.dia-inteiro .tabela .titulo > * { padding-top: 14px; }
+.dia-inteiro .titulo > td { color: var(--texto); font-weight: 600; }
+.dia-inteiro .vazia > th, .dia-inteiro .vazia > td { color: var(--fraco); font-weight: 400; }
+.dia-inteiro tr:not(.titulo) td:not(:first-child) { color: var(--fraco); }
+.dia-inteiro .anterior { display: block; }
+.dia-inteiro .vazia .leve { margin: -4px 0; border-color: var(--linha-forte); color: var(--texto); }
+.meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; }
+@media (min-width: 641px) { .dia-inteiro td .nome { display: inline; margin-right: 10px; } }
 .metas input { text-align: right; }
 .metas td { width: 30%; }
 .linhas + form, details + form { margin-top: 16px; }

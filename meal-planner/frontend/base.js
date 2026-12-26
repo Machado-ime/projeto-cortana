@@ -103,6 +103,7 @@ export const atualizar = () => mostrar(ABAS[abaAtual()][1]);
 export function navegar() {
   const atual = abaAtual();
   $("abas").replaceChildren(...Object.entries(ABAS).map(([id, [nome]]) => h("a", { href: "#" + id, "aria-current": id === atual ? "page" : null }, nome)));
+  $("abas").querySelector("[aria-current]").scrollIntoView({ block: "nearest", inline: "center" }); // no celular a faixa corre com o dedo
   document.title = `${ABAS[atual][0]} | Nutrição`;
   if (janela.open) fechar();
   scrollTo(0, 0);
