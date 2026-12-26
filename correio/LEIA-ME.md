@@ -17,6 +17,8 @@ Deixa a Cortana avisar de e-mails importantes e responder perguntas sobre eles. 
 
 A permissão fica em `~/.config/cortana/gmail.json`, fora do repositório e legível só por você. Ela deixa de valer se você trocar a senha do Google ou passar 6 meses sem usar: é só entrar de novo. Para desligar, apague esse arquivo e remova o acesso em [Conta Google](https://myaccount.google.com/connections).
 
+Para ligar a agenda com escrita e o Gmail no mesmo login, use `agenda/agenda_google.py entrar` (ver `agenda/LEIA-ME.md`).
+
 ## O que sai do computador
 
 - Os avisos do sino são feitos aqui, a cada 10 minutos, sem passar pelo Claude.

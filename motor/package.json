@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node servidor.ts",
-    "test": "CORTANA_TAREFAS=/nao-existe CORTANA_VENCIMENTOS=/nao-existe CORTANA_AGENDA=/nao-existe CORTANA_GMAIL=/nao-existe node --test testes/*.test.ts",
+    "test": "CORTANA_TAREFAS=/nao-existe CORTANA_VENCIMENTOS=/nao-existe CORTANA_AGENDA=/nao-existe CORTANA_GMAIL=/nao-existe CORTANA_AGENDA_GOOGLE=/nao-existe node --test testes/*.test.ts",
     "comportamento": "node testes/comportamento.ts"
   },
   "dependencies": {

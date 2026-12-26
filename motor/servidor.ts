@@ -20,6 +20,7 @@ import { Aprovacoes, recusa } from "./aprovacoes.ts";
 import { Avisos, avisosFalados } from "./avisos.ts";
 import { emTexto, ferramentasDeCompromissos } from "./compromissos.ts";
 import { Conversas, type Mensagem } from "./conversas.ts";
+import { ATIVIDADES_DA_AGENDA, ferramentasDaAgenda, temAgendaGoogle } from "./agendaGoogle.ts";
 import { ATIVIDADES_DO_CORREIO, ferramentasDoCorreio, temGmail } from "./correio.ts";
 import { Dia } from "./dia.ts";
 import { ATIVIDADES_DO_DIA_RUIM, ferramentaDoDiaRuim } from "./diaRuim.ts";
@@ -43,7 +44,7 @@ import type { Ligacao } from "../frontend/src/motor/sistema.ts";
 import { diaEHora, REFEICOES } from "../frontend/src/motor/tarefas.ts";
 import { diaEmTexto, lerODia } from "./telaDoDia.ts";
 
-const ATIVIDADES: Record<string, string> = { ...ATIVIDADES_DA_LISTA, ...ATIVIDADES_DO_DIA_RUIM, ...DOS_LEMBRETES, ...ATIVIDADES_DO_OPENPROJECT, ...ATIVIDADES_DO_ENCAIXE, ...ATIVIDADES_DO_CORREIO, ...ATIVIDADES_DO_ROTEIRO };
+const ATIVIDADES: Record<string, string> = { ...ATIVIDADES_DA_LISTA, ...ATIVIDADES_DO_DIA_RUIM, ...DOS_LEMBRETES, ...ATIVIDADES_DO_OPENPROJECT, ...ATIVIDADES_DO_ENCAIXE, ...ATIVIDADES_DO_CORREIO, ...ATIVIDADES_DA_AGENDA, ...ATIVIDADES_DO_ROTEIRO };
 const AQUI = fileURLToPath(new URL(".", import.meta.url));
 const MODELO = process.env.CORTANA_MODELO || "claude-sonnet-5-5";
 const LIMITE = 20_000; // caracteres por mensagem
@@ -214,7 +215,7 @@ export function criarMotor({
     const agenda = dia.leitura(), copia = roteiros.projetos()?.em, { length: autorizados } = aparelhos.ver().aparelhos;
     const nutricao = temMealPlanner() && await nutricaoNoAr();
     return [
-      "falha" in agenda ? { nome: "Agenda", situacao: agenda.falha, atencao: true } : { nome: "Agenda", situacao: `lida ${diaEHora(agenda.em)}` },
+      "falha" in agenda ? { nome: "Agenda", situacao: agenda.falha, atencao: true } : { nome: "Agenda", situacao: `lida ${diaEHora(agenda.em)}${temAgendaGoogle() ? ", com permissão para mudar" : ", só leitura"}` },
       { nome: "E-mail", situacao: temGmail() ? "ligado ao Gmail, só para ler" : "falta autorizar no Google" },
       ...(temMealPlanner() ? [{ nome: "Nutrição", situacao: nutricao ? "no ar" : "não respondeu", ...(!nutricao && { atencao: true as const }) }] : []),
       { nome: "Projetos", situacao: `OpenProject ${projetos}${copia ? `, lido ${diaEHora(copia)}` : ""}` },
@@ -222,7 +223,7 @@ export function criarMotor({
     ];
   }
   const regras = () => `${readFileSync(`${AQUI}instrucoes.md`, "utf-8")}\n# Perfil do usuário\n\n${memoria.emTexto()}\n`;
-  const chaveDaVez = () => JSON.stringify([sessaoDaVez(), regras(), temMealPlanner(), temGmail()]);
+  const chaveDaVez = () => JSON.stringify([sessaoDaVez(), regras(), temMealPlanner(), temGmail(), temAgendaGoogle()]);
 
   /** Abre o Claude antes da mensagem, para a primeira palavra sair em menos de 1 s. */
   function preparar(): void {
@@ -257,9 +258,10 @@ export function criarMotor({
           ...ferramentasDoRoteiro(roteiros, aprovacoes, avisar)(responder),
           ...ferramentaDeEncaixe(responder),
           ...(temGmail() ? ferramentasDoCorreio(() => { conversa.comAnexo = leuEmail = true; })(responder) : []),
-          ...ferramentasDeCompromissos((compromisso) => {
+          // Com a permissão de escrita, ela grava; sem ela, só abre a Google Agenda preenchida.
+          ...(temAgendaGoogle() ? ferramentasDaAgenda(aprovacoes, () => conversa.comAnexo ? COM_ARQUIVO : undefined, () => void dia.conferir(new Date(), true).then(avisar))(responder) : ferramentasDeCompromissos((compromisso) => {
             if (!controle.signal.aborted) guardar({ de: "cortana", texto: emTexto(compromisso), compromisso });
-          })(responder),
+          })(responder)),
         ]),
         ...(temMeal && { "meal-planner": { command: `${mealPlanner}/.venv/bin/python`, args: ["-m", "ponte_mcp.servidor"], env: { PYTHONPATH: mealPlanner }, alwaysLoad: true, timeout: 60_000 } }),
       },

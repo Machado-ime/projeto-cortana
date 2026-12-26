@@ -1,6 +1,6 @@
 # Como usar e testar as Skills de agenda
 
-Uma **Skill** é um manual que ensina a Cortana a fazer um tipo de tarefa. São quatro para a agenda. Todas **só leem**: a Cortana não cria, muda nem apaga compromissos.
+Uma **Skill** é um manual que ensina a Cortana a fazer um tipo de tarefa. São quatro para a agenda. Elas **só leem**, até você ligar a escrita (ver `LEIA-ME.md`). Aí a Cortana cria, muda e exclui, sempre com a sua aprovação na tela.
 
 ## Antes de começar
 

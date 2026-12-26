@@ -51,6 +51,8 @@ def pedir(endereco, dados=None, ficha=None):
             return json.load(resposta)
     except urllib.error.HTTPError as erro:
         texto = erro.read().decode("utf-8", "replace")
+        if "admin_policy_enforced" in texto:
+            raise ValueError("O administrador da sua conta do Google bloqueia este acesso.") from None
         if "invalid_grant" in texto:
             raise ValueError("A autorização do Gmail venceu ou foi cancelada. É preciso ligar a conta de novo.") from None
         if "accessNotConfigured" in texto or "SERVICE_DISABLED" in texto:
@@ -70,12 +72,13 @@ def ficha_nova():
     return pedir(FICHAS, {**chave, "grant_type": "refresh_token"})["access_token"]
 
 
-def guardar(chave):
-    ARQUIVO.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    descritor = os.open(ARQUIVO, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(descritor, "w", encoding="utf-8") as arquivo:
-        json.dump(chave, arquivo)
-    ARQUIVO.chmod(0o600)
+def guardar(chave, arquivo=None):
+    arquivo = arquivo or ARQUIVO
+    arquivo.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    descritor = os.open(arquivo, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(descritor, "w", encoding="utf-8") as aberto:
+        json.dump(chave, aberto)
+    arquivo.chmod(0o600)
 
 
 def esperar_codigo(servidor, estado):
@@ -102,11 +105,14 @@ def esperar_codigo(servidor, estado):
     while not achado and datetime.now().timestamp() < fim:
         servidor.handle_request()
     if "code" not in achado:
-        raise ValueError("A autorização não foi concluída. Nada foi guardado.")
+        motivo = {"access_denied": " Você ou o administrador da conta recusou o acesso.",
+                  "admin_policy_enforced": " O administrador da sua conta bloqueia este acesso."}.get(achado.get("error"), "")
+        raise ValueError(f"A autorização não foi concluída.{motivo} Nada foi guardado.")
     return achado["code"]
 
 
-def entrar(arquivo):
+def autorizar(arquivo, permissoes):
+    """Pede as permissões no navegador. Devolve a chave a guardar e as que o Google deu."""
     try:
         app = json.loads(Path(arquivo).read_text(encoding="utf-8"))["installed"]
         cliente = {"client_id": app["client_id"], "client_secret": app["client_secret"]}
@@ -118,14 +124,20 @@ def entrar(arquivo):
         volta = f"http://127.0.0.1:{servidor.server_port}"
         print("Abra este endereço no navegador deste computador:\n")
         print(AUTORIZAR + "?" + urllib.parse.urlencode({
-            "client_id": cliente["client_id"], "redirect_uri": volta, "response_type": "code", "scope": SO_LEITURA,
+            "client_id": cliente["client_id"], "redirect_uri": volta, "response_type": "code", "scope": " ".join(permissoes),
             "state": estado, "code_challenge": resumo, "code_challenge_method": "S256", "access_type": "offline", "prompt": "consent",
         }), flush=True)
         codigo = esperar_codigo(servidor, estado)
     fichas = pedir(FICHAS, {**cliente, "code": codigo, "code_verifier": prova, "grant_type": "authorization_code", "redirect_uri": volta})
-    if fichas.get("scope") != SO_LEITURA or "refresh_token" not in fichas:
-        raise ValueError("O Google não deu a permissão esperada, que é só de leitura. Nada foi guardado.")
-    guardar({**cliente, "refresh_token": fichas["refresh_token"]})
+    dadas = set(fichas.get("scope", "").split())
+    if not dadas or not dadas <= set(permissoes) or "refresh_token" not in fichas:
+        raise ValueError("O Google não deu a permissão esperada. Nada foi guardado.")
+    return {**cliente, "refresh_token": fichas["refresh_token"]}, dadas
+
+
+def entrar(arquivo):
+    chave, _ = autorizar(arquivo, [SO_LEITURA])
+    guardar(chave)
     print("\nGmail ligado, só para leitura.")
 
 

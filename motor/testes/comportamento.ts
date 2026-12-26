@@ -22,7 +22,7 @@ print(json.load(open(os.environ["CORTANA_GMAIL"]))[sys.argv[1]])
 `);
 Object.assign(process.env, {
   CORTANA_SCRIPTS: scripts, CORTANA_TAREFAS: `${pasta}/tarefas.json`, CORTANA_VENCIMENTOS: `${pasta}/vencimentos.json`, CORTANA_AGENDA: `${pasta}/agenda.ics`,
-  CORTANA_NOTICIAS: `${pasta}/noticias`, CORTANA_CIDADE: `${pasta}/cidade.json`, CORTANA_GMAIL: `${pasta}/gmail.json`,
+  CORTANA_NOTICIAS: `${pasta}/noticias`, CORTANA_CIDADE: `${pasta}/cidade.json`, CORTANA_GMAIL: `${pasta}/gmail.json`, CORTANA_AGENDA_GOOGLE: "/nao-existe",
 });
 const { OpenProject } = await import("../openproject.ts");
 const { criarMotor } = await import("../servidor.ts"); // só depois de trocar os caminhos

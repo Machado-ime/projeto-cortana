@@ -25,7 +25,7 @@ Tudo na mesma resposta. As caixas do pedido já são a conferência: não mostre
 | Algo a fazer uma vez | `mudar_tarefas`, começando por verbo, curto, com as palavras dele |
 | Algo de todo dia ou de certos dias | `mudar_tarefas` com `repete` |
 | Conta, assinatura ou documento que vence | `adicionar_vencimentos` |
-| Compromisso com dia e hora | `preparar_compromisso` |
+| Compromisso com dia e hora | `mudar_agenda`, ou `preparar_compromisso` se ela não existir |
 | Projeto ou coisa grande demais para um dia | uma tarefa só, com o próximo passo que ele disse e o nome do projeto na frente: "Robô: testar o motor". Se ele não disse qual é o próximo passo, fica para as perguntas |
 | Preocupação, desejo ou ideia sem nada a fazer | não grave; cite no fim, em "Ficou para depois" |
 
