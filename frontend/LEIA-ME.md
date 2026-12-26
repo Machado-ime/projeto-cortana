@@ -15,10 +15,10 @@ A tela da Cortana. Quem a serve é o motor (`motor/`), que fica sempre ligado: n
 - **Em cada resposta:** copiar e ouvir. O lápis ao lado da sua última pergunta, ou a seta para cima, traz o texto de volta para corrigir.
 - **Clipe**, à esquerda do campo: anexa um PDF, uma imagem ou um texto (TXT ou MD), um por mensagem, até 10 MB; a foto grande é reduzida antes. Também dá para arrastar o arquivo até a tela ou colar uma imagem. Escreva ou fale a pergunta e envie. O arquivo continua valendo nas perguntas seguintes. O conteúdo vai para a Anthropic, e arquivo longo gasta mais do plano. Da foto sai antes a localização guardada nela.
 - **Direto dos seus dados:** perguntas simples, como "o que eu tenho que fazer hoje?", "agenda de amanhã", "minhas tarefas", "meus vencimentos", "vai chover hoje?" ou "que horas são?", são respondidas na hora, sem gastar o plano. A primeira traz o mesmo dia do painel Tarefas, só com o que falta. **Perguntar à Cortana** manda a mesma pergunta para ela pensar.
-- **Mandar na tela**, escrevendo ou falando: "abre as tarefas" (ou projetos, sistema, configurações, agenda, nutrição, avisos), "fecha", "liga a voz", "desliga a voz", "liga a escuta", "para", "repete", "nova conversa", "desliga o OpenProject". Acontece na hora e não vira mensagem. Só vale a frase curta: com mais palavras, é assunto para ela. A Agenda e a Nutrição abrem em outra aba, e o navegador só deixa se a frase for escrita.
+- **Mandar na tela**, escrevendo ou falando: "abre as tarefas" (ou projetos, sistema, configurações, agenda, nutrição, avisos), "fecha", "liga a voz", "desliga a voz", "liga a escuta", "para", "repete", "nova conversa", "desliga o OpenProject". Acontece na hora e não vira mensagem. Só vale a frase curta: com mais palavras, é assunto para ela. A Agenda abre em outra aba, e o navegador só deixa se a frase for escrita.
 - **Parar** interrompe a resposta; leva uns 2 segundos. **Tentar de novo** aparece quando a última resposta falhou e repete a pergunta, com o mesmo arquivo.
 - **Comandos com `/`:** `/google_calendar`, `/tarefas`, `/noticias`, `/pesquisa_com_fontes`, `/resumo_da_manha` e as variações da agenda. Texto comum também funciona.
-- **Menu:** Projetos mostra as tarefas abertas dos seus projetos, mesmo com o OpenProject desligado; ali ele liga, abre e desliga, e sozinho ele desliga depois de 1 hora sem uso. Tarefas abre [o seu dia](#tarefas-o-seu-dia). Agenda abre a Google Agenda em outra aba, na conta em uso no navegador. Sistema mostra, enquanto estiver aberto, os dados do Windows (processador, memória, disco, bateria, rede), quanto do seu plano do Claude já foi usado e se cada coisa que ela usa está funcionando: agenda, e-mail, Nutrição, projetos e celular.
+- **Menu:** Projetos mostra as tarefas abertas dos seus projetos, mesmo com o OpenProject desligado; ali ele liga, abre e desliga, e sozinho ele desliga depois de 1 hora sem uso. Tarefas abre [o seu dia](#tarefas-o-seu-dia), e Nutrição, [o que você come](#nutrição). Agenda abre a Google Agenda em outra aba, na conta em uso no navegador. Sistema mostra, enquanto estiver aberto, os dados do Windows (processador, memória, disco, bateria, rede), quanto do seu plano do Claude já foi usado e se cada coisa que ela usa está funcionando: agenda, e-mail, Nutrição, projetos e celular.
 - **Conversas:** em Configurações. **Nova conversa** guarda a atual em **Conversas anteriores**, onde dá para procurar, abrir de novo e apagar. Ficam só neste computador.
 - **Aparelhos:** em Configurações, para usar a Cortana pelo celular. Vem desligado; veja [motor/LEIA-ME.md](../motor/LEIA-ME.md#uso-pelo-celular). Lá, o Voltar do telefone fecha o painel aberto.
 - **Versão nova:** a tela se atualiza sozinha quando ninguém está mexendo nela; se não der, aparece o botão **Atualizar**.
@@ -37,6 +37,14 @@ O dia inteiro em uma tela, sem usar IA. Aqui, cada clique já é a aprovação.
 - **Projetos:** os próximos passos, de quando o OpenProject esteve ligado pela última vez. **Fazer hoje** põe um deles no plano; toque no nome para dividi-lo em passos menores.
 
 Em cima, os próximos 7 dias. O que não pôde ser lido aparece como falha, nunca como um dia livre.
+
+## Nutrição
+
+O programa de Nutrição inteiro no centro da tela, no computador e no telefone: registro do que comeu, alimentos, semana, sugestões, receitas, despensa, compras, histórico e preferências. O guia dele está em [meal-planner/LEIA-ME.md](../meal-planner/LEIA-ME.md).
+
+- Continua aberto ao recarregar a página. **Fechar**, "fecha" ou o Voltar do telefone voltam para a esfera.
+- Depois de cada resposta da Cortana, ele lê os dados de novo e mostra o que ela anotou, sem apagar o que você estiver escrevendo.
+- No telefone, ele cobre a conversa. Se ela pedir uma aprovação, o aviso aparece em cima, com **Ver**.
 
 ## Falar com ela
 
@@ -86,7 +94,7 @@ tela  <->  conversa  <-- HTTP -->  motor  ->  Claude
 | `src/motor/anexo.ts` | Recusar cedo o arquivo que não serve; regravar a imagem, para reduzir e tirar a localização |
 | `src/voz/` | Gravar o microfone, perceber o nome, pedir a transcrição e tocar a fala |
 | `servidor/transcricao.ts` | Receber o áudio e devolver o texto com o whisper.cpp, a reserva do Parakeet (`motor/ouvir.ts`). Roda dentro do motor |
-| `src/componentes/` | O que você vê: esfera, conversa, aprovações, microfone e módulos |
+| `src/componentes/` | O que você vê: esfera, conversa, aprovações, microfone e módulos. `Nutricao.tsx` é só a moldura: a página é a de `meal-planner/frontend/` |
 | `src/estilo.css`, `src/tarefas.css` | Cores e disposição; o painel Tarefas. As cores ficam no topo do primeiro |
 
 ## Mexer no código

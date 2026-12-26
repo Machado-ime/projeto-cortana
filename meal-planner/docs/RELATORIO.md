@@ -10,6 +10,7 @@ Feito em 22/12/2026, só com dados inventados.
 | Leitura de frases | 137 frases escritas de jeitos diferentes. O que o programa não entende vira pergunta. Cada uma leva menos de 150 ms |
 | Tabela | 597 linhas da TACO comparadas com o PDF: iguais |
 | Tela | Conferida em um navegador automático, em tamanho de computador e de celular: registrar por frase, resolver dúvidas, cadastrar pelo rótulo, corrigir, desfazer, metas, receita com nutrientes. As nove abas abrem sem erro |
+| Dentro da Cortana | Em 26/12/2026, as nove abas foram usadas do começo ao fim no centro da tela dela, em tamanho de computador e de celular: 135 conferências em um navegador automático, com dados inventados. Também com a Nutrição desligada e por um telefone de mentira, com e sem autorização. **Não testado em um telefone real** |
 | Cortana | As quatro ferramentas novas foram chamadas pela ponte, contra um servidor de teste. Pelo HUD, "comi 2 ovos e 1 pão francês" abriu o cartão com os itens certos, recusar não gravou nada, e a pergunta sobre o total do dia foi respondida certo. **Não testado pelo HUD:** aprovar um registro, cadastrar alimento e responder a uma dúvida da frase |
 
 De passagem, corrigi um erro antigo da tela: abrir e salvar um item de "1.500 g" na despensa gravava 1,5 g.
@@ -19,7 +20,7 @@ De passagem, corrigi um erro antigo da tela: abrir e salvar um item de "1.500 g"
 - A frase é lida por regras, sem IA. Jeitos muito diferentes de escrever podem virar pergunta ou precisar de ajuste na lista.
 - Medidas caseiras são médias. O resultado é uma estimativa, não uma pesagem ([o que é aproximado](FONTES.md)).
 - Produto de marca precisa ser cadastrado uma vez, pelo rótulo. Não há consulta à internet nem código de barras.
-- A tela só abre neste computador, não no celular.
+- No celular, a tela abre só por dentro da Cortana, em um aparelho autorizado.
 - Depois da meia-noite, o dia já é o seguinte. Para anotar no dia anterior, escolha a data ou escreva "ontem".
 
 ## Planejamento, receitas e mercado
@@ -85,4 +86,3 @@ Dá para trocar em Preferências. Para liberar espaço: `~/.local/ollama/bin/oll
 
 - Usar o peso por unidade, que o registro já conhece (um tomate, 100 g), também na lista de mercado e na despensa.
 - Preços de supermercados brasileiros.
-- Meal Planner dentro do HUD, sem abrir outra aba. Hoje a página proíbe ser incorporada, por segurança.

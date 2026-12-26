@@ -1,17 +1,18 @@
 import { useEffect, type ReactNode } from "react";
-import { DE_FORA, GOOGLE_AGENDA, MEAL_PLANNER } from "../configuracao";
+import { DE_FORA, GOOGLE_AGENDA } from "../configuracao";
 import type { Cortana } from "../usarCortana";
 import { Aparelhos } from "./Aparelhos";
 import { ConversasAnteriores } from "./Conversas";
 import { PainelProjetos } from "./PainelProjetos";
 import { Sistema } from "./Sistema";
 
-export type NomeModulo = "projetos" | "tarefas" | "sistema" | "configuracoes";
+export type NomeModulo = "projetos" | "tarefas" | "nutricao" | "sistema" | "configuracoes";
 type Modulo = { nome: string; situacao: string; icone: ReactNode };
 
 export const MODULOS: Record<NomeModulo, Modulo> = {
   projetos: { nome: "Projetos", situacao: "Tarefas abertas", icone: <path d="M9 1.500l6.500 3.700v7.600L9 16.500l-6.500-3.700V5.200zM2.500 5.200L9 9l6.500-3.800M9 9v7.500" /> },
   tarefas: { nome: "Tarefas", situacao: "O seu dia", icone: <path d="M2 5l2 2 3-4M2 12l2 2 3-4M10 5h6M10 12.500h6" /> },
+  nutricao: { nome: "Nutrição", situacao: "Refeições e compras", icone: <path d="M5 1.500v5a2 2 0 0 0 4 0v-5M7 1.500v15M13 16.500v-6M13 10.500c-2 0-2.500-2-2.500-4.500s1-4.500 2.500-4.500z" /> },
   sistema: { nome: "Sistema", situacao: "Este computador", icone: <path d="M1.500 9.500h3l2-5.500 4 10 2-4.500h4" /> },
   configuracoes: { nome: "Configurações", situacao: "Conversa", icone: <><path d="M2 5h8M14 5h2M2 13h2M8 13h8" /><circle cx="12" cy="5" r="2" /><circle cx="6" cy="13" r="2" /></> },
 };
@@ -38,18 +39,18 @@ export function Atalhos({ aberto, aoAbrir }: { aberto?: NomeModulo; aoAbrir: (m?
   };
   return (
     <nav className="atalhos" aria-label="Módulos">
-      {/* Projetos e Nutrição são outras páginas, que só abrem no computador. */}
+      {/* O OpenProject só abre no computador. */}
       {!DE_FORA && atalho("projetos")}
       <Porta nome="Agenda" situacao="Google Agenda" endereco={GOOGLE_AGENDA}><rect x="2" y="3.5" width="14" height="12" rx="1" /><path d="M2 7.5h14M6 1.5v4M12 1.5v4" /></Porta>
       {atalho("tarefas")}
+      {atalho("nutricao")}
       {atalho("sistema")}
       {atalho("configuracoes")}
-      {!DE_FORA && <Porta nome="Nutrição" situacao="Abre em nova aba" endereco={MEAL_PLANNER}><path d="M5 1.500v5a2 2 0 0 0 4 0v-5M7 1.500v15M13 16.500v-6M13 10.500c-2 0-2.500-2-2.500-4.500s1-4.500 2.500-4.500z" /></Porta>}
     </nav>
   );
 }
 
-/** O painel Tarefas é grande demais para esta caixa: ocupa o centro da tela (Tarefas.tsx). */
+/** Tarefas e Nutrição são grandes demais para esta caixa: ocupam o centro da tela (Tarefas.tsx e Nutricao.tsx). */
 export function Detalhe({ modulo, cortana, aoFechar }: { modulo: NomeModulo; cortana: Cortana; aoFechar: () => void }) {
   const { conexao, ativa } = cortana;
   const m = MODULOS[modulo];

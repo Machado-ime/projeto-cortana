@@ -10,5 +10,5 @@ const motor = { target: MOTOR, changeOrigin: true, headers: { origin: MOTOR } };
 
 export default defineConfig({
   plugins: [react()],
-  server: { host: "127.0.0.1", port: 5174, strictPort: true, proxy: { "/motor": motor, "/voz": motor } },
+  server: { host: "127.0.0.1", port: 5174, strictPort: true, proxy: { "/motor": motor, "/voz": motor, "/nutricao": motor } },
 });

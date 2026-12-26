@@ -4,8 +4,8 @@
 /** Aberta em outro aparelho, pela rede privada. Lá, "localhost" seria o próprio aparelho. */
 export const DE_FORA = !["localhost", "127.0.0.1"].includes(globalThis.location?.hostname ?? "localhost");
 
-/** O Meal Planner é outra aplicação, com dados próprios. O HUD só abre a porta. */
-export const MEAL_PLANNER = "http://localhost:5180";
+/** A Nutrição é outro programa, com página e dados próprios. O motor a entrega neste endereço, para abrir aqui dentro. */
+export const NUTRICAO = "/nutricao/";
 
 /** O OpenProject também é outra aplicação. Só ocupa memória enquanto está ligado. */
 export const OPENPROJECT = "http://localhost:5200";

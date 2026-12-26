@@ -73,6 +73,10 @@ Peça "me organiza" ou "o que eu faço hoje?". Ela escolhe de 1 a 3 coisas, da l
 
 Concluir uma tarefa em qualquer lugar marca o item dela no plano e tira o lembrete dela do sino.
 
+## Nutrição na tela
+
+Em `/nutricao/` o motor entrega a página do programa de Nutrição e passa adiante os pedidos dela, sem IA (`nutricao.ts`). A chave desse programa é lida neste computador e não chega ao navegador. Pedidos de outro site ou de um telefone sem autorização são recusados. Quem usa esse caminho é você, na tela: a Cortana continua entrando só pelas ferramentas dela, com as confirmações de sempre.
+
 ## A ligação com a tela
 
 `/motor/eventos` fica aberta e manda `estado` a cada mudança e `parcial` enquanto a resposta é escrita. Com `?novas`, cada `estado` traz só as mensagens que aquela tela ainda não tem; `manter` diz qual trecho das anteriores continua valendo. `versao` são os arquivos da tela publicada: a página que não os tem se recarrega. Cada mensagem enviada leva um `id`, e repetir o mesmo `id` nunca a duplica.
@@ -124,7 +128,7 @@ O que mostrar segue o [Ward](https://github.com/Rudolf-Barbu/Ward) (Java, MIT), 
 
 - **Autorizar:** no HUD do computador, em **Configurações**, escolha **Autorizar aparelho** e digite o código no telefone. Ele vale 5 minutos, uma vez só, e é cancelado depois de 5 erros.
 - **Remover:** na mesma lista. A conexão do aparelho cai na hora. No telefone, **Sair deste aparelho** faz o mesmo. Com 90 dias sem uso, ele precisa de outro código.
-- **O que o telefone pode fazer:** tudo o que o HUD faz, inclusive aprovar mudanças. Só não autoriza nem remove outros aparelhos.
+- **O que o telefone pode fazer:** tudo o que o HUD faz, inclusive aprovar mudanças e usar a Nutrição. Só não autoriza nem remove outros aparelhos.
 - **O que é conferido em cada pedido:** o endereço, o usuário do Tailscale e a chave do aparelho. Sem a chave, só aparece a tela do código. Pelo Funnel, que publica na internet, o usuário não vem, e tudo é recusado. Não ligue o Funnel.
 - **`remoto.json`**, na pasta de dados: `{"endereco": "nome.rede.ts.net", "usuario": "sua conta do Tailscale", "porta": 5191}`. O motor continua atendendo só em `127.0.0.1`; quem recebe o telefone é o `tailscale serve`.
 
@@ -157,7 +161,7 @@ O Claude Code também guarda uma cópia das conversas em `~/.claude/projects/`, 
 | `compromissos.ts` | Compromisso novo: confere conflitos e monta o link da Google Agenda |
 | `lista.ts`, `telaDoDia.ts` | Mudar a lista de tarefas, pela conversa e pelo painel; o que o painel Tarefas mostra |
 | `diaRuim.ts` | Levar para amanhã, em um pedido, o que falta hoje |
-| `refeicoes.ts` | As refeições da Nutrição: ler as do dia e anotar uma |
+| `refeicoes.ts`, `nutricao.ts` | As refeições da Nutrição: ler as do dia e anotar uma; a página dela dentro da tela |
 | `dia.ts`, `roteiro.ts`, `encaixe.ts` | O dia que vai com a mensagem; o plano do dia; a conta dos horários |
 | `correio.ts`, `plano.ts` | E-mails, só de leitura; uso do plano do Claude |
 | `aberto.ts` | O Claude aberto antes da pergunta |

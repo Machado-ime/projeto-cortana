@@ -2,7 +2,7 @@
 
 Registro do que você come, alimentos com nutrientes, metas, planejamento, receitas, despensa e lista de mercado. Tem tela, API, dados e IA local próprios e funciona sem a Cortana. As regras do planejamento vêm do projeto [openclaw-meal-planner](https://github.com/HaydenI/openclaw-meal-planner), reescritas do zero, porque ele não declara licença.
 
-**Endereço:** <http://localhost:5180>, ou o botão no HUD. Só abre neste computador.
+**Onde abre:** em **Nutrição**, no menu da Cortana, neste computador ou no telefone autorizado. Sem a Cortana, em <http://localhost:5180>, só neste computador.
 
 ## Registrar o que comeu
 
@@ -65,7 +65,7 @@ Os dois serviços (`meal-planner` e `ollama`) ligam sozinhos quando o Ubuntu do 
 | Pasta | O que tem |
 |---|---|
 | `backend/` | Registro, alimentos e metas (`nutricao.py`), busca por nome (`alimentos.py`), leitura da frase (`frase.py`), tabela de alimentos (`dados/alimentos.json`), regras do planejamento (`servico.py`), contas (`unidades.py`), restrições (`restricoes.py`), IA (`ia.py`, `ideias.py`), dados (`banco.py`, `formatos.py`), fila (`trabalhos.py`) e rotas (`api.py`) |
-| `frontend/` | A tela, em HTML, CSS e JavaScript simples, sem etapa de compilação: `registro.js`, `alimentos.js`, o resto em `app.js` e o que é comum em `base.js` |
+| `frontend/` | A tela, a mesma dentro e fora da Cortana, em HTML, CSS e JavaScript simples, sem etapa de compilação: `registro.js`, `alimentos.js`, o resto em `app.js` e o que é comum em `base.js` |
 | `ponte_mcp/` | Servidor MCP: a porta da Cortana. Só fala com a API |
 | `servicos/`, `meal-planner.sh` | Serviços do sistema e o comando de ligar e desligar |
 | `data/` | Seus dados. Fora do Git |

@@ -3,9 +3,10 @@ import { Conversa } from "./componentes/Conversa";
 import { Entrada } from "./componentes/Entrada";
 import { Esfera } from "./componentes/Esfera";
 import { Atalhos, Detalhe, type NomeModulo } from "./componentes/Modulos";
+import { Nutricao } from "./componentes/Nutricao";
 import { Sino } from "./componentes/Sino";
 import { Tarefas } from "./componentes/Tarefas";
-import { DE_FORA, GOOGLE_AGENDA, MEAL_PLANNER } from "./configuracao";
+import { GOOGLE_AGENDA } from "./configuracao";
 import type { Comando } from "./motor/comandos";
 import { nomeDaAtividade, ultimaFalhou, type Dia } from "./motor/conversa";
 import { linhaDoDia } from "./motor/novidades";
@@ -47,7 +48,8 @@ function LinhaDoDia({ dia }: { dia?: Dia }) {
   return texto ? <p className="dia" title={texto}>{texto}</p> : null;
 }
 
-const PAINEL = "cortana-painel"; // o painel Tarefas continua aberto ao recarregar a página
+const PAINEL = "cortana-painel"; // o que ocupa o centro da tela continua aberto ao recarregar a página
+const grande = (m?: string | null) => (m === "tarefas" || m === "nutricao" ? m : undefined);
 const VISTOS = "cortana-avisos-vistos";
 function lerVistos(): string[] {
   try {
@@ -60,8 +62,8 @@ export function App() {
   const cortana = usarCortana();
   const [editando, setEditando] = useState(false);
   const [voz, setVoz] = useState<EstadoVoz>({ tipo: "inativo" });
-  const [modulo, setModulo] = useState<NomeModulo | undefined>(() => (localStorage.getItem(PAINEL) === "tarefas" ? "tarefas" : undefined));
-  const abrir = (m?: NomeModulo) => { setModulo(m); if (m === "tarefas") localStorage.setItem(PAINEL, m); else localStorage.removeItem(PAINEL); };
+  const [modulo, setModulo] = useState<NomeModulo | undefined>(() => grande(localStorage.getItem(PAINEL)));
+  const abrir = (m?: NomeModulo) => { setModulo(m); if (grande(m)) localStorage.setItem(PAINEL, m!); else localStorage.removeItem(PAINEL); };
   const [rascunho, setRascunho] = useState<{ texto: string }>(); // o que um botão deixa escrito na conversa
   const fala = usarFala();
   const escuta = usarEscuta();
@@ -102,10 +104,9 @@ export function App() {
       fala.falar(ultima.id);
     }
     if (c.faz !== "abrir") return true;
-    if (c.destino === "agenda" || c.destino === "nutricao") {
-      if (c.destino === "nutricao" && DE_FORA) return "A Nutrição só abre no computador.";
+    if (c.destino === "agenda") {
       if (!navigator.userActivation.isActive) return "O navegador só abre outra página com um toque seu. Toque em Enviar.";
-      window.open(c.destino === "agenda" ? GOOGLE_AGENDA : MEAL_PLANNER, "_blank", "noopener,noreferrer");
+      window.open(GOOGLE_AGENDA, "_blank", "noopener,noreferrer");
     } else if (c.destino === "avisos") setSino(true);
     else abrir(c.destino);
     return true;
@@ -114,7 +115,8 @@ export function App() {
   usarVoltar(sino || !!modulo, () => (sino ? setSino(false) : abrir()));
   const { conversa } = cortana;
   // Com a escuta ligada também não: depois de recarregar, o navegador só libera o som com um clique.
-  const desatualizada = usarVersao(conversa.versao, editando || !!conversa.execucao || conversa.pendentes.length + conversa.pedidos.length > 0
+  // Nem com a Nutrição aberta: o que está escrito dentro dela não aparece daqui.
+  const desatualizada = usarVersao(conversa.versao, modulo === "nutricao" || editando || !!conversa.execucao || conversa.pendentes.length + conversa.pedidos.length > 0
     || escuta.ligada || !["inativo", "erro"].includes(voz.tipo) || ["preparando", "falando"].includes(fala.estado.tipo));
 
   if (conexao === "entrar") return <Entrada aoEntrar={cortana.entrar} />;
@@ -139,6 +141,8 @@ export function App() {
           // A esfera vai para dentro do mostrador do dia: só uma fica viva por vez.
           <Tarefas cortana={cortana} esfera={esfera} estado={<>{situacao}{ouvir}</>} aoFechar={() => abrir()}
             aoEscrever={(texto) => { setRascunho({ texto }); if (matchMedia("(max-width: 1020px)").matches) abrir(); }} />
+        ) : modulo === "nutricao" ? (
+          <Nutricao cortana={cortana} esfera={esfera} estado={<>{situacao}{ouvir}</>} aoFechar={() => abrir()} />
         ) : (
           <>
             <div className="palco">

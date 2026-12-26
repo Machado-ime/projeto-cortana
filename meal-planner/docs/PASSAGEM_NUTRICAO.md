@@ -1,8 +1,8 @@
 # Passagem: programa de Nutrição
 
-Atualizado em 22/12/2026, para quem continuar este trabalho sem ter visto a conversa. O repositório é público: não anote aqui refeições, peso, medidas, preferências nem dados de saúde do Fernando.
+Atualizado em 26/12/2026, para quem continuar este trabalho sem ter visto a conversa. O repositório é público: não anote aqui refeições, peso, medidas, preferências nem dados de saúde do Fernando.
 
-**Situação:** a fase 1 (registro de alimentos) está no ar em <http://localhost:5180>, para o Fernando usar e comentar. As fases 2 e 3 não começaram: cada uma começa por perguntas a ele.
+**Situação:** a fase 1 (registro de alimentos) está pronta, para o Fernando usar e comentar: em **Nutrição**, no menu da Cortana, ou em <http://localhost:5180>. As fases 2 e 3 não começaram: cada uma começa por perguntas a ele.
 
 ## O pedido do Fernando
 
@@ -60,6 +60,7 @@ Visão geral no [LEIA-ME](../LEIA-ME.md), dados em [DADOS.md](DADOS.md), origem 
 - **Banco:** `VERSAO = 3`. Para mudar tabelas, acrescente um passo em `MIGRACOES` (`backend/banco.py`). O backup antes da mudança é automático, e restaurar um backup antigo também converte.
 - **Cortana:** as ferramentas são usadas pelo `motor/` pelo prefixo `mcp__meal-planner__`. Avisar o coordenador antes de mudar nome ou comportamento. O motor só segura `confirm_change`: toda ferramenta nova que grave precisa passar por `precisa_confirmar`.
 - **A pasta está no ar.** Os arquivos de `frontend/` e a ponte valem assim que são salvos; o backend, só depois de `./meal-planner.sh reiniciar`. Trabalhe em uma cópia e traga tudo junto.
+- **Dentro da Cortana** (26/12/2026, pedido do Fernando): a mesma página abre no centro da tela dela, em `/nutricao/`, um caminho do `motor/` (`nutricao.ts`). Por isso os endereços em `frontend/` nunca começam com `/`, e as cores e os botões são os de `frontend/src/estilo.css`, da raiz: mudou lá, mude aqui. A classe `dentro` muda só a disposição. Confira sempre dos dois jeitos.
 - **Lista de alimentos:** `backend/dados/alimentos.json` é editado à mão. Os testes conferem se cada valor faz sentido.
 - **Restrições:** `backend/restricoes.py` ainda trata pedidos sobre calorias e gordura como não verificáveis. Dá para rever na fase 2, agora que há nutrientes.
 - **Testes:** `./meal-planner.sh testar`. Fora do script, rodar com `env -u PYTHONPATH`, porque o ROS interfere.

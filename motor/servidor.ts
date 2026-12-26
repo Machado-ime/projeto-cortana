@@ -37,6 +37,7 @@ import { Transcricao } from "./ouvir.ts";
 import { pesquisar } from "./pesquisa.ts";
 import { ACOES, ATIVIDADES_DO_ROTEIRO, ferramentasDoRoteiro, Roteiros, tituloDoPedido } from "./roteiro.ts";
 import { avisosDoPlano, lerPlano, type Plano } from "./plano.ts";
+import { mostrarNutricao } from "./nutricao.ts";
 import { Anotador, lerRefeicoes, nutricaoNoAr } from "./refeicoes.ts";
 import { arrumarSemana, Despertador, SEMANA, temFalha } from "./resumo.ts";
 import { Sistema } from "./sistema.ts";
@@ -481,7 +482,7 @@ export function criarMotor({
     res.writeHead(200, {
       "content-type": TIPOS[extname(alvo)], "cache-control": fixo ? "max-age=31536000, immutable" : "no-cache", ...(menor && { "content-encoding": "gzip" }),
       "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
-      "content-security-policy": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "content-security-policy": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     }).end(conteudo);
   }
 
@@ -515,7 +516,7 @@ export function criarMotor({
         return fim(200);
       }
       // Sem autorização, só a casca da tela, que não tem dado nenhum.
-      if (!aparelho && (req.method !== "GET" || /^\/(motor|voz)(\/|$)/.test(caminho))) return fim(401, "Este aparelho não está autorizado.");
+      if (!aparelho && (req.method !== "GET" || /^\/(motor|voz|nutricao)(\/|$)/.test(caminho))) return fim(401, "Este aparelho não está autorizado.");
       if (aparelho) {
         const minhas = conexoes.get(aparelho) ?? new Set();
         conexoes.set(aparelho, minhas.add(res));
@@ -531,6 +532,7 @@ export function criarMotor({
     if (req.method === "GET" && caminho === "/motor/dia") return entregar(await lerDia());
     if (req.method === "GET" && caminho === "/motor/projetos") return entregar(roteiros.projetos() ?? null);
     if (req.method === "GET" && caminho === "/motor/ligacoes") return entregar(await ligacoes());
+    if (/^\/nutricao(\/|$)/.test(caminho)) return mostrarNutricao(req, res);
     if (caminho === "/voz/fala") return falar(req, res);
     if (req.method === "GET" && caminho.startsWith("/voz/ativacao/")) {
       const alvo = MODELOS_DA_ESCUTA[caminho.slice("/voz/ativacao/".length)];

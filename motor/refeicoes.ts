@@ -8,13 +8,14 @@ import { homedir } from "node:os";
 import { maiuscula, nomeDoDia, type Entendida, type Refeicoes } from "../frontend/src/motor/tarefas.ts";
 import { limpar } from "./ferramentas.ts";
 
-const endereco = () => `http://127.0.0.1:${process.env.MEAL_PLANNER_PORTA || 5180}/`;
-export const nutricaoNoAr = () => fetch(endereco(), { signal: AbortSignal.timeout(2_000) }).then(() => true, () => false);
+export const enderecoDaNutricao = () => `http://127.0.0.1:${process.env.MEAL_PLANNER_PORTA || 5180}`;
+/** "cortana" pede confirmação para gravar e não muda metas nem preferências; "navegador" é ele mesmo, na tela. */
+export const chaveDaNutricao = async (de: "cortana" | "navegador") => (await readFile(`${process.env.MEAL_PLANNER_SEGREDOS || `${homedir()}/.config/cortana/meal-planner`}/${de}.token`, "utf-8")).trim();
+export const nutricaoNoAr = () => fetch(enderecoDaNutricao(), { signal: AbortSignal.timeout(2_000) }).then(() => true, () => false);
 
 async function api(rota: string, corpo?: object): Promise<any> {
-  const chave = await readFile(`${process.env.MEAL_PLANNER_SEGREDOS || `${homedir()}/.config/cortana/meal-planner`}/cortana.token`, "utf-8");
-  const r = await fetch(`${endereco()}api/${rota}`, {
-    headers: { authorization: `Bearer ${chave.trim()}`, "content-type": "application/json" }, redirect: "error", signal: AbortSignal.timeout(4_000), ...(corpo && { method: "POST", body: JSON.stringify(corpo) }),
+  const r = await fetch(`${enderecoDaNutricao()}/api/${rota}`, {
+    headers: { authorization: `Bearer ${await chaveDaNutricao("cortana")}`, "content-type": "application/json" }, redirect: "error", signal: AbortSignal.timeout(4_000), ...(corpo && { method: "POST", body: JSON.stringify(corpo) }),
   });
   if (r.status === 404 && rota.startsWith("plano?")) return { refeicoes: [] }; // semana sem planejamento
   const d: any = await r.json().catch(() => ({}));

@@ -1,5 +1,5 @@
 // As telas de planejamento, receitas, despensa e compras. Só mostra e envia: toda conta e toda regra ficam no servidor.
-import { ABAS, CAMPOS, HOJE, abrir, acao, api, atualizar, botao, cabeca, campo, confirmar, dia, diaCurto, entrada, fechar, h, ler, lerNum, maiuscula, marca, mostrar, navegar, num, opcoesDe, plural, qtd, reais, recado, seletor, somar, talvez } from "./base.js";
+import { ABAS, CAMPOS, HOJE, abrir, acao, api, atualizar, botao, cabeca, campo, confirmar, dia, diaCurto, entrada, fechar, h, ir, ler, lerNum, maiuscula, marca, mostrar, navegar, num, opcoesDe, plural, qtd, reais, recado, seletor, somar, talvez } from "./base.js";
 import { alimentos, alimentosBasicos, nutrientesDaReceita, verAlimento } from "./alimentos.js";
 import { registro } from "./registro.js";
 
@@ -22,7 +22,7 @@ async function semana(inicio) {
   const orc = plano.orcamento_centavos;
   return [
     cabeca(`Semana de ${dia(plano.semana_inicio)}`, escolher, botao("Acrescentar receita", () => juntarReceita(plano.semana_inicio)),
-      botao(plano.lista_id ? "Refazer lista de mercado" : "Gerar lista de mercado", async () => { await api("POST", `planos/${plano.id}/lista`); location.hash = "compras"; }, "principal")),
+      botao(plano.lista_id ? "Refazer lista de mercado" : "Gerar lista de mercado", async () => { await api("POST", `planos/${plano.id}/lista`); ir("compras"); }, "principal")),
     h("div", { className: "dias" }, dias.map((d) => h("div", { className: "dia" + (d === HOJE ? " hoje" : "") }, h("h3", {}, diaCurto(d) + (d === HOJE ? ", hoje" : "")),
       plano.refeicoes.filter((m) => m.data === d).map((m) => h("div", { className: "refeicao" + (m.cozida_em ? " feita" : "") },
         h("span", { className: "pequeno fraco" }, maiuscula(m.tipo)),
@@ -45,7 +45,7 @@ function baixa(r) {
 }
 async function juntarReceita(inicio) {
   const rs = await ler("receitas");
-  if (!rs.length) { location.hash = "receitas"; return recado("Cadastre uma receita primeiro."); }
+  if (!rs.length) { ir("receitas"); return recado("Cadastre uma receita primeiro."); }
   abrir(h("h2", {}, "Acrescentar ao planejamento"), h("form", { onsubmit: acao(async (e) => {
     const f = e.target.elements;
     const p = await api("POST", "planos", { semana: f.data.value, refeicoes: [{ receita_id: Number(f.receita.value), porcoes: lerNum(f.porcoes.value), data: f.data.value }] });
@@ -185,7 +185,7 @@ async function receitas() {
   const muda = acao(buscar);
   const [basicos] = await Promise.all([alimentosBasicos(), buscar()]);
   return [basicos, h("section", {}, cabeca("Suas receitas", botao("Nova receita", () => formReceita(), "principal")),
-    h("div", { className: "campos" }, campo("Buscar por nome ou ingrediente", entrada("busca", "", { type: "search", oninput: (e) => { f.busca = e.target.value; muda(e); } })),
+    h("div", { className: "campos" }, campo("Nome ou ingrediente", entrada("busca", "", { type: "search", oninput: (e) => { f.busca = e.target.value; muda(e); } })),
       campo("Tipo", h("select", { onchange: (e) => { f.tipo = e.target.value; muda(e); } }, h("option", { value: "" }, "Todos"), opcoesDe(CAMPOS.tipos))), marca("Arquivadas", { onchange: (e) => { f.arquivadas = e.target.checked; buscar(); } })),
     h("div", { className: "bloco" }, lista))];
 }
@@ -208,7 +208,7 @@ async function despensa() {
   return [cabeca("Despensa e geladeira"),
     h("form", { className: "painel", onsubmit: acao(async (e) => { const d = valores(e.target.elements); await api("POST", "despensa", { itens: [d] }); await atualizar(); document.querySelector("#tela [name=nome]").focus(); recado(`${maiuscula(d.nome)} na despensa.`); }) },
       h("div", { className: "campos" }, campo("Alimento", entrada("nome", "", { required: true, maxLength: 120 })), camposItem(), h("button", { className: "principal" }, "Adicionar"))),
-    h("div", { className: "bloco" }, itens.length ? h("ul", { className: "linhas" }, itens.map((i) => h("li", {}, h("span", { className: "cresce" }, h("strong", {}, i.nome), h("br"), h("span", { className: "fraco pequeno" }, i.categoria)), vence(i), h("span", { className: "qtd" }, qtd(i)),
+    h("div", { className: "bloco" }, itens.length ? h("ul", { className: "linhas" }, itens.map((i) => h("li", {}, h("span", { className: "cresce" }, h("strong", {}, i.nome), h("br"), h("span", { className: "fraco pequeno" }, i.categoria + ", "), vence(i)), h("span", { className: "qtd" }, qtd(i)),
       h("div", { className: "acoes" }, botao("Editar", () => editar(i), "leve"), botao("Tirar", () => confirmar(`Tirar ${i.nome} da despensa?`, "Tirar", async () => { await api("PATCH", `despensa/${i.id}`, { quantidade: 0 }); atualizar(); }), "leve")))))
       : h("div", { className: "vazio" }, h("p", {}, "A despensa está vazia. O que você cadastrar aqui é descontado da lista de mercado, e o que vence antes tem prioridade nas sugestões.")))];
 }
@@ -288,7 +288,7 @@ async function preferencias() {
       h("form", { className: "bloco", onsubmit: acao(async (e) => { const f = e.target.elements, v = lerNum(f.valor.value), q = lerNum(f.q.value); if (!(v >= 0 && q > 0)) throw new Error("Informe valor e quantidade."); await api("PUT", "precos", { nome: f.nome.value, centavos: Math.round(v * 100), quantidade: q, unidade: f.un.value }); atualizar(); }) },
         h("div", { className: "campos" }, campo("Produto", entrada("nome", "", { required: true })), campo("Valor em R$", entrada("valor", "", { required: true, inputMode: "decimal" })), campo("Por", entrada("q", "1", { inputMode: "decimal" })), campo("Unidade", seletor("un", CAMPOS.unidades, "kg")), h("button", {}, "Guardar preço")))),
     h("section", {}, h("h3", {}, "Seus dados"), h("p", { className: "fraco" }, "Há uma cópia automática por dia. Restaurar guarda antes o estado atual."),
-      h("div", { className: "acoes bloco" }, botao("Fazer cópia agora", async () => { await api("POST", "backups"); await atualizar(); recado("Cópia feita."); }), h("a", { className: "botao", href: "/api/exportar", download: "" }, "Baixar tudo"),
+      h("div", { className: "acoes bloco" }, botao("Fazer cópia agora", async () => { await api("POST", "backups"); await atualizar(); recado("Cópia feita."); }), h("a", { className: "botao", href: "api/exportar", download: "" }, "Baixar tudo"),
         backups.length > 0 && h("select", { ariaLabel: "Restaurar uma cópia", className: "auto", onchange: (e) => { const n = e.target.value; e.target.value = ""; if (n) confirmar(`Voltar os dados para a cópia ${n}?`, "Restaurar", async () => { await api("POST", `backups/${n}/restaurar`); atualizar(); recado("Dados restaurados."); }); } },
           h("option", { value: "" }, "Restaurar uma cópia"), backups.map((b) => h("option", { value: b.nome }, b.nome.replace(".sqlite", ""))))),
       h("div", { className: "campos bloco" }, campo("Importar meal-planner-config.json, pantry-fridge.csv ou histórico .txt", arquivo))),

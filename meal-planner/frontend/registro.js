@@ -1,5 +1,5 @@
 // Registro do que foi comido: a tela que abre primeiro.
-import { CAMPOS, HOJE, $, abrir, acao, api, botao, campo, dia, diaCurto, entrada, fechar, h, ler, lerNum, maiuscula, mostrar, num, plural, recado, seletor, somar } from "./base.js";
+import { CAMPOS, HOJE, $, abrir, acao, api, botao, campo, dia, diaCurto, entrada, fechar, h, ir, ler, lerNum, maiuscula, mostrar, num, plural, recado, rever, seletor, somar } from "./base.js";
 import { NUTRIENTES, comUnidade, curto, escolherAlimento, formAlimento, medir, nomeDaUnidade, opcoesDeMedida, resumo, verAlimento } from "./alimentos.js";
 
 let aberto = null, agora = null, vistoEm = 0; // o dia na tela (null é hoje), a refeição desta hora e quando foram lidos
@@ -15,22 +15,15 @@ export async function registro() {
 }
 
 // De volta à janela depois de um tempo: o dia ou a refeição podem ter mudado, e a Cortana pode ter anotado algo.
-const rever = () => setTimeout(async () => {
-  const frase = $("tela").querySelector(".registro [name=frase]"), onde = $("tela").querySelector(".registro [name=refeicao]"), antes = agora;
-  const livre = () => !frase.value && onde.value === antes && !$("janela").open;
-  if (!frase || !livre() || document.visibilityState !== "visible" || Date.now() - vistoEm < 30_000) return;
-  const escrevia = document.activeElement === frase;
-  await mostrar(registro, livre);
-  if (escrevia) $("tela").querySelector("[name=frase]")?.focus({ preventScroll: true });
-}, 400);
-addEventListener("focus", rever);
-document.addEventListener("visibilitychange", rever);
+const voltar = () => setTimeout(() => { if ($("tela").querySelector(".registro") && document.visibilityState === "visible" && Date.now() - vistoEm >= 30_000) rever(); }, 400);
+addEventListener("focus", voltar);
+document.addEventListener("visibilitychange", voltar);
 
 /** Depois de gravar: mostra o dia, conta o total e deixa desfazer. */
 export async function feito(r) {
   const nomes = r.itens.map((i) => i.nome), t = r.total_do_dia, onde = r.data === HOJE ? "Hoje" : `Em ${dia(r.data)}`;
   const nestaAba = () => !location.hash || location.hash === "#registro";
-  if (!nestaAba()) location.hash = "registro";
+  if (!nestaAba()) ir("registro");
   await irPara(r.data);
   recado(`Anotei ${nomes.length > 3 ? plural(nomes.length, "item", "itens") : nomes.join(", ")}. ${onde}: ${t.faltam.kcal || t.faltam.proteina ? "pelo menos " : ""}${curto(t.kcal, "kcal")} kcal e ${curto(t.proteina)} g de proteína.`, false, async () => {
     for (const i of r.itens) await api("DELETE", `registro/${i.id}`);
@@ -141,7 +134,7 @@ function anotar(d) {
   }
   costumes();
 
-  return h("form", { className: "painel anotar", onsubmit: acao(async () => {
+  return h("form", { className: "anotar", onsubmit: acao(async () => {
     const visto = frase.value.trim() === lido;
     if (!visto) await entender();
     const xs = ativas();

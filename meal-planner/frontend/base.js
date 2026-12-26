@@ -1,6 +1,9 @@
 // O que todas as telas usam: elementos, pedidos ao servidor, textos, janela e navegação.
 export const $ = (id) => document.getElementById(id);
 const tela = $("tela"), janela = $("janela");
+/** Aberta no centro da tela da Cortana, que já tem o nome e o botão de fechar. Por isso os endereços aqui nunca começam com "/". */
+const DENTRO = window !== parent;
+document.documentElement.classList.toggle("dentro", DENTRO);
 
 /** Cria elementos sem HTML em texto, então nenhum nome de receita vira código. */
 export function h(tag, props = {}, ...filhos) {
@@ -18,7 +21,7 @@ export function h(tag, props = {}, ...filhos) {
 export async function api(metodo, rota, corpo) {
   let r;
   try {
-    r = await fetch("/api/" + rota, { method: metodo, headers: corpo ? { "Content-Type": "application/json" } : {}, body: corpo && JSON.stringify(corpo) });
+    r = await fetch("api/" + rota, { method: metodo, headers: corpo ? { "Content-Type": "application/json" } : {}, body: corpo && JSON.stringify(corpo) });
   } catch {
     throw new Error("O programa não respondeu. Veja se o serviço está ligado.");
   }
@@ -81,32 +84,47 @@ export const confirmar = (pergunta, texto, f) => abrir(h("h2", {}, pergunta), h(
 // --- navegação: cada tela entra em ABAS como [nome, função]; a primeira é a que abre
 export const ABAS = {};
 const abaAtual = () => ABAS[location.hash.slice(1)] ? location.hash.slice(1) : Object.keys(ABAS)[0];
-let pedidoAtual = 0;
+/** Dentro da Cortana, trocar de aba não entra no histórico: lá, o Voltar do telefone fecha o painel. */
+export const ir = (aba) => { if (DENTRO) location.replace("#" + aba); else location.hash = aba; };
+if (DENTRO) addEventListener("click", (e) => { const a = e.target.closest("a[href^='#']"); if (a) { e.preventDefault(); ir(a.hash.slice(1)); } });
+
+let pedidoAtual = 0, naTela, intactos; // a função da tela aberta e como os campos dela estavam ao aparecer
+const campos = () => [...tela.querySelectorAll("input, select, textarea")].map((c) => c.type === "checkbox" ? c.checked : c.value).join("\n");
+const trocar = (conteudo) => { tela.replaceChildren(...conteudo.flat(9).filter(Boolean)); intactos = campos(); };
 /** ainda: a tela só é trocada se isto continuar valendo quando os dados chegarem. */
 export async function mostrar(vista, ainda = () => true) {
   const meu = ++pedidoAtual;
+  naTela = vista;
   // A situação da IA não segura a tela: registrar comida não depende dela.
   const estado = ler("estado").then((e) => {
     HOJE = e.hoje;
-    $("ia").textContent = e.trabalhos.length ? "IA trabalhando" : e.ia.disponivel ? "IA local pronta" : "IA local desligada";
+    $("ia").textContent = e.trabalhos.length ? "IA trabalhando" : DENTRO ? "" : e.ia.disponivel ? "IA local pronta" : "IA local desligada";
   }).catch(() => { $("ia").textContent = ""; });
   try {
     CAMPOS ??= await ler("opcoes-de-campos");
     if (abaAtual() !== "registro") await estado;
     const conteudo = await vista();
-    if (meu === pedidoAtual && ainda()) tela.replaceChildren(...conteudo.flat(9).filter(Boolean));
+    if (meu === pedidoAtual && ainda()) trocar(conteudo);
   } catch (e) {
-    if (meu === pedidoAtual) tela.replaceChildren(h("div", { className: "vazio" }, h("p", { className: "erro" }, e.message), botao("Tentar de novo", () => mostrar(vista))));
+    if (meu === pedidoAtual) trocar([h("div", { className: "vazio" }, h("p", { className: "erro" }, e.message), botao("Tentar de novo", () => mostrar(vista)))]);
   }
 }
 export const atualizar = () => mostrar(ABAS[abaAtual()][1]);
+/** Lê de novo o que está na tela, menos no meio de uma frase ou com uma janela aberta. */
+export async function rever() {
+  const livre = () => !janela.open && campos() === intactos, foco = tela.contains(document.activeElement) && document.activeElement.name;
+  if (!livre()) return;
+  await mostrar(naTela, livre);
+  if (foco) tela.querySelector(`[name="${foco}"]`)?.focus({ preventScroll: true });
+}
+addEventListener("message", (e) => { if (e.origin === location.origin && e.data === "mudou") rever(); }); // a Cortana respondeu: pode ter anotado algo
 export function navegar() {
   const atual = abaAtual();
   $("abas").replaceChildren(...Object.entries(ABAS).map(([id, [nome]]) => h("a", { href: "#" + id, "aria-current": id === atual ? "page" : null }, nome)));
   $("abas").querySelector("[aria-current]").scrollIntoView({ block: "nearest", inline: "center" }); // no celular a faixa corre com o dedo
   document.title = `${ABAS[atual][0]} | Nutrição`;
   if (janela.open) fechar();
-  scrollTo(0, 0);
+  scrollTo(0, 0); tela.scrollTop = 0; // dentro da Cortana, quem corre é a tela, e as abas ficam
   return mostrar(ABAS[atual][1]);
 }
 addEventListener("hashchange", async () => { await navegar(); tela.focus({ preventScroll: true }); });
