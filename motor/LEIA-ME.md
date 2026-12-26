@@ -69,7 +69,7 @@ Peça "me organiza" ou "o que eu faço hoje?". Ela escolhe de 1 a 3 coisas, da l
 - `/motor/tarefa`: `acao` (`adicionar`, `editar`, `concluir`, `reabrir`, `apagar`), `numero` e os campos que mudam;
 - `/motor/vencimento`: `acao` (`resolver`, `reabrir`), `numero` e `data`;
 - `/motor/roteiro`, acima;
-- `/motor/refeicao`: com `texto` e `refeicao`, devolve o que entendeu e um `codigo`; só com o `codigo`, grava na Nutrição. Alimento que não estiver na base não é gravado.
+- `/motor/refeicao`: com `texto` e `refeicao`, devolve o que entendeu e um `codigo`; só com o `codigo`, grava na Nutrição. O `codigo` também vem em `anteriores`, no `/motor/dia`: grava a última refeição igual, só se a de hoje ainda está vazia. Alimento que não estiver na base não é gravado.
 
 Concluir uma tarefa em qualquer lugar marca o item dela no plano e tira o lembrete dela do sino.
 

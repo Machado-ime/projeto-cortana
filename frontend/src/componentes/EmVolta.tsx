@@ -46,6 +46,7 @@ function Anotar({ refeicao, desligado, fazer, aoEscrever }: { refeicao: string; 
 
 export function Refeicoes({ comida, dia, hoje, desligado, fazer, aoEscrever }: { comida: Comida; dia: string; hoje: string; desligado: boolean; fazer: Fazer; aoEscrever: (texto: string) => void }) {
   const [escolhida, setEscolhida] = useState<string>();
+  const [repetindo, setRepetindo] = useState(false);
   if ("falha" in comida) return <section className="refeicoes"><h3>Refeições</h3><p className="fraco">{comida.falha}</p></section>;
   const ehHoje = dia === hoje;
   const comido = (nome: string) => ehHoje ? comida.hoje.find((r) => r.nome === nome)?.itens ?? [] : [];
@@ -54,6 +55,8 @@ export function Refeicoes({ comida, dia, hoje, desligado, fazer, aoEscrever }: {
   if (!ehHoje && !planejadas.length) return null;
   const nome = escolhida ?? (ehHoje ? comida.agora : planejadas[0][0]);
   const itens = comido(nome), planejado = prato(nome);
+  const anterior = ehHoje && !itens.length ? comida.anteriores?.find((a) => a.nome === nome) : undefined;
+  const repetir = async (codigo: string) => { setRepetindo(true); await fazer("refeicao", { codigo }); setRepetindo(false); };
   return (
     <section className="refeicoes">
       <h3>Refeições</h3>
@@ -73,6 +76,12 @@ export function Refeicoes({ comida, dia, hoje, desligado, fazer, aoEscrever }: {
       <p>
         <b>{maiuscula(nome)}:</b> {itens.length ? itens.join(", ") : planejado ? `planejado: ${planejado}` : ehHoje ? "nada anotado ainda" : "nada planejado"}
       </p>
+      {anterior && (
+        <p className="igual">
+          <span>Igual a {nomeDoDia(anterior.dia, hoje)}: {anterior.itens.join(", ")}<small>{inteiro(anterior.kcal)} kcal</small></span>
+          <button type="button" className="discreto" disabled={desligado || repetindo} onClick={() => void repetir(anterior.codigo)}>{repetindo ? "Gravando" : "Repetir"}</button>
+        </p>
+      )}
       {ehHoje && <Anotar key={nome} refeicao={nome} desligado={desligado} fazer={fazer} aoEscrever={aoEscrever} />}
       {ehHoje && comida.total && <p className="fraco">Hoje, {comida.total.faltam && "pelo menos "}{inteiro(comida.total.kcal)} kcal e {inteiro(comida.total.proteina)} g de proteína.</p>}
       {ehHoje && comida.metas.length > 0 && <p className="fraco">{comida.metas.map((m) => `${maiuscula(NUTRIENTES[m.nutriente] ?? m.nutriente)}: ${m.texto}`).join(". ")}.</p>}

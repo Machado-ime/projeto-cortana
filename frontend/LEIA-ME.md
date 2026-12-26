@@ -33,7 +33,7 @@ O dia inteiro em uma tela, sem usar IA. Aqui, cada clique já é a aprovação.
 - **Esvaziar a cabeça:** escreva ou fale tudo o que tem para fazer, fora de ordem. Ela devolve a lista separada para o seu Aprovar. É por onde começar.
 - **Montar meu dia:** pede o plano pela conversa. A proposta espera na tela o seu Aprovar. A partir das 20h, o botão monta o dia de amanhã.
 - **Ficou para trás:** o que passou da hora ou sobrou de ontem. **Encaixar no resto do dia**, **Levar tudo para amanhã** ou resolva um por um.
-- **Refeições:** o que foi registrado e o que está planejado na Nutrição. **Anotar** abre um campo ali mesmo: "2 ovos e 1 pão francês". Ela mostra o que entendeu, e **Gravar** guarda.
+- **Refeições:** o que foi registrado e o que está planejado na Nutrição. **Anotar** abre um campo ali mesmo: "2 ovos e 1 pão francês". Ela mostra o que entendeu, e **Gravar** guarda. **Repetir** grava de novo, com um toque, o que você comeu da última vez nessa refeição.
 - **Projetos:** os próximos passos, de quando o OpenProject esteve ligado pela última vez. **Fazer hoje** põe um deles no plano; toque no nome para dividi-lo em passos menores.
 
 Em cima, os próximos 7 dias. O que não pôde ser lido aparece como falha, nunca como um dia livre.

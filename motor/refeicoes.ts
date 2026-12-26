@@ -1,6 +1,7 @@
 // AS REFEIÇÕES NO PAINEL TAREFAS, pela API da Nutrição, com a chave da Cortana. Não usa IA:
 // quem entende a frase é a Nutrição, por regras. Anotar tem dois passos: primeiro a tela mostra
-// o que foi entendido, sem gravar nada; o clique em Gravar é a aprovação.
+// o que foi entendido, sem gravar nada; o clique em Gravar é a aprovação. Em Repetir, a tela já
+// mostra o que será gravado, então basta um clique.
 
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -29,8 +30,9 @@ export async function lerRefeicoes(dias: string[]): Promise<Refeicoes> {
     // Os 7 dias podem cair em duas semanas do planejamento.
     const [d, ...semanas] = await Promise.all([api(`registro?data=${dias[0]}`), api(`plano?semana=${dias[0]}`), api(`plano?semana=${dias.at(-1)}`)]);
     const planejadas = new Map(semanas.flatMap((s) => s.refeicoes).filter((m) => dias.includes(m.data)).map((m) => [m.id, { dia: m.data, nome: m.tipo, prato: limpar(m.nome) }]));
+    const anteriores = d.refeicoes.filter((r: any) => r.anterior).map(({ refeicao, anterior: a }: any) => ({ nome: refeicao, dia: a.data, itens: a.itens.map(limpar), kcal: a.total.kcal, codigo: `igual:${a.data}:${refeicao}` }));
     return {
-      agora: d.agora, hoje: d.refeicoes.map((r: any) => ({ nome: r.refeicao, itens: r.itens.map((i: any) => limpar(i.nome)) })), planejadas: [...planejadas.values()],
+      ...(anteriores.length && { anteriores }), agora: d.agora, hoje: d.refeicoes.map((r: any) => ({ nome: r.refeicao, itens: r.itens.map((i: any) => limpar(i.nome)) })), planejadas: [...planejadas.values()],
       ...(d.itens && { total: { kcal: d.total.kcal, proteina: d.total.proteina, faltam: !!(d.total.faltam.kcal || d.total.faltam.proteina) } }),
       metas: d.metas.map((m: any) => ({ nutriente: m.nutriente, texto: m.texto, situacao: m.situacao })),
     };
@@ -59,7 +61,20 @@ export class Anotador {
   }
 
   async gravar(codigo: string): Promise<void> {
+    const [, de, refeicao] = /^igual:(\d{4}-\d\d-\d\d):(.+)$/.exec(codigo) ?? [];
+    if (de) return this.repetir(de, refeicao);
     if (!this.codigos.delete(codigo)) throw new Error("Isso já foi gravado ou não vale mais. Escreva de novo.");
     await api(`pendencias/${encodeURIComponent(codigo)}/confirmar`, {}).catch((e) => { throw new Error(`Não gravei: ${explicar(e)}`); });
+  }
+
+  /** A mesma refeição de outro dia, hoje. Só na que ainda está vazia: um segundo clique não grava em dobro. */
+  private async repetir(de: string, refeicao: string): Promise<void> {
+    const itensDe = async (rota: string) => (await api(rota)).refeicoes.find((r: any) => r.refeicao === refeicao)?.itens ?? [];
+    try {
+      const [hoje, antes] = await Promise.all([itensDe("registro"), itensDe(`registro?data=${de}`)]);
+      if (hoje.length || !antes.length) throw Object.assign(new Error(hoje.length ? "essa refeição já tem algo anotado hoje." : "não achei essa refeição."), { recusou: true });
+      const { codigo } = await api("registro", { itens: antes.map(({ codigo, quantidade, medida }: any) => ({ codigo, quantidade, medida, refeicao })) });
+      await api(`pendencias/${encodeURIComponent(codigo)}/confirmar`, {});
+    } catch (e) { throw new Error(`Não gravei: ${explicar(e)}`); }
   }
 }

@@ -122,6 +122,20 @@ test("anotar uma refeição: mostra o que entendeu, e só grava o que mostrou, u
   await assert.rejects(a.entender("oi", "almoço"), /^Error: não há$/); // a recusa da Nutrição chega como veio
 });
 
+test("repetir uma refeição: grava o mesmo de outro dia, só se hoje ainda está vazia", async () => {
+  const a = new Anotador(), ovo = { codigo: "taco:1", nome: "Ovo", quantidade: 2, medida: "unidade", kcal: 146 }, dia = (itens: object[], anterior: object | null = null) => ({ agora: "almoço", itens: itens.length, total: {}, metas: [], refeicoes: [{ refeicao: "almoço", itens, anterior }] });
+  const antes = { data: "2026-12-22", itens: ["Ovo"], total: { kcal: 146, faltam: {} } };
+  respostas = { registro: dia([]), "registro?data=2026-12-22": dia([ovo]), "registro?data=2026-12-24": dia([], antes), "pendencias/xyz/confirmar": { efetivado: true } };
+  const lidas = await lerRefeicoes(["2026-12-24"]);
+  assert.ok(!("falha" in lidas));
+  assert.deepEqual(lidas.anteriores, [{ nome: "almoço", dia: "2026-12-22", itens: ["Ovo"], kcal: 146, codigo: "igual:2026-12-22:almoço" }]);
+  await assert.rejects(a.gravar("igual:2026-12-22:jantar"), /não achei essa refeição/);
+  respostas.registro = { ...dia([]), codigo: "xyz" };
+  await a.gravar("igual:2026-12-22:almoço");
+  respostas.registro = dia([ovo]);
+  await assert.rejects(a.gravar("igual:2026-12-22:almoço"), /já tem algo anotado/);
+});
+
 test("no motor: ler, mudar e fazer hoje pela tela", async () => {
   const m = criarMotor({ portas: [5193], dados: `${mkdtempSync(`${tmpdir()}/tela-`)}/`, motor: (() => { throw new Error("não deveria chamar o Claude"); }) as never, transcricao: { transcrever: async () => "" }, openproject: new OpenProject({ arquivo: "/nao-existe" }), mealPlanner: "/nao-existe" });
   await m.ligar();
