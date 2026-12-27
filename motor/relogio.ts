@@ -24,9 +24,9 @@ export class Relogio {
     this.agora = agora;
     try {
       const { segredo, criado } = JSON.parse(readFileSync(arquivo, "utf-8"));
-      if (typeof segredo !== "string" || segredo.length < 40) throw new Error("chave inválida");
+      if (typeof segredo !== "string" || segredo.length < 40) throw new Error();
       this.chave = { segredo, criado };
-    } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") console.error(`Relógio: ${(e as Error).message}`); }
+    } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") console.error("Relógio: não consegui ler a chave do telefone. Ligue-o de novo."); } // o texto do erro traria um pedaço dela
   }
 
   private pendente() {

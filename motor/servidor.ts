@@ -500,13 +500,19 @@ export function criarMotor({
     return d;
   }
 
+  let recebendo = 0; // bytes na memória, de todos os envios que ainda não foram conferidos
+  /** O texto do erro pode trazer a medida que o causou, e o registro não é lugar dela. */
+  const semMedida = (e: unknown) => { const { errstr, code, name } = e as { errstr?: string; code?: string; name?: string }; return errstr ?? code ?? name; };
+
   /** O telefone entregando medidas. Não tem o cookie dos aparelhos: quem prova que é ele é a assinatura do corpo inteiro. */
   async function receberMedidas(req: IncomingMessage, res: ServerResponse, fim: (codigo: number, erro?: string) => void) {
     if (!relogioDele.aceita) return fim(401, "Nenhum telefone foi ligado.");
     if (Number(req.headers["content-length"]) > MAXIMO_DO_ENVIO) { res.setHeader("connection", "close"); return fim(413, "Envio grande demais."); }
     const partes: Buffer[] = [];
     let tamanho = 0;
-    for await (const p of req) { if ((tamanho += p.length) > MAXIMO_DO_ENVIO) throw new Error("grande demais"); partes.push(p); }
+    try {
+      for await (const p of req) { tamanho += p.length; if ((recebendo += p.length) > 2 * MAXIMO_DO_ENVIO || tamanho > MAXIMO_DO_ENVIO) throw new Error("grande demais"); partes.push(p); }
+    } finally { recebendo -= tamanho; }
     const bruto = Buffer.concat(partes);
     let envio: Record<string, unknown>;
     try {
@@ -518,7 +524,7 @@ export function criarMotor({
       if (envio.test === true || envio.source !== "health_connect") return fim(200); // o teste da ligação, ou o tempo de tela, que não interessa
       const quantos = recebidos.receber(envio);
       console.log(`Saúde: chegaram ${quantos} medidas do telefone`); // só a quantidade
-    } catch (erro) { console.warn(`Saúde: ${(erro as Error).message}`); return fim(500, "Não consegui guardar as medidas."); } // o app guarda e tenta de novo
+    } catch (erro) { console.warn(`Saúde: ${semMedida(erro)}`); return fim(500, "Não consegui guardar as medidas."); } // o app guarda e tenta de novo
     return fim(200);
   }
 
@@ -560,7 +566,7 @@ export function criarMotor({
     if (req.method === "GET" && caminho === "/motor/conversas") return entregar(conversas.lista(new URLSearchParams(req.url!.split("?")[1]).get("busca")?.slice(0, 200)));
     if (req.method === "GET" && caminho === "/motor/dia") return entregar(await lerDia());
     if (req.method === "GET" && caminho === "/motor/saude") {
-      try { return entregar(await lerSaude(fonte())); } catch (erro) { console.warn(`Saúde: ${(erro as Error).message}`); return fim(502, "Não consegui ler os dados de saúde."); }
+      try { return entregar(await lerSaude(fonte())); } catch (erro) { console.warn(`Saúde: ${semMedida(erro)}`); return fim(502, "Não consegui ler os dados de saúde."); }
     }
     if (req.method === "GET" && caminho === "/motor/projetos") return entregar(roteiros.projetos() ?? null);
     if (req.method === "GET" && caminho === "/motor/ligacoes") return entregar(await ligacoes());

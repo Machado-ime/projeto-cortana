@@ -13,12 +13,13 @@ function usarSaude({ conexao }: Cortana) {
   const [lida, setLida] = useState<SaudeNaTela>();
   const [falha, setFalha] = useState<string>();
   const ler = useCallback(() => void buscar<SaudeNaTela>("saude").then((s) => { setLida(s); setFalha(undefined); }, (e: Error) => setFalha(e.message)), []);
+  const exemplo = !!lida?.origem.exemplo;
   useEffect(() => {
     if (conexao !== "conectada") return;
     ler();
-    const relogio = setInterval(() => { if (!document.hidden) ler(); }, 10 * 60_000);
+    const relogio = setInterval(() => { if (!document.hidden) ler(); }, (exemplo ? 1 : 10) * 60_000); // os inventados saem logo que chega a primeira medida
     return () => clearInterval(relogio);
-  }, [conexao, ler]);
+  }, [conexao, ler, exemplo]);
   return { lida, falha, ler };
 }
 

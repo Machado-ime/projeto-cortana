@@ -1,6 +1,8 @@
 # Dados pessoais e segredos: nunca versionar
 tarefas/dados/
 vencimentos/dados/
+saude.db*
+relogio.json*
 *.url
 .env
 .openclaw/

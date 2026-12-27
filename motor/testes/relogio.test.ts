@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { after, test } from "node:test";
 import { chave } from "../../frontend/src/motor/tarefas.ts";
@@ -81,6 +82,24 @@ test("valor impossível, sem código, velho ou do futuro fica de fora; sono sem 
   assert.deepEqual([d.valores.sono, d.sono], [360, undefined]);
 });
 
+test("número absurdo, palavra do JavaScript ou dia que não chegou não entram nem derrubam o envio", async () => {
+  const { r, manda, dia } = novo(), as10 = as(`${HOJE}T10:00`), as11 = as(`${HOJE}T11:00`);
+  const treino = (uuid: string, resto: object) => ({ uuid, start_time: as10, end_time: as11, ...resto });
+  manda({ daily_totals: [{ date: HOJE, steps: 5000 }] });
+  assert.equal(manda({ daily_totals: [1e6, 9e15, 1e17, 1e300, 1.5].map((steps) => ({ date: HOJE, steps })).concat({ date: "2030-01-01", steps: 10 }), deleted_records: [{ type: "constructor", uuid: "a" }, { type: "weight", uuid: "a".repeat(201) }] }), 0);
+  assert.equal(manda({
+    exercise: [treino("a", { name: "constructor", title: "Remada", kcal: 1e300 }), treino("b", { name: "running", kcal: 300 })],
+    sleep: [{ uuid: "s", session_end_time: as(`${HOJE}T06:00`), duration_seconds: 7200, stages: [{ stage: "constructor", start_time: as(`${HOJE}T04:00`), end_time: as(`${HOJE}T05:00`) }, { stage: "deep", start_time: as(`${HOJE}T05:00`), end_time: as(`${HOJE}T06:00`) }] }],
+  }), 3);
+  const d = await dia();
+  assert.deepEqual(d.treinos, [{ nome: "Remada", de: "10:00", minutos: 60 }, { nome: "Corrida", de: "10:00", minutos: 60, kcal: 300 }]);
+  assert.deepEqual([d.valores, d.sono?.trechos], [{ passos: 5000, sono: 60 }, [{ fase: "acordado", minutos: 60 }, { fase: "profundo", minutos: 60 }]]);
+  r.desligar();
+  const b = new DatabaseSync(`${pasta}/${vezes}.db`);
+  assert.deepEqual([b.prepare("select count(*) as n from passos").get()!.n, b.prepare("select count(*) as n from apagadas").get()!.n], [1, 0]);
+  b.close();
+});
+
 test("a chave nova só vale por 15 minutos e só toma o lugar da anterior quando é usada", () => {
   let agora = 1_000_000;
   const arquivo = `${pasta}/relogio.json`, r = new Relogio(arquivo, () => agora), corpo = Buffer.from("{}");
@@ -123,6 +142,13 @@ function chamar(porta: number, caminho: string, corpo?: string, cab: Record<stri
       (res) => { let t = ""; res.on("data", (p) => (t += p)).on("end", () => ok({ codigo: res.statusCode!, dados: JSON.parse(t) })).on("error", falha); });
     r.on("error", falha).end(corpo);
   });
+}
+/** O que o motor escreve no registro enquanto isto roda. */
+async function registro(fazer: () => unknown): Promise<string> {
+  const { warn, error } = console, linhas: string[] = [];
+  console.warn = console.error = (...x: unknown[]) => void linhas.push(x.join(" "));
+  try { await fazer(); } finally { Object.assign(console, { warn, error }); }
+  return linhas.join("\n");
 }
 const aqui = (acao: string) => chamar(AQUI, "/motor/aparelhos/relogio", JSON.stringify({ acao }), { origin: `http://localhost:${AQUI}`, "content-type": "application/json" });
 /** Como o app manda: sem origem, sem cookie e com o charset. */
@@ -168,6 +194,30 @@ test("no motor: do QR code à medida na tela", async () => {
   assert.equal((await aqui("apagar")).codigo, 200);
   assert.equal((await chamar(AQUI, "/motor/saude")).dados.origem.exemplo, true);
   assert.equal((await aqui("outra")).codigo, 400);
+});
+
+test("vários envios gigantes de uma vez não enchem a memória, e o seguinte entra", { timeout: 10_000 }, async () => {
+  await aqui("ligar");
+  const { segredo } = (await chamar(AQUI, "/motor/aparelhos/relogio")).dados.codigo, doze = Buffer.alloc(12 * 1024 * 1024, " ");
+  // Três de 12 MB, que não terminam: o motor corta um deles sem esperar o fim.
+  const presos = [1, 2, 3].map(() => request({ host: "127.0.0.1", port: FORA, path: ROTA, method: "POST", headers: { host: CASA, "tailscale-user-login": DONO } }));
+  const cortado = await Promise.race(presos.map((r) => new Promise((ok) => { r.on("response", (res) => ok(res.statusCode)).on("error", () => {}); r.write(doze); })));
+  assert.equal(cortado, 400);
+  await Promise.all(presos.map((r) => new Promise((ok) => r.on("close", ok).destroy())));
+  await new Promise((ok) => setTimeout(ok, 50));
+  assert.equal((await enviar(segredo, " ".repeat(15 * 1024 * 1024) + JSON.stringify({ test: true }))).codigo, 200); // o espaço dos três voltou
+});
+
+test("o registro não traz medida nem pedaço da chave", async () => {
+  await aqui("ligar");
+  await enviar((await chamar(AQUI, "/motor/aparelhos/relogio")).dados.codigo.segredo, { source: "health_connect", daily_totals: [{ date: chave(new Date()), steps: 777 }] });
+  const b = new DatabaseSync(`${pasta}/dados/saude.db`);
+  b.exec("update passos set total = 77777777777777777"); // o SQLite põe o número no texto do erro
+  b.close();
+  assert.equal(await registro(async () => assert.equal((await chamar(AQUI, "/motor/saude")).codigo, 502)), "Saúde: ERR_OUT_OF_RANGE");
+  writeFileSync(`${pasta}/torto.json`, "chave-inventada");
+  assert.doesNotMatch(await registro(() => new Relogio(`${pasta}/torto.json`)), /inventada/);
+  await aqui("apagar");
 });
 
 test("arquivo estragado aparece como falha, e não como números inventados", async () => {
