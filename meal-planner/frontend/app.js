@@ -17,8 +17,8 @@ async function semana(inicio) {
   const escolher = planos.length > 0 && h("select", { ariaLabel: "Semana", className: "auto", onchange: (e) => mostrar(() => semana(e.target.value)) },
     planos.map((p) => h("option", { value: p.semana_inicio, selected: p.semana_inicio === plano?.semana_inicio }, `Semana de ${dia(p.semana_inicio)}`)));
   if (!plano) return [cabeca("Nenhuma refeição planejada", escolher), h("div", { className: "vazio" },
-    h("p", {}, "Peça sugestões à IA ou monte a semana com as receitas que você já tem."),
-    h("div", { className: "acoes" }, h("a", { className: "botao principal", href: "#sugestoes" }, "Pedir sugestões"), botao("Usar uma receita", () => juntarReceita(HOJE))))];
+    h("p", {}, "Monte a semana com as receitas que você já tem."),
+    h("div", { className: "acoes" }, botao("Usar uma receita", () => juntarReceita(HOJE), "principal")))];
   const refazer = () => mostrar(() => semana(plano.semana_inicio));
   const dias = Array.from({ length: 7 }, (_, i) => somar(plano.semana_inicio, i));
   const orc = plano.orcamento_centavos;
@@ -34,7 +34,7 @@ async function semana(inicio) {
           botao("Já fiz", async () => { baixa(await api("POST", `refeicoes/${m.id}/cozida`)); refazer(); }, "leve"),
           botao("Tirar", () => confirmar(`Tirar "${m.nome}" desta semana?`, "Tirar", async () => { await api("DELETE", `refeicoes/${m.id}`); refazer(); }), "leve"))))))),
     h("section", {}, h("h3", {}, "Custo dos ingredientes"), h("p", {}, custo(plano.custo) + (orc != null ? `. Orçamento da semana: ${reais(orc)}.` : ".")),
-      !plano.custo.completo && h("p", { className: "fraco pequeno" }, "O valor usa só os preços que você cadastrou em Preferências ou na lista de mercado.")),
+      !plano.custo.completo && h("p", { className: "fraco pequeno" }, "O valor usa só os preços que você cadastrou na lista de mercado.")),
     plano.lote.length > 0 && h("section", {}, h("h3", {}, plano.prepara_em_lote && plano.semana_inicio >= HOJE ? `Preparo em lote para ${diaCurto(plano.semana_inicio)}` : "Vale preparar de uma vez"),
       h("ul", { className: "linhas" }, plano.lote.map((l) => h("li", {}, h("span", { className: "cresce" }, maiuscula(l.nome), h("br"), h("span", { className: "fraco pequeno" }, "Para " + l.refeicoes.join(" e "))), h("span", { className: "qtd" }, l.quantidade))))),
   ];
@@ -55,85 +55,6 @@ async function juntarReceita(inicio) {
   }) }, campo("Receita", h("select", { name: "receita" }, rs.map((r) => h("option", { value: r.id }, r.nome)))),
     h("div", { className: "campos" }, campo("Dia", entrada("data", inicio < HOJE && somar(inicio, 6) >= HOJE ? HOJE : inicio, { type: "date", required: true })), campo("Porções", entrada("porcoes", "", { inputMode: "decimal", placeholder: "as da receita" }))),
     h("div", { className: "acoes" }, h("button", { className: "principal" }, "Acrescentar"), botao("Cancelar", fechar))));
-}
-
-// --- sugestões
-let acompanhando;
-async function sugestoes() {
-  const [pref, estado, proposta] = await Promise.all([ler("preferencias"), ler("estado"), talvez("proposta")]);
-  if (!pref.restricoes_confirmadas) return [cabeca("Sugestões"), h("div", { className: "vazio" },
-    h("p", {}, "Antes da primeira sugestão, informe suas restrições alimentares, mesmo que não tenha nenhuma. Nada é presumido."),
-    h("a", { className: "botao principal", href: "#preferencias" }, "Informar restrições"))];
-  const ativo = estado.trabalhos[0];
-  if (ativo) return [cabeca("Sugestões"), andamento(ativo)];
-  const tipos = pref.tipos.length ? pref.tipos : ["almoço", "jantar"];
-  const pedir = (rota, extra) => acao(async (e) => {
-    const f = (e.target.closest("form")).elements;
-    const quer = CAMPOS.tipos.filter((t) => f["tipo:" + t].checked);
-    if (!quer.length) throw new Error("Escolha pelo menos um tipo de refeição.");
-    await api("POST", rota, { pedido: f.pedido.value, tipos: quer, ...extra(f) });
-    mostrar(sugestoes);
-  });
-  const form = h("form", { className: "painel", onsubmit: pedir("opcoes", () => ({})) },
-    campo("O que você quer comer? (opcional)", h("textarea", { name: "pedido", maxLength: 400, placeholder: "Jantares leves com frango, até 30 minutos" })),
-    h("fieldset", {}, h("legend", { className: "pequeno fraco" }, "Refeições"), h("div", { className: "marcas" }, CAMPOS.tipos.map((t) => marca(maiuscula(t), { name: "tipo:" + t, checked: tipos.includes(t) })))),
-    h("div", { className: "acoes" }, h("button", { className: "principal" }, "Gerar 10 opções"),
-      h("button", { type: "button", onclick: pedir("semana", () => ({ refeicoes: 5 })) }, "Montar 5 refeições por mim")),
-    h("p", { className: "fraco pequeno" }, estado.ia.disponivel ? "A IA roda neste computador e pode levar vários minutos. Você pode usar as outras abas enquanto isso." : estado.ia.motivo + " As opções virão só das suas receitas salvas."));
-  return [cabeca("Sugestões"), form, proposta && proposta.estado !== "confirmada" && verProposta(proposta)];
-}
-function andamento(t) {
-  const texto = h("p", { role: "status" }, t.progresso || "Na fila"), tempo = h("span", { className: "fraco pequeno" });
-  const inicio = new Date(t.criado_em);
-  clearInterval(acompanhando);
-  acompanhando = setInterval(async () => {
-    if (!texto.isConnected) return clearInterval(acompanhando);
-    const s = Math.max(0, Math.round((Date.now() - inicio) / 1000));
-    tempo.textContent = s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
-    if (s % 3) return;
-    const r = await ler("trabalhos/" + t.id).catch(() => null);
-    if (!r) return;
-    texto.textContent = r.progresso || "Começando";
-    if (["na fila", "rodando"].includes(r.estado)) return;
-    clearInterval(acompanhando);
-    if (r.estado === "erro") recado(r.erro, true);
-    if (r.resultado?.duvida) recado(r.resultado.duvida, true);
-    mostrar(sugestoes);
-  }, 1000);
-  return h("div", { className: "painel progresso" }, texto, h("div", { className: "barra" }), h("div", { className: "acoes" }, tempo,
-    botao("Cancelar", async () => { await api("POST", `trabalhos/${t.id}/cancelar`); recado("Vai parar ao fim da etapa atual."); })));
-}
-function verProposta(p) {
-  if (p.estado === "receitas prontas") return salvarProposta(p);
-  const escolhidas = new Set(p.sugeridas);
-  const ir = h("button", { type: "button", className: "principal", onclick: acao(async () => { await api("POST", `propostas/${p.id}/receitas`, { opcoes: [...escolhidas] }); mostrar(sugestoes); }) });
-  const contar = () => { ir.disabled = !escolhidas.size; ir.textContent = escolhidas.size ? `Ver ${plural(escolhidas.size, "receita completa", "receitas completas")}` : "Escolha as refeições"; };
-  contar();
-  return h("section", {}, h("h2", {}, plural(p.opcoes.length, "opção", "opções")), h("p", { className: "fraco" }, "Ainda é só uma proposta. Marque as que quer e veja as receitas antes de salvar."),
-    p.avisos.map((a) => h("p", { className: "aviso pequeno" }, a)),
-    CAMPOS.tipos.filter((t) => p.opcoes.some((o) => o.tipo === t)).map((t) => h("div", { className: "bloco" }, h("h3", {}, maiuscula(t)), h("ul", { className: "linhas" },
-      p.opcoes.filter((o) => o.tipo === t).map((o) => h("li", {}, h("label", { className: "marca cresce" },
-        h("input", { type: "checkbox", checked: escolhidas.has(o.numero), onchange: (e) => { e.target.checked ? escolhidas.add(o.numero) : escolhidas.delete(o.numero); contar(); } }),
-        h("span", {}, h("strong", {}, `${o.numero}. ${o.nome}`), h("br"), h("span", { className: "fraco pequeno" }, o.ingredientes.map((i) => i.nome).join(", ")),
-          (o.flexivel || o.receita_id || o.frequente) && h("span", { className: "pequeno" }, h("br"), [o.flexivel && "Aproveita o que está para vencer", o.receita_id && "Receita sua", o.frequente && "Muito usada no último mês"].filter(Boolean).join(". ")))),
-        h("span", { className: "pequeno fraco" }, [o.minutos && `${o.minutos} min`, plural(o.porcoes, "porção", "porções"), custo(o.custo, true)].filter(Boolean).join(", "))))))),
-    h("div", { className: "acoes bloco" }, ir));
-}
-function salvarProposta(p) {
-  const semanas = [HOJE, somar(HOJE, 7)];
-  return h("section", {}, h("h2", {}, "Receitas prontas para revisar"), h("p", { className: "fraco" }, "Escolha o dia de cada uma ou deixe que o sistema distribua. Só depois de salvar elas entram no histórico."),
-    h("form", { onsubmit: acao(async (e) => {
-      const f = e.target.elements;
-      const itens = p.receitas.filter((r) => f["usar" + r.opcao].checked).map((r) => ({ opcao: r.opcao, data: f["dia" + r.opcao].value || null }));
-      if (!itens.length) throw new Error("Deixe pelo menos uma refeição marcada.");
-      const plano = await api("POST", `propostas/${p.id}/confirmar`, { semana: f.semana.value, itens });
-      recado("Planejamento salvo."); history.replaceState(null, "", "#semana"); mostrar(() => semana(plano.semana_inicio));
-    }) }, h("ul", { className: "linhas" }, p.receitas.map((r) => h("li", {},
-      h("div", { className: "cresce acoes" }, h("input", { type: "checkbox", name: "usar" + r.opcao, checked: true, ariaLabel: "Incluir " + r.nome }),
-        h("button", { type: "button", className: "nome", onclick: () => abrir(corpoReceita(r), botao("Fechar", fechar)) }, r.nome), r.avisos.map((a) => h("span", { className: "aviso pequeno" }, a))),
-      campo("Dia (opcional)", entrada("dia" + r.opcao, "", { type: "date" }))))),
-      h("div", { className: "campos" }, campo("Semana", h("select", { name: "semana" }, semanas.map((s, i) => h("option", { value: s }, i ? `Próxima semana (${dia(s)})` : "Esta semana"))))),
-      h("div", { className: "acoes" }, h("button", { className: "principal" }, "Salvar planejamento"))));
 }
 
 // --- receitas
@@ -182,7 +103,7 @@ async function despensa() {
       h("div", { className: "campos" }, campo("Alimento", entrada("nome", "", { required: true, maxLength: 120 })), camposItem(), h("button", { className: "principal" }, "Adicionar"))),
     h("div", { className: "bloco" }, itens.length ? h("ul", { className: "linhas" }, itens.map((i) => h("li", {}, h("span", { className: "cresce" }, h("strong", {}, i.nome), h("br"), h("span", { className: "fraco pequeno" }, i.categoria + ", "), vence(i)), h("span", { className: "qtd" }, qtd(i)),
       h("div", { className: "acoes" }, botao("Editar", () => editar(i), "leve"), botao("Tirar", () => confirmar(`Tirar ${i.nome} da despensa?`, "Tirar", async () => { await api("PATCH", `despensa/${i.id}`, { quantidade: 0 }); atualizar(); }), "leve")))))
-      : h("div", { className: "vazio" }, h("p", {}, "A despensa está vazia. O que você cadastrar aqui é descontado da lista de mercado, e o que vence antes tem prioridade nas sugestões.")))];
+      : h("div", { className: "vazio" }, h("p", {}, "A despensa está vazia. O que você cadastrar aqui é descontado da lista de mercado.")))];
 }
 
 // --- compras
@@ -226,47 +147,6 @@ async function historico() {
       h("span", { className: "fraco pequeno" }, [diaCurto(m.data), maiuscula(m.tipo), plural(m.porcoes, "porção", "porções"), m.cozida_em ? "feita" : "planejada"].join(", ")))))))];
 }
 
-// --- preferências
-async function preferencias() {
-  const [p, estado, precos, backups, atividade] = await Promise.all(["preferencias", "estado", "precos", "backups", "atividade"].map(ler));
-  const linhas = (t) => t.split("\n").map((x) => x.trim()).filter(Boolean);
-  const salvar = acao(async (e) => {
-    const f = e.target.elements, orc = lerNum(f.orcamento.value), nums = [orc, lerNum(f.tempo.value), lerNum(f.porcoes.value)];
-    if (nums.some(Number.isNaN)) throw new Error("Orçamento, tempo e porções precisam ser números.");
-    await api("PATCH", "preferencias", { restricoes: linhas(f.restricoes.value), restricoes_confirmadas: f.confirmadas.checked, preferencias: f.preferencias.value, culinaria: f.culinaria.value,
-      orcamento_centavos: orc == null ? null : Math.round(orc * 100), tempo_maximo_min: nums[1], porcoes: nums[2], inicio_semana: f.inicio.value, tipos: CAMPOS.tipos.filter((t) => f["tipo:" + t].checked),
-      prepara_em_lote: f.lote.checked, essenciais: linhas(f.essenciais.value), ...(f.modelo && { modelo: f.modelo.value }) });
-    await atualizar(); recado("Preferências salvas.");
-  });
-  const arquivo = h("input", { type: "file", accept: ".json,.csv,.txt", ariaLabel: "Arquivo do projeto original", onchange: acao(async (e) => {
-    const a = e.target.files[0]; if (!a) return;
-    const r = await api("POST", "importar", { nome: a.name, texto: await a.text() });
-    await atualizar(); recado(`Importei: ${r.importado}. ${r.avisos.join(" ")}`);
-  }) });
-  const modelos = [...new Set([p.modelo || estado.ia.modelo, ...estado.ia.modelos])];
-  return [cabeca("Preferências"), h("form", { onsubmit: salvar },
-    h("div", { className: "painel" }, h("div", { className: "grupo" }, campo("Restrições e alergias, uma por linha", h("textarea", { name: "restricoes", value: p.restricoes.join("\n"), placeholder: "sem lactose\nalergia a amendoim" })),
-      p.restricoes_nao_verificaveis.length > 0 && h("p", { className: "aviso pequeno" }, `O sistema não consegue conferir sozinho: ${p.restricoes_nao_verificaveis.join(", ")}.`),
-      marca("Confirmo que esta lista está completa (vazia significa nenhuma restrição)", { name: "confirmadas", checked: p.restricoes_confirmadas }))),
-    h("div", { className: "campos" }, campo("Preferências alimentares", entrada("preferencias", p.preferencias, { placeholder: "mais proteína, pouca fritura" })), campo("Culinárias de que gosta", entrada("culinaria", p.culinaria, { placeholder: "brasileira, italiana" }))),
-    h("div", { className: "campos" }, campo("Orçamento semanal (R$)", entrada("orcamento", p.orcamento_centavos == null ? "" : (p.orcamento_centavos / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 }), { inputMode: "decimal" })),
-      campo("Tempo máximo (min)", entrada("tempo", p.tempo_maximo_min, { inputMode: "numeric" })), campo("Pessoas ou porções", entrada("porcoes", p.porcoes == null ? "" : num(p.porcoes), { inputMode: "decimal" })), campo("A semana começa", seletor("inicio", CAMPOS.dias, p.inicio_semana))),
-    h("fieldset", {}, h("legend", { className: "pequeno fraco" }, "Refeições que quer planejar"), h("div", { className: "marcas" }, CAMPOS.tipos.map((t) => marca(maiuscula(t), { name: "tipo:" + t, checked: p.tipos.includes(t) })))),
-    marca("Costumo preparar comida em lote no começo da semana", { name: "lote", checked: p.prepara_em_lote }),
-    h("div", { className: "campos" }, campo("Itens básicos, sempre na lista de mercado", h("textarea", { name: "essenciais", value: p.essenciais.join("\n"), rows: 7 })), campo("Modelo da IA local", h("select", { name: "modelo" }, modelos.map((m) => h("option", { value: m, selected: m === estado.ia.modelo }, m))))),
-    h("div", { className: "acoes" }, h("button", { className: "principal" }, "Salvar preferências"))),
-    h("section", {}, h("h3", {}, "Preços cadastrados"), precos.length ? h("ul", { className: "linhas" }, precos.map((x) => h("li", {}, h("span", { className: "cresce" }, x.nome), h("span", { className: "fraco pequeno" }, `desde ${dia(x.atualizado_em)}`), h("span", { className: "qtd" }, `${reais(x.centavos)} por ${qtd(x)}`),
-      botao("Tirar", async () => { await api("DELETE", "precos?" + new URLSearchParams({ nome: x.nome, unidade: x.unidade })); atualizar(); }, "leve")))) : h("p", { className: "fraco" }, "Nenhum ainda. Cadastre ao editar um item da lista de mercado."),
-      h("form", { className: "bloco", onsubmit: acao(async (e) => { const f = e.target.elements, v = lerNum(f.valor.value), q = lerNum(f.q.value); if (!(v >= 0 && q > 0)) throw new Error("Informe valor e quantidade."); await api("PUT", "precos", { nome: f.nome.value, centavos: Math.round(v * 100), quantidade: q, unidade: f.un.value }); atualizar(); }) },
-        h("div", { className: "campos" }, campo("Produto", entrada("nome", "", { required: true })), campo("Valor em R$", entrada("valor", "", { required: true, inputMode: "decimal" })), campo("Por", entrada("q", "1", { inputMode: "decimal" })), campo("Unidade", seletor("un", CAMPOS.unidades, "kg")), h("button", {}, "Guardar preço")))),
-    h("section", {}, h("h3", {}, "Seus dados"), h("p", { className: "fraco" }, "Há uma cópia automática por dia. Restaurar guarda antes o estado atual."),
-      h("div", { className: "acoes bloco" }, botao("Fazer cópia agora", async () => { await api("POST", "backups"); await atualizar(); recado("Cópia feita."); }), h("a", { className: "botao", href: "api/exportar", download: "" }, "Baixar tudo"),
-        backups.length > 0 && h("select", { ariaLabel: "Restaurar uma cópia", className: "auto", onchange: (e) => { const n = e.target.value; e.target.value = ""; if (n) confirmar(`Voltar os dados para a cópia ${n}?`, "Restaurar", async () => { await api("POST", `backups/${n}/restaurar`); atualizar(); recado("Dados restaurados."); }); } },
-          h("option", { value: "" }, "Restaurar uma cópia"), backups.map((b) => h("option", { value: b.nome }, b.nome.replace(".sqlite", ""))))),
-      h("div", { className: "campos bloco" }, campo("Importar meal-planner-config.json, pantry-fridge.csv ou histórico .txt", arquivo))),
-    h("section", {}, h("h3", {}, "Últimas mudanças"), h("ul", { className: "linhas" }, atividade.slice(0, 15).map((a) => h("li", {}, h("span", { className: "cresce" }, a.detalhe), h("span", { className: "fraco pequeno" }, `${a.origem}, ${new Date(a.quando).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}`)))))];
-}
-
-Object.assign(ABAS, { registro: ["Registro", registro], alimentos: ["Alimentos", alimentos], semana: ["Semana", semana], sugestoes: ["Sugestões", sugestoes], receitas: ["Receitas", receitas],
-  despensa: ["Despensa", despensa], compras: ["Compras", compras], historico: ["Histórico", historico], preferencias: ["Preferências", preferencias] });
+Object.assign(ABAS, { registro: ["Registro", registro], alimentos: ["Alimentos", alimentos], semana: ["Semana", semana], receitas: ["Receitas", receitas],
+  despensa: ["Despensa", despensa], compras: ["Compras", compras], historico: ["Histórico", historico] });
 navegar();

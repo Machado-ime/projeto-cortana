@@ -57,6 +57,7 @@ Visão geral no [LEIA-ME](../LEIA-ME.md), dados em [DADOS.md](DADOS.md), origem 
 - **Receitas** já contam nutrientes por porção e entram na busca. A fase 3 parte daí.
 - **Alimentos básicos** (23/12/2026, pedido do Fernando): área no alto de **Receitas**. A tabela `basicos` guarda só os códigos, então nada se repete na busca.
 - **Área Alimentos** (26/12/2026, pedido do Fernando, com modelo aprovado por ele): no alto de **Receitas**, em `frontend/cartoes.js`. Junta os **prontos** (alimentos próprios que não estão nos básicos) e as **montadas** (as receitas); não há uma segunda lista de receitas. `GET /api/cartoes` devolve os dois grupos. O **+** anota só o que ele comeu hoje: foi o que ele escolheu. Planejar para outro dia fica para a fase 2. O **+** já vem com a refeição da hora, calculada ao abrir (`refeicaoAgora`), pelos `HORARIOS` do servidor. Na montagem, Enter na quantidade vai para o próximo ingrediente e não salva.
+- **Sem as abas Preferências e Sugestões** (27/12/2026, pedido do Fernando). Saíram só da tela: o banco, a API e as ferramentas da Cortana ficaram. Sem a confirmação de restrições, a geração pela IA recusa com uma explicação. O código das duas telas está no commit `e96b3cc`.
 - **Ingrediente escolhido:** na receita montada, cada ingrediente guarda `codigo`, `medida` e `vezes`, além do peso. Ele usa sempre aquele alimento, sem busca por nome. Os ingredientes escritos (da IA, da Cortana ou antigos) continuam pela busca. Uma receita não entra em outra.
 - **Fotos:** tabela `fotos`, uma por código, JPG ou PNG de até 800 kB. A tela reduz antes de enviar (`frontend/fotos.js`), com prévia em `<canvas>`, porque a Cortana bloqueia imagens `blob:` e `data:`.
 - **Cortana:** `log_food`, `add_food`, `get_food_log` e `search_foods`, em `ponte_mcp/servidor.py`.
@@ -88,7 +89,7 @@ Uma fase por vez, com uma recomendação em cada pergunta.
 1. Planeja o dia, a semana, ou os dois?
 2. O planejado vira registro com um toque ("comi isto") ou sozinho? Recomendação: um toque. No openNutrition, o planejado conta como comido quando a data chega, e o total fica errado.
 3. Planeja só com receitas ou também com alimentos soltos? Recomendação: os dois, com os totais do dia ao lado das metas.
-4. Quer manter as sugestões da IA local, que levam alguns minutos, ou só planejamento manual?
+4. ~~Quer manter as sugestões da IA local?~~ Respondido em 27/12/2026: não.
 
 **Fase 3, receitas e mercado**
 1. ~~O que é um "item salvo"?~~ Respondido em 26/12/2026: os dois, na área Alimentos.

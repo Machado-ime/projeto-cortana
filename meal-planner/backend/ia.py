@@ -125,7 +125,7 @@ class Cozinheiro:
     def _exigir_restricoes(self) -> dict:
         pref = self.p.preferencias()
         if not pref["restricoes_confirmadas"]:
-            raise ErroRegra("Antes de sugerir refeições, confirme suas restrições alimentares em Preferências (mesmo que não tenha nenhuma).", 409)
+            raise ErroRegra("As sugestões de refeição estão desligadas: elas dependem das restrições alimentares confirmadas, e essa tela saiu do programa.", 409)
         return pref
 
     def gerar_opcoes(self, pedido: str = "", tipos: list[str] | None = None, quantidade: int = 10, avisar=lambda t: None) -> dict:

@@ -100,7 +100,7 @@ details details { margin-left: 14px; }
 .metas tbody th { vertical-align: middle; }
 .metas td { width: 30%; }
 
-/* ---------- semana e sugestões ---------- */
+/* ---------- semana ---------- */
 .dias { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; border: 1px solid var(--linha); border-radius: 4px; background: var(--linha-fina); overflow: hidden; }
 .dia { display: grid; gap: 12px; align-content: start; min-height: 150px; padding: 11px 12px; background: #050f20; }
 .dia.hoje { background: #0b2242; }
@@ -110,10 +110,6 @@ details details { margin-left: 14px; }
 .refeicao { display: grid; gap: 2px; justify-items: start; overflow-wrap: anywhere; }
 .refeicao.feita .nome { color: var(--fraco); }
 .refeicao .acoes { gap: 0; margin-left: -8px; }
-.progresso { display: grid; gap: 10px; }
-.barra { height: 4px; border-radius: 2px; background: rgba(95, 227, 255, .16); overflow: hidden; }
-.barra::after { content: ""; display: block; width: 30%; height: 100%; background: var(--realce); animation: vai 1.8s ease-in-out infinite alternate; }
-@keyframes vai { to { transform: translateX(233%); } }
 
 /* ---------- janela e aviso ---------- */
 dialog { width: min(620px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 18px 20px 20px; border: 1px solid var(--linha-forte); border-radius: 4px; background: var(--janela); color: var(--texto); overflow: auto; }

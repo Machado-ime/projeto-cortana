@@ -42,19 +42,16 @@ Em **Registro > Definir metas**: mínimo e máximo de calorias, proteína, gordu
 
 ## Planejar e comprar
 
-1. Em **Preferências**, escreva suas restrições (ou deixe vazio), marque a confirmação e preencha porções, tempo, orçamento e refeições. Sem essa confirmação, a IA não sugere nada.
-2. Em **Despensa**, cadastre o que já tem, com a validade.
-3. Em **Sugestões**, peça opções, marque as que quer, veja as receitas e salve o planejamento.
-4. Em **Semana**, gere a lista de mercado. Em **Compras**, marque o que comprou e guarde na despensa.
-5. Ao cozinhar, use **Já fiz**: os ingredientes saem da despensa.
+1. Em **Despensa**, cadastre o que já tem, com a validade.
+2. Em **Semana**, acrescente as receitas de cada dia e gere a lista de mercado. Em **Compras**, marque o que comprou e guarde na despensa.
+3. Ao cozinhar, use **Já fiz**: os ingredientes saem da despensa.
 
 ## Pela Cortana
 
-No HUD, por exemplo: "comi 2 ovos e 1 pão francês no café", "quanto de proteína já comi hoje?", "quantas calorias tem o cuscuz?", "o que está para vencer?", "monte 3 jantares para esta semana".
+No HUD, por exemplo: "comi 2 ovos e 1 pão francês no café", "quanto de proteína já comi hoje?", "quantas calorias tem o cuscuz?", "o que está para vencer?".
 
 - Mudanças importantes aparecem na tela, e só são gravadas quando você clica em **Aprovar**.
-- Metas, restrições, preferências, preços, correções do registro, backups e exclusões só mudam na tela da Nutrição.
-- Tudo o que ela altera aparece em **Preferências > Últimas mudanças**, com a origem "Cortana".
+- Metas, preços, correções do registro e exclusões só mudam na tela da Nutrição.
 
 ## Ligar e desligar
 

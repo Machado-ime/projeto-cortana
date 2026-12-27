@@ -18,7 +18,7 @@ Existe uma cópia só dos dados. A tela e a Cortana usam a mesma API, então nã
 
 ## Formatos do projeto original
 
-Em **Preferências > Seus dados**:
+A aba Preferências saiu da tela em 27/12/2026, e com ela os botões de baixar, importar, copiar agora e restaurar. A API continua: `GET /api/exportar`, `POST /api/importar`, `POST /api/backups` e `POST /api/backups/{nome}/restaurar`. A cópia diária não mudou.
 
 - **Baixar tudo** gera um `.zip` com `meal-planner-config.json`, `pantry-fridge.csv`, `meal-history/`, `recipes/`, `meal-plans/` e `shopping-lists/`. Traz também `registro.csv`, `alimentos.json`, `metas.json` e a pasta `fotos/`, que não existiam no projeto original.
 - **Importar** aceita `meal-planner-config.json`, `pantry-fridge.csv` e os `.txt` de `meal-history`. Antes de importar, é feito um backup. Se uma linha estiver errada, nada é gravado.
@@ -32,7 +32,7 @@ Datas nesses arquivos seguem o original (`MM-DD-AAAA`); a importação também a
 - Um backup antigo, de antes do registro de alimentos, pode ser restaurado: ele é convertido na hora.
 - Restaurar confere se o arquivo está íntegro e guarda antes o estado atual, então dá para desfazer.
 
-Os backups ficam no mesmo disco. Para se proteger de um defeito no computador, use **Baixar tudo** e guarde o arquivo em outro lugar.
+Os backups ficam no mesmo disco. Para se proteger de um defeito no computador, use `GET /api/exportar` (abra http://localhost:5180/api/exportar) e guarde o arquivo em outro lugar.
 
 ## Quem pode o quê
 

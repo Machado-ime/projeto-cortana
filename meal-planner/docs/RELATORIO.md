@@ -74,7 +74,7 @@ Esses testes foram feitos quando a Cortana ainda rodava no OpenClaw. Hoje ela us
 | `gemma4:e2b` (padrão) | 4,3 GB | Português e pratos melhores; 8 opções em 3 a 4 minutos |
 | `qwen3.5:4b` | 3,2 GB | Mesma velocidade; nomes e combinações mais fracos |
 
-Dá para trocar em Preferências. Para liberar espaço: `~/.local/ollama/bin/ollama rm qwen3.5:4b`.
+A escolha era feita em Preferências, aba retirada em 27/12/2026. Para liberar espaço: `~/.local/ollama/bin/ollama rm qwen3.5:4b`.
 
 ### Limitações
 
