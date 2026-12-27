@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { comandoDaTela } from "../src/motor/comandos";
-import { costume, escala, escrever, mudancas, resumir, type DiaDeSaude } from "../src/motor/saude";
+import { costume, escala, escrever, mudancas, nuncaVieram, ORDEM, parou, resumir, type DiaDeSaude } from "../src/motor/saude";
 import { maisDias } from "../src/motor/tarefas";
 
 /** Dias seguidos até 2026-12-27; `undefined` é um dia sem medida. */
@@ -42,6 +42,12 @@ test("a escala é redonda, cobre os valores e não quebra com um valor só", () 
     expect(m[0]).toBeLessThanOrEqual(menor); expect(m.at(-1)!).toBeGreaterThanOrEqual(maior); expect(m.length).toBeGreaterThan(1); expect(m.length).toBeLessThan(8);
   }
   expect(escala(5000, 12000, true)[0]).toBe(0);
+});
+
+test("diz quando o telefone parou de mandar e o que nunca chegou", () => {
+  const em = Date.parse("2026-12-27T14:00"), ha = (horas: number, exemplo = false) => parou({ nome: "x", exemplo, em, recebido: em - horas * 3_600_000 });
+  expect([ha(12), ha(37), ha(37, true), parou({ nome: "x", exemplo: false, em })]).toEqual([false, true, false, false]);
+  expect(nuncaVieram(serie([60, undefined]))).toEqual(ORDEM.filter((m) => m !== "repouso"));
 });
 
 test("abre pela frase, e uma pergunta de saúde continua indo para ela", () => {

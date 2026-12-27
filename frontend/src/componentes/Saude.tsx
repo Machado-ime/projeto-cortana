@@ -2,9 +2,11 @@
 // Lê do motor (motor/saude.ts), sem IA. Não dá diagnóstico nem diz o que é normal para os outros.
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { comUnidade, escrever, MEDIDAS, mudancas, ORDEM, resumir, type Medida, type Resumo, type SaudeNaTela } from "../motor/saude";
+import { DE_FORA } from "../configuracao";
+import { comUnidade, escrever, MEDIDAS, mudancas, nuncaVieram, ORDEM, parou, resumir, type Medida, type Resumo, type SaudeNaTela } from "../motor/saude";
 import { diaEHora, duracao, maiuscula, nomeDoDia, porExtenso } from "../motor/tarefas";
 import { buscar, type Cortana } from "../usarCortana";
+import { Relogio } from "./Relogio";
 import { Batimentos, Fio, Historia, Noite, Tabela, TabelaDasHoras } from "./Grafico";
 
 function usarSaude({ conexao }: Cortana) {
@@ -20,7 +22,8 @@ function usarSaude({ conexao }: Cortana) {
   return { lida, falha, ler };
 }
 
-function lugarEmTexto(r: Resumo): string {
+function lugarEmTexto(r: Resumo, nunca: boolean): string {
+  if (nunca) return "Ainda não chegou";
   if (r.valor === undefined) return MEDIDAS[r.medida].avulsa ? "Não mediu neste dia" : "Sem medida neste dia";
   if (r.parcial) return "Até agora";
   if (!r.lugar) return "Poucas medidas para comparar";
@@ -32,10 +35,12 @@ export function Saude({ cortana, esfera, estado, aoFechar }: { cortana: Cortana;
   const [quantos, setQuantos] = useState(30);
   const [escolhida, setEscolhida] = useState<string>(); // sem escolha, é hoje, também depois da meia-noite
   const [medida, setMedida] = useState<Medida>("repouso");
+  const [ligando, setLigando] = useState(false);
   const dias = lida?.dias ?? [], janela = dias.slice(-quantos), hoje = dias.at(-1)?.data ?? "";
   const n = janela.findIndex((d) => d.data === escolhida), i = n < 0 ? janela.length - 1 : n, dia = janela[i];
   const escolher = (data?: string) => setEscolhida(data === hoje ? undefined : data);
-  const resumos = dia ? ORDEM.map((m) => resumir(dias, m, dia.data)) : [], mudou = mudancas(resumos);
+  const resumos = dia ? ORDEM.map((m) => resumir(dias, m, dia.data)) : [], mudou = mudancas(resumos), nunca = nuncaVieram(dias);
+  const ligar = !DE_FORA && <button type="button" className="discreto" aria-expanded={ligando} onClick={() => setLigando(!ligando)}>{ligando ? "Esconder" : lida?.origem.exemplo ? "Ligar o relógio" : "Relógio e telefone"}</button>;
   return (
     <section className="saude" aria-label="Saúde">
       <header>
@@ -46,9 +51,11 @@ export function Saude({ cortana, esfera, estado, aoFechar }: { cortana: Cortana;
       {cortana.conversa.pedidos.length > 0 && <p className="espera">Há um pedido esperando a sua aprovação na conversa. <button type="button" className="discreto" onClick={aoFechar}>Ver</button></p>}
       {falha && <p className="alerta" role="alert">{falha} <button type="button" className="discreto" onClick={ler}>Tentar de novo</button></p>}
       {!lida && !falha && <p role="status">Lendo os dados.</p>}
-      {lida?.origem.exemplo && <p className="exemplo"><strong>Dados de exemplo.</strong> Números inventados: ainda não há relógio nem telefone ligado.</p>}
+      {lida?.origem.exemplo && <p className="exemplo"><strong>Dados de exemplo.</strong> Números inventados: ainda não chegou nenhuma medida do seu relógio. {DE_FORA ? "Para ligá-lo, use a tela do computador." : ligar}</p>}
+      {lida && parou(lida.origem) && <p className="alerta" role="alert">O telefone não manda nada desde {diaEHora(lida.origem.recebido!)}. Nele, veja se o Tailscale está ligado, abra o Life Dashboard e toque em Sync Now.</p>}
       {lida && dia && (
         <div className="corpo" tabIndex={0}>
+          {ligando && !DE_FORA && <Relogio aoMudar={ler} />}
           <div className="quando">
             <button type="button" className="discreto" aria-label="Dia anterior" disabled={i <= 0} onClick={() => escolher(janela[i - 1].data)}>‹</button>
             <button type="button" className="discreto" aria-label="Dia seguinte" disabled={dia.data === hoje} onClick={() => escolher(janela[i + 1].data)}>›</button>
@@ -68,7 +75,7 @@ export function Saude({ cortana, esfera, estado, aoFechar }: { cortana: Cortana;
                 <span>{MEDIDAS[r.medida].nome}</span>
                 <strong>{r.valor === undefined ? "–" : escrever(r.medida, r.valor, r.minima)}{r.valor !== undefined && MEDIDAS[r.medida].unidade && <small>{MEDIDAS[r.medida].unidade}</small>}</strong>
                 <Fio janela={janela} medida={r.medida} />
-                <em>{lugarEmTexto(r)}</em>
+                <em>{lugarEmTexto(r, nunca.includes(r.medida))}</em>
               </button>
             ))}
           </div>
@@ -80,16 +87,17 @@ export function Saude({ cortana, esfera, estado, aoFechar }: { cortana: Cortana;
 
           <div className="dupla">
             <section aria-label="Batimentos do dia"><h4>Batimentos no dia <small>menor e maior de cada hora, em bpm</small></h4><Batimentos dia={dia} /></section>
-            <section aria-label="A noite"><h4>A noite <small>{dia.sono ? `${comUnidade("sono", dia.valores.sono ?? 0)} dormindo` : ""}</small></h4><Noite sono={dia.sono} /></section>
+            <section aria-label="A noite"><h4>A noite <small>{dia.sono ? `${comUnidade("sono", dia.valores.sono ?? 0)} dormindo` : ""}</small></h4><Noite sono={dia.sono} semFases={dia.valores.sono !== undefined} /></section>
           </div>
 
           <section aria-label="Treinos">
             <h4>Treinos</h4>
-            {dia.treinos.length ? <ul className="treinos">{dia.treinos.map((t) => <li key={t.de}><strong>{t.nome}</strong> às {t.de}, {duracao(t.minutos)}, {t.kcal} kcal, média de {t.media} bpm</li>)}</ul> : <p className="fraco">Nenhum treino neste dia.</p>}
+            {dia.treinos.length ? <ul className="treinos">{dia.treinos.map((t, n) => <li key={n}><strong>{t.nome}</strong> às {t.de}, {[duracao(t.minutos), t.kcal && `${t.kcal} kcal`, t.media && `média de ${t.media} bpm`].filter(Boolean).join(", ")}</li>)}</ul> : <p className="fraco">Nenhum treino neste dia.</p>}
           </section>
 
           <details><summary>Ver os números em tabela</summary><Tabela janela={janela} />{dia.batimentos.length > 0 && <TabelaDasHoras dia={dia} />}</details>
-          <p className="fraco">Origem: {lida.origem.nome}, lido {diaEHora(lida.origem.em)}. O costume vem dos seus 28 dias anteriores. É só uma comparação com as suas próprias semanas, não um diagnóstico. Estes dados não vão para o Claude.</p>
+          <p className="fraco">Origem: {lida.origem.nome}{lida.origem.recebido ? `. Última chegada ${diaEHora(lida.origem.recebido)}` : `, lido ${diaEHora(lida.origem.em)}`}. O costume vem dos seus 28 dias anteriores. É só uma comparação com as suas próprias semanas, não um diagnóstico. Estes dados não vão para o Claude.</p>
+          {!lida.origem.exemplo && ligar && <p>{ligar}</p>}
         </div>
       )}
     </section>

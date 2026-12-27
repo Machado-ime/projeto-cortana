@@ -110,14 +110,14 @@ export function Batimentos({ dia }: { dia: DiaDeSaude }) {
 
 const relogio = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 /** A noite, em quatro linhas: cada fase na sua, com o total ao lado. */
-export function Noite({ sono }: { sono?: Sono }) {
+export function Noite({ sono, semFases }: { sono?: Sono; semFases: boolean }) {
   const { caixa, largura } = usarLargura();
   const total = sono?.trechos.reduce((t, x) => t + x.minutos, 0) ?? 0, inicio = sono ? minutos(sono.de) : 0;
   const ESQ = 122, L = 30, escalaX = Math.max(0, largura - ESQ - 4) / (total || 1);
   let passou = 0;
   return (
     <div className="quadro" ref={caixa}>
-      {!sono ? <p className="fraco">Sem sono medido nesta noite.</p> : largura > 0 && (
+      {!sono ? <p className="fraco">{semFases ? "Chegou só a duração desta noite, sem as fases." : "Sem sono medido nesta noite."}</p> : largura > 0 && (
         <svg width={largura} height={L * 4 + 24} role="img" aria-label={`Dormiu às ${sono.de} e acordou às ${relogio(inicio + total)}. ${porFase(sono).map((f) => `${f.nome}: ${duracao(f.minutos)}`).join(", ")}.`}>
           {porFase(sono).map((f, i) => (
             <g key={f.fase}>

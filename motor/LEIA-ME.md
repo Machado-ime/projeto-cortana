@@ -77,11 +77,16 @@ Concluir uma tarefa em qualquer lugar marca o item dela no plano e tira o lembre
 
 Em `/nutricao/` o motor entrega a página do programa de Nutrição e passa adiante os pedidos dela, sem IA (`nutricao.ts`). A chave desse programa é lida neste computador e não chega ao navegador. Pedidos de outro site ou de um telefone sem autorização são recusados. Quem usa esse caminho é você, na tela: a Cortana continua entrando só pelas ferramentas dela, com as confirmações de sempre.
 
-## Saúde na tela (protótipo)
+## Saúde na tela
 
-`/motor/saude` devolve os últimos 58 dias já somados: 30 para mostrar e 28 para saber o costume. Hoje a origem é `EXEMPLO`, em `saude.ts`, com números inventados. Para ligar dados reais, escreva outra `FonteDeSaude` e passe-a em `saude`, em `criarMotor`; a tela não muda. Falta decidir de onde eles vêm e criar a porta que os recebe e o arquivo que os guarda. Dados reais ficam na pasta de dados, nunca no projeto.
+`/motor/saude` devolve os últimos 58 dias já somados: 30 para mostrar e 28 para saber o costume. Até a primeira medida chegar, a origem é `EXEMPLO`, em `saude.ts`, com números inventados, e as regras dela avisam disso. Depois, a origem é `recebidos.ts`, e as regras dizem que ela não vê esses dados: nenhuma ferramenta os lê.
 
-Enquanto a origem for de exemplo, as regras dela dizem que os números do painel são inventados, para o caso de você citar um na conversa. Com dados reais (`exemplo: false`), esse aviso sai sozinho.
+**O caminho das medidas:** relógio, app do relógio (Zepp), Health Connect, app [Life Dashboard](https://github.com/owen282000/life-dashboard-companion-app) (MIT) e Tailscale, até `POST /motor/saude/receber`. O passo a passo está no [LEIA-ME da tela](../frontend/LEIA-ME.md#ligar-o-relógio).
+
+- **Quem pode mandar:** só pela porta de fora, com o endereço e o usuário do Tailscale certos e o corpo assinado (`X-Signature`, HMAC-SHA256) com a chave do QR code. A chave só entrega medidas; não lê nada. O QR code só aparece na tela deste computador, vale 15 minutos, e a chave anterior continua até a nova ser usada.
+- **O que é guardado:** batimentos, repouso, variabilidade, oxigênio, respiração, pressão, peso, sono, treinos e o total de passos, por 400 dias. O resto é ignorado. Valor impossível também.
+- **Repetição e atraso:** cada registro tem um código, então repetir não duplica. `sequence` diz qual envio é mais novo, e o que foi apagado no telefone sai daqui.
+- **Limites:** no app, deixe *Data resolution* em todos os registros: os resumos por período são ignorados. *Daily totals* precisa ficar ligado, porque é dele que vêm os passos.
 
 ## A ligação com a tela
 
@@ -153,6 +158,8 @@ Em `~/.local/share/cortana/`, fora do projeto e do GitHub:
 | `anexos/` | Cópia dos arquivos anexados. Some na conversa nova ou depois de 7 dias |
 | `aparelhos.json` | Os aparelhos autorizados. Das chaves, só o resumo (SHA-256) |
 | `remoto.json` | O endereço do uso pelo celular. Não existe enquanto ele está desligado |
+| `saude.db` | As medidas do relógio, em SQLite. Só existe depois da primeira. Apagar: na tela Saúde |
+| `relogio.json` | A chave do telefone que manda as medidas, inteira: é com ela que se confere a assinatura |
 | `avisos.json` | Os últimos 200 avisos e quais foram lidos |
 
 O Claude Code também guarda uma cópia das conversas em `~/.claude/projects/`, inclusive o conteúdo dos arquivos anexados. Pela documentação, ele apaga as que passam de 30 dias; apagar uma conversa em Configurações apaga também a cópia dela. O que você escreve e o que ela lê (agenda, tarefas) vai para a Anthropic, para gerar a resposta.
@@ -168,7 +175,7 @@ O Claude Code também guarda uma cópia das conversas em `~/.claude/projects/`, 
 | `lista.ts`, `telaDoDia.ts` | Mudar a lista de tarefas, pela conversa e pelo painel; o que o painel Tarefas mostra |
 | `diaRuim.ts` | Levar para amanhã, em um pedido, o que falta hoje |
 | `refeicoes.ts`, `nutricao.ts` | As refeições da Nutrição: ler as do dia e anotar uma; a página dela dentro da tela |
-| `saude.ts` | O que o painel Saúde mostra; por enquanto, dados inventados |
+| `saude.ts`, `recebidos.ts`, `relogio.ts` | O painel Saúde: os dados de exemplo; as medidas que chegam do telefone; a chave dele |
 | `dia.ts`, `roteiro.ts`, `encaixe.ts` | O dia que vai com a mensagem; o plano do dia; a conta dos horários |
 | `correio.ts`, `plano.ts` | E-mails, só de leitura; uso do plano do Claude |
 | `aberto.ts` | O Claude aberto antes da pergunta |

@@ -63,3 +63,9 @@
   .medidas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dupla { grid-template-columns: minmax(0, 1fr); }
 }
+
+.saude .relogio { margin: 0; padding: 12px 14px; border: 1px solid var(--linha); border-radius: 4px; }
+.saude .relogio p { margin: 6px 0; }
+.saude .relogio .qr { width: 290px; }
+.saude .relogio code { user-select: all; }
+.saude .botoes { display: flex; flex-wrap: wrap; gap: 8px; }

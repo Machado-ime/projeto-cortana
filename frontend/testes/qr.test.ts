@@ -13,7 +13,13 @@ describe("QR code para autorizar o telefone", () => {
   });
   it("cabe o maior endereço do Tailscale e recusa o que não cabe", () => {
     expect(gerarQr("x".repeat(106))).toHaveLength(41);
-    expect(() => gerarQr("x".repeat(107))).toThrow(/longo/);
+    expect(gerarQr("x".repeat(287))).toHaveLength(65);
+    expect(() => gerarQr("x".repeat(288))).toThrow(/longo/);
+  });
+  it("nas grades maiores, que levam a chave do relógio, diz também a versão", () => {
+    // De 7 a 12, todas lidas com o OpenCV em 27/12/2026.
+    const grade = gerarQr("x".repeat(200)), versao = Array.from({ length: 18 }, (_, i) => Number(grade[Math.floor(i / 3)][57 - 11 + (i % 3)])).reduceRight((n, b) => n * 2 + b, 0);
+    expect([grade.length, versao]).toEqual([57, 0xa4d3]); // o valor da norma para a versão 10
   });
   it("só aceita um código de 8 números", () => {
     expect(codigoDoEndereco(new URL(enderecoComCodigo(CASA, "00123456")).hash)).toBe("00123456");

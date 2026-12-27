@@ -43,7 +43,9 @@ import { arrumarSemana, Despertador, SEMANA, temFalha } from "./resumo.ts";
 import { Sistema } from "./sistema.ts";
 import type { Ligacao } from "../frontend/src/motor/sistema.ts";
 import { diaEHora, REFEICOES } from "../frontend/src/motor/tarefas.ts";
-import { AVISO_DO_EXEMPLO, EXEMPLO, lerSaude } from "./saude.ts";
+import { Recebidos } from "./recebidos.ts";
+import { MAXIMO_DO_ENVIO, Relogio, ROTA } from "./relogio.ts";
+import { AVISO_DO_EXEMPLO, AVISO_DOS_REAIS, EXEMPLO, lerSaude, type FonteDeSaude } from "./saude.ts";
 import { diaEmTexto, lerODia } from "./telaDoDia.ts";
 
 const ATIVIDADES: Record<string, string> = { ...ATIVIDADES_DA_LISTA, ...ATIVIDADES_DO_DIA_RUIM, ...DOS_LEMBRETES, ...ATIVIDADES_DO_OPENPROJECT, ...ATIVIDADES_DO_ENCAIXE, ...ATIVIDADES_DO_CORREIO, ...ATIVIDADES_DA_AGENDA, ...ATIVIDADES_DO_ROTEIRO };
@@ -109,7 +111,7 @@ export function criarMotor({
   portas = [5173, 5190], dados = join(process.env.CORTANA_DADOS || join(homedir(), ".local/share/cortana"), "/"),
   motor = query, abrir = undefined as Abrir | undefined, mealPlanner = `${RAIZ}meal-planner`, transcricao = new Transcricao() as Pick<Transcricao, "transcrever"> & Partial<Transcricao>, site = `${RAIZ}frontend/dist/`,
   fala = new Fala() as Pick<Fala, "sintetizar"> & Partial<Fala>, openproject = new OpenProject(), sistema = new Sistema(),
-  remoto = lerRemoto(`${dados}remoto.json`), pulso = 25_000, saude = EXEMPLO,
+  remoto = lerRemoto(`${dados}remoto.json`), pulso = 25_000, saude = EXEMPLO as FonteDeSaude,
 } = {}) {
   const area = `${dados}area/`; // pasta vazia onde o Claude abre
   mkdirSync(area, { recursive: true, mode: 0o700 });
@@ -126,6 +128,8 @@ export function criarMotor({
 
   const telas = new Map<ServerResponse, Mensagem[] | undefined>(); // o que cada tela já tem; sem isso, ela recebe sempre tudo
   const aparelhos = new Aparelhos(`${dados}aparelhos.json`);
+  const relogioDele = new Relogio(`${dados}relogio.json`), recebidos = new Recebidos(`${dados}saude.db`);
+  const fonte = () => (recebidos.temDados() ? recebidos : saude); // os inventados saem quando chega o primeiro de verdade
   const conexoes = new Map<string, Set<ServerResponse>>(); // por aparelho, para cortar na hora ao remover
   let parcial = "", atividade = "", execucao = "", leuEmail = false;
   let atual: AbortController | undefined;
@@ -224,7 +228,7 @@ export function criarMotor({
       { nome: "Celular", situacao: !remoto ? "o acesso de fora está desligado" : !autorizados ? "nenhum aparelho autorizado" : autorizados === 1 ? "1 aparelho autorizado" : `${autorizados} aparelhos autorizados` },
     ];
   }
-  const regras = () => `${readFileSync(`${AQUI}instrucoes.md`, "utf-8")}\n${saude.exemplo ? AVISO_DO_EXEMPLO : ""}# Perfil do usuário\n\n${memoria.emTexto()}\n`;
+  const regras = () => `${readFileSync(`${AQUI}instrucoes.md`, "utf-8")}\n${fonte().exemplo ? AVISO_DO_EXEMPLO : AVISO_DOS_REAIS}# Perfil do usuário\n\n${memoria.emTexto()}\n`;
   const chaveDaVez = () => JSON.stringify([sessaoDaVez(), regras(), temMealPlanner(), temGmail(), temAgendaGoogle()]);
 
   /** Abre o Claude antes da mensagem, para a primeira palavra sair em menos de 1 s. */
@@ -496,6 +500,28 @@ export function criarMotor({
     return d;
   }
 
+  /** O telefone entregando medidas. Não tem o cookie dos aparelhos: quem prova que é ele é a assinatura do corpo inteiro. */
+  async function receberMedidas(req: IncomingMessage, res: ServerResponse, fim: (codigo: number, erro?: string) => void) {
+    if (!relogioDele.aceita) return fim(401, "Nenhum telefone foi ligado.");
+    if (Number(req.headers["content-length"]) > MAXIMO_DO_ENVIO) { res.setHeader("connection", "close"); return fim(413, "Envio grande demais."); }
+    const partes: Buffer[] = [];
+    let tamanho = 0;
+    for await (const p of req) { if ((tamanho += p.length) > MAXIMO_DO_ENVIO) throw new Error("grande demais"); partes.push(p); }
+    const bruto = Buffer.concat(partes);
+    let envio: Record<string, unknown>;
+    try {
+      const chave = relogioDele.conferir(bruto, req.headers["x-signature"]);
+      if (!chave) return fim(401, "A assinatura não confere. Ligue o telefone de novo pelo QR code.");
+      if (chave === "nova") recebidos.recomecar();
+      try { envio = JSON.parse(bruto.toString("utf-8")); } catch { return fim(400, "Pedido inválido."); }
+      if (!envio || typeof envio !== "object" || Array.isArray(envio)) return fim(400, "Pedido inválido.");
+      if (envio.test === true || envio.source !== "health_connect") return fim(200); // o teste da ligação, ou o tempo de tela, que não interessa
+      const quantos = recebidos.receber(envio);
+      console.log(`Saúde: chegaram ${quantos} medidas do telefone`); // só a quantidade
+    } catch (erro) { console.warn(`Saúde: ${(erro as Error).message}`); return fim(500, "Não consegui guardar as medidas."); } // o app guarda e tenta de novo
+    return fim(200);
+  }
+
   async function pedido(req: IncomingMessage, res: ServerResponse) {
     const fim = (codigo: number, erro?: string) => void res.writeHead(codigo, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(erro ? { erro } : {}));
     // Recusa outros sites: nome de computador trocado e pedidos de outra origem.
@@ -506,6 +532,7 @@ export function criarMotor({
     let aparelho: string | undefined;
     if (deFora) {
       if (!veioPelaRedePrivada(req.headers, remoto!)) return fim(403, "Pedido recusado.");
+      if (req.method === "POST" && caminho === ROTA) return receberMedidas(req, res, fim);
       aparelho = aparelhos.conferir(chaveDoCookie(req.headers));
       if (req.method === "POST" && caminho === "/motor/entrar") {
         if (!origin || req.headers["content-type"] !== "application/json") return fim(403, "Pedido recusado.");
@@ -529,10 +556,11 @@ export function criarMotor({
     if (caminho.startsWith("/motor/aparelhos") && deFora) return fim(403, "Faça isso na tela do computador.");
     const entregar = (dados: unknown) => void res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(dados));
     if (req.method === "GET" && caminho === "/motor/aparelhos") return entregar({ endereco: remoto?.endereco ?? null, ...aparelhos.ver() });
+    if (req.method === "GET" && caminho === "/motor/aparelhos/relogio") return entregar({ endereco: remoto?.endereco ?? null, recebido: recebidos.recebido ?? null, ...relogioDele.ver(remoto?.endereco ?? "") });
     if (req.method === "GET" && caminho === "/motor/conversas") return entregar(conversas.lista(new URLSearchParams(req.url!.split("?")[1]).get("busca")?.slice(0, 200)));
     if (req.method === "GET" && caminho === "/motor/dia") return entregar(await lerDia());
     if (req.method === "GET" && caminho === "/motor/saude") {
-      try { return entregar(await lerSaude(saude)); } catch (erro) { console.warn(`Saúde: ${(erro as Error).message}`); return fim(502, "Não consegui ler os dados de saúde."); }
+      try { return entregar(await lerSaude(fonte())); } catch (erro) { console.warn(`Saúde: ${(erro as Error).message}`); return fim(502, "Não consegui ler os dados de saúde."); }
     }
     if (req.method === "GET" && caminho === "/motor/projetos") return entregar(roteiros.projetos() ?? null);
     if (req.method === "GET" && caminho === "/motor/ligacoes") return entregar(await ligacoes());
@@ -689,6 +717,13 @@ export function criarMotor({
         if (!remoto) return fim(409, "O acesso de fora ainda não foi ligado.");
         try { if (d.cancelar === true) aparelhos.cancelarCodigo(); else aparelhos.novoCodigo(); } catch (erro) { return fim(409, (erro as Error).message); }
         return fim(200);
+      case "/motor/aparelhos/relogio": // a chave do telefone que manda as medidas; também só daqui
+        if (d.acao === "ligar") { if (!remoto) return fim(409, "O acesso de fora ainda não foi ligado."); relogioDele.novoCodigo(); }
+        else if (d.acao === "cancelar") relogioDele.cancelarCodigo();
+        else if (d.acao === "desligar") relogioDele.desligar();
+        else if (d.acao === "apagar") recebidos.apagar();
+        else return fim(400, "Pedido inválido.");
+        return fim(200);
       case "/motor/aparelhos/remover":
         return remover(String(d.id)) ? fim(200) : fim(410, "Esse aparelho já foi removido.");
       case "/motor/sair":
@@ -765,6 +800,7 @@ export function criarMotor({
       transcricao.desligar?.();
       fala.desligar?.();
       sistema.desligar();
+      recebidos.desligar();
       for (const s of servidores) { s.closeAllConnections(); s.close(); }
     },
   };

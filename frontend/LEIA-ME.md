@@ -18,7 +18,7 @@ A tela da Cortana. Quem a serve é o motor (`motor/`), que fica sempre ligado: n
 - **Mandar na tela**, escrevendo ou falando: "abre as tarefas" (ou projetos, sistema, configurações, agenda, nutrição, saúde, avisos), "fecha", "liga a voz", "desliga a voz", "liga a escuta", "para", "repete", "nova conversa", "desliga o OpenProject". Acontece na hora e não vira mensagem. Só vale a frase curta: com mais palavras, é assunto para ela. A Agenda abre em outra aba, e o navegador só deixa se a frase for escrita.
 - **Parar** interrompe a resposta; leva uns 2 segundos. **Tentar de novo** aparece quando a última resposta falhou e repete a pergunta, com o mesmo arquivo.
 - **Comandos com `/`:** `/google_calendar`, `/tarefas`, `/noticias`, `/pesquisa_com_fontes`, `/resumo_da_manha` e as variações da agenda. Texto comum também funciona.
-- **Menu:** Projetos mostra as tarefas abertas dos seus projetos, mesmo com o OpenProject desligado; ali ele liga, abre e desliga, e sozinho ele desliga depois de 1 hora sem uso. Tarefas abre [o seu dia](#tarefas-o-seu-dia), Nutrição, [o que você come](#nutrição), e Saúde, [os sinais vitais](#saúde-protótipo). Agenda abre a Google Agenda em outra aba, na conta em uso no navegador. Sistema mostra, enquanto estiver aberto, os dados do Windows (processador, memória, disco, bateria, rede), quanto do seu plano do Claude já foi usado e se cada coisa que ela usa está funcionando: agenda, e-mail, Nutrição, projetos e celular.
+- **Menu:** Projetos mostra as tarefas abertas dos seus projetos, mesmo com o OpenProject desligado; ali ele liga, abre e desliga, e sozinho ele desliga depois de 1 hora sem uso. Tarefas abre [o seu dia](#tarefas-o-seu-dia), Nutrição, [o que você come](#nutrição), e Saúde, [os sinais vitais](#saúde). Agenda abre a Google Agenda em outra aba, na conta em uso no navegador. Sistema mostra, enquanto estiver aberto, os dados do Windows (processador, memória, disco, bateria, rede), quanto do seu plano do Claude já foi usado e se cada coisa que ela usa está funcionando: agenda, e-mail, Nutrição, projetos e celular.
 - **Conversas:** em Configurações. **Nova conversa** guarda a atual em **Conversas anteriores**, onde dá para procurar, abrir de novo e apagar. Ficam só neste computador.
 - **Aparelhos:** em Configurações, para usar a Cortana pelo celular. **Autorizar aparelho** mostra um QR code: com o Tailscale ligado no telefone, aponte a câmera, confira o código e toque em **Entrar**. Se a câmera não ler, digite o endereço e o código. Use no telefone o mesmo navegador em que vai criar o ícone, porque a autorização vale para ele. Vem desligado; veja [motor/LEIA-ME.md](../motor/LEIA-ME.md#uso-pelo-celular). Lá, o Voltar do telefone fecha o painel aberto.
 - **Versão nova:** a tela se atualiza sozinha quando ninguém está mexendo nela; se não der, aparece o botão **Atualizar**.
@@ -99,14 +99,26 @@ tela  <->  conversa  <-- HTTP -->  motor  ->  Claude
 | `src/componentes/` | O que você vê: esfera, conversa, aprovações, microfone e módulos. `Nutricao.tsx` é só a moldura: a página é a de `meal-planner/frontend/` |
 | `src/estilo.css`, `src/tarefas.css` | Cores e disposição; o painel Tarefas. As cores ficam no topo do primeiro |
 
-## Saúde (protótipo)
+## Saúde
 
-**Todos os números são inventados.** Ainda não há relógio nem telefone ligado, e a tela avisa isso o tempo todo.
+**Até o relógio mandar a primeira medida, os números são inventados,** e a tela avisa isso o tempo todo. Depois, só aparecem os seus; o que o relógio não manda fica como "Ainda não chegou".
 
 - **Medidas:** batimento em repouso, variabilidade, oxigênio, respiração, pressão, sono, passos e peso. Toque em uma para ver o gráfico dela.
 - **Seu costume:** a faixa cinza é onde a medida ficou em 9 de cada 10 dias, nas 4 semanas anteriores. O que sai dela aparece no alto. É comparação com você, não diagnóstico, e só existe a partir de 7 medidas.
 - **O dia:** batimentos por hora, a noite por fases e os treinos. Mude de dia pelas setas ou tocando no gráfico. Dia sem medida fica vazio, nunca zero.
 - **Privacidade:** não usa IA, e a Cortana não tem ferramenta para ler estes dados.
+
+### Ligar o relógio
+
+Feito para um Amazfit com o app Zepp, em um telefone Android que já usa o Tailscale. Outro relógio serve, se o app dele escrever no Health Connect. **Ainda não foi testado com um relógio de verdade.**
+
+1. No **Zepp**, em Perfil, Vincular contas de terceiros, **Health Connect**, permita as medidas que quiser. Os nomes podem mudar com a versão.
+2. Instale o **Life Dashboard**, grátis no [F-Droid](https://f-droid.org/packages/com.owen282000.lifedashboard/) ou no [GitHub](https://github.com/owen282000/life-dashboard-companion-app/releases/latest), pago no Google Play. Escolha só Health Connect. O acesso ao uso do telefone não é necessário.
+3. Na tela do computador, em Saúde, toque em **Ligar o relógio** e **Mostrar o QR code**. No app, **Scan a pairing code** e **Pair**.
+4. No app, dê a permissão de leitura do Health Connect e ligue: passos, sono, batimentos, repouso, variabilidade, oxigênio, respiração, pressão, peso e exercícios. A opção *The essentials* deixa de fora parte delas.
+5. Toque em **Sync Now**. O primeiro envio traz os últimos 7 dias; **Send history** traz os anteriores.
+
+As medidas não são ao vivo: dependem de o relógio passar ao Zepp, e o Zepp, ao Health Connect. Se o computador estiver desligado, o app guarda e manda depois. Para desligar ou apagar tudo: Saúde, **Relógio e telefone**, no fim da tela.
 
 O que mostrar segue ideias do [Open Wearables](https://github.com/the-momentum/open-wearables) (MIT), do [HealthQuery](https://github.com/nikira-studio/healthquery) (MIT) e do [OpenVitals](https://github.com/Hale-MTU/OpenVitals) (AGPL-3.0), sem código copiado.
 

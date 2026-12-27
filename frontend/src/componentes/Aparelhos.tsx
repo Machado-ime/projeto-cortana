@@ -9,13 +9,13 @@ const dia = (ms: number) => new Date(ms).toLocaleDateString("pt-BR", { day: "2-d
 const mostrar = (bloco: HTMLElement | null) => bloco?.scrollIntoView({ block: "nearest" });
 
 /** Em fundo branco e com margem: sem os dois, a câmera não lê. */
-function Qr({ texto }: { texto: string }) {
+export function Qr({ texto, rotulo }: { texto: string; rotulo: string }) {
   const grade = useMemo(() => { try { return gerarQr(texto); } catch { return undefined; } }, [texto]);
   if (!grade) return null; // endereço longo demais: sobra digitar
   const lado = grade.length + 8;
   const quadrados = grade.flatMap((linha, l) => linha.flatMap((escuro, c) => (escuro ? [`M${c + 4} ${l + 4}h1v1h-1z`] : []))).join("");
   return (
-    <svg className="qr" viewBox={`0 0 ${lado} ${lado}`} role="img" aria-label="QR code para autorizar o telefone" shapeRendering="crispEdges">
+    <svg className="qr" viewBox={`0 0 ${lado} ${lado}`} role="img" aria-label={rotulo} shapeRendering="crispEdges">
       <rect width={lado} height={lado} fill="#fff" /><path d={quadrados} fill="#000" />
     </svg>
   );
@@ -42,7 +42,7 @@ export function Aparelhos() {
       {codigo && (
         <div ref={mostrar}>
           <p>No telefone, com o Tailscale ligado, aponte a câmera e toque em Entrar:</p>
-          <Qr texto={enderecoComCodigo(endereco!, codigo.codigo)} />
+          <Qr texto={enderecoComCodigo(endereco!, codigo.codigo)} rotulo="QR code para autorizar o telefone" />
           <p>Ou abra <strong>https://{endereco}</strong> e digite:</p>
           <p className="codigo">{codigo.codigo.slice(0, 4)} {codigo.codigo.slice(4)}</p>
           <p>Vale uma vez, até {new Date(codigo.expira).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}. Quem entrar poderá ler a conversa e aprovar mudanças.</p>

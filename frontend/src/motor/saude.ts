@@ -8,23 +8,24 @@ export type Fase = "acordado" | "rem" | "leve" | "profundo";
 export type Trecho = { fase: Fase; minutos: number };
 /** `de`: a hora em que dormiu, que costuma ser do dia anterior. Os trechos vêm em seguida, sem buracos. */
 export type Sono = { de: string; trechos: Trecho[] };
-export type Treino = { nome: string; de: string; minutos: number; kcal: number; media: number };
+export type Treino = { nome: string; de: string; minutos: number; kcal?: number; media?: number };
 /** Um dia já somado. O que não foi medido não vem: falta de dado nunca é zero. */
 export type DiaDeSaude = {
   data: string; valores: Partial<Record<Medida, number>>;
   /** A segunda parte da pressão; a primeira é `valores.pressao`. */
   minima?: number;
+  /** As fases. Pode faltar mesmo com `valores.sono`: há relógio que manda só a duração. */
   sono?: Sono; batimentos: { hora: number; menor: number; maior: number }[]; treinos: Treino[];
 };
 /** O que /motor/saude devolve. Dias em ordem, sem pular nenhum; o último é hoje. */
-export type SaudeNaTela = { origem: { nome: string; exemplo: boolean; em: number }; dias: DiaDeSaude[] };
+export type SaudeNaTela = { origem: { nome: string; exemplo: boolean; em: number; recebido?: number }; dias: DiaDeSaude[] };
 
 type Descricao = { nome: string; unidade: string; casas?: number; barras?: true; /** Não se mede todo dia. */ avulsa?: true; explica: string };
 export const MEDIDAS: Record<Medida, Descricao> = {
   repouso: { nome: "Batimento em repouso", unidade: "bpm", explica: "Batimentos por minuto com o corpo parado." },
-  variabilidade: { nome: "Variabilidade", unidade: "ms", explica: "Quanto muda o intervalo entre um batimento e outro, durante o sono." },
-  oxigenio: { nome: "Oxigênio no sangue", unidade: "%", explica: "Média da noite, medida pelo relógio." },
-  respiracao: { nome: "Respiração", unidade: "por min", casas: 1, explica: "Respirações por minuto, durante o sono." },
+  variabilidade: { nome: "Variabilidade", unidade: "ms", explica: "Quanto muda o intervalo entre um batimento e outro. Média da noite ou, sem ela, do dia." },
+  oxigenio: { nome: "Oxigênio no sangue", unidade: "%", explica: "Média da noite ou, sem ela, do dia." },
+  respiracao: { nome: "Respiração", unidade: "por min", casas: 1, explica: "Respirações por minuto. Média da noite ou, sem ela, do dia." },
   pressao: { nome: "Pressão", unidade: "mmHg", avulsa: true, explica: "Só aparece nos dias em que você mediu." },
   sono: { nome: "Sono", unidade: "", barras: true, explica: "Tempo dormindo, sem contar o que ficou acordado." },
   passos: { nome: "Passos", unidade: "", barras: true, explica: "Total do dia." },
@@ -66,6 +67,12 @@ export function resumir(dias: DiaDeSaude[], medida: Medida, data: string): Resum
 }
 
 export const faixaEscrita = (m: Medida, { de, ate }: Costume) => (escrever(m, de) === escrever(m, ate) ? escrever(m, de) : `${escrever(m, de)} a ${escrever(m, ate)}`);
+const PARADO = 36 * 3_600_000;
+/** O telefone parou de mandar? Uma noite sem envio é normal; mais que isso, algo desligou. */
+export const parou = ({ exemplo, em, recebido }: SaudeNaTela["origem"]) => !exemplo && recebido !== undefined && em - recebido > PARADO;
+/** O que não apareceu em nenhum dos dias: o relógio não mede, ou o app não manda. */
+export const nuncaVieram = (dias: DiaDeSaude[]) => ORDEM.filter((m) => dias.every((d) => d.valores[m] === undefined));
+
 /** O que saiu do costume no dia, em frases. */
 export function mudancas(resumos: Resumo[]): string[] {
   return resumos.flatMap((r) => (r.lugar && r.lugar !== "dentro"

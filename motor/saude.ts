@@ -1,5 +1,5 @@
-// OS DADOS DE SAÚDE DO PAINEL. Hoje são inventados: ainda não há relógio nem telefone mandando nada.
-// Para ligar dados reais, escreva outra `FonteDeSaude` e entregue-a a criarMotor: a tela não muda.
+// DE ONDE VÊM OS DADOS DO PAINEL SAÚDE. Os de verdade chegam do telefone (recebidos.ts).
+// Até a primeira medida chegar, a tela mostra os daqui, inventados, e diz isso.
 // Nada daqui vai para o Claude: não há ferramenta que leia saúde, e o painel não usa IA.
 
 import type { DiaDeSaude, Fase, SaudeNaTela, Sono, Trecho } from "../frontend/src/motor/saude.ts";
@@ -10,18 +10,21 @@ export type FonteDeSaude = {
   nome: string;
   /** Os dados não são dele, e a tela precisa dizer isso. */
   exemplo: boolean;
+  /** Quando o telefone mandou alguma coisa pela última vez. */
+  recebido?: number;
   /** Os dias em ordem, sem pular nenhum, até hoje. O que não foi medido fica de fora do dia. */
   ler(quantos: number, agora: Date): Promise<DiaDeSaude[]>;
 };
 
 /** Vai nas regras dela enquanto a origem for de exemplo. Sem isto, ela explica um número inventado como se fosse dele. */
 export const AVISO_DO_EXEMPLO = "# Painel Saúde\n\nO painel Saúde da tela é um protótipo: todos os números dele são inventados, e você não os vê. Se o usuário citar um número de lá, diga primeiro que é inventado e não o interprete. Um número que ele mediu de verdade é outra coisa: responda normalmente.\n\n";
+export const AVISO_DOS_REAIS = "# Painel Saúde\n\nO painel Saúde da tela mostra o que o relógio do usuário mediu, e você não vê nada disso. Se ele perguntar por uma medida, diga que ela está no painel (a frase \"abre a saúde\" o abre) e não invente número. Se ele contar um valor, converse normalmente, sem dar diagnóstico.\n\n";
 
 /** 30 dias na tela, e mais 28 antes deles para saber o costume. */
 export const DIAS = 58;
 
 export async function lerSaude(fonte: FonteDeSaude, agora = new Date()): Promise<SaudeNaTela> {
-  return { origem: { nome: fonte.nome, exemplo: fonte.exemplo, em: agora.getTime() }, dias: await fonte.ler(DIAS, agora) };
+  return { origem: { nome: fonte.nome, exemplo: fonte.exemplo, em: agora.getTime(), ...(fonte.recebido && { recebido: fonte.recebido }) }, dias: await fonte.ler(DIAS, agora) };
 }
 
 /** Sorteio que dá sempre o mesmo resultado para o mesmo dia: o exemplo não muda ao reabrir a tela. */
