@@ -63,6 +63,57 @@ class Texto(unittest.TestCase):
         self.assertEqual(c.texto_de(m), "ação")
 
 
+class Segredos(ComPasta):
+    def test_o_que_some(self):
+        for antes, depois in (
+            ("Seu código de verificação é 482913.", "Seu código de verificação é [escondido]."),
+            ("482913 é o seu código do Exemplo", "[escondido] é o seu código do Exemplo"),
+            ("G-482913 is your verification code", "[escondido] is your verification code"),
+            ("senha: abc123", "senha: [escondido]"),
+            ("Senha provisória:\n\nabacaxi", "Senha provisória:\n\n[escondido]"),
+            ("A sua senha é abacaxi.", "A sua senha é [escondido]."),
+            ("Your one-time password is 1234", "Your one-time password is [escondido]"),
+            ("PIN 4821 para retirar", "PIN [escondido] para retirar"),
+            ("Use o código 731-902 para entrar", "Use o código [escondido] para entrar"),
+            ("Código de acesso:\nAB12CD", "Código de acesso:\n[escondido]"),
+            ("Cartão 4111 1111 1111 1111 aprovado", "Cartão [escondido] aprovado"),
+            ("chave ghp_abcdefghijklmnopqrstuvwxyz0123", "chave [escondido]"),
+            ("Para redefinir sua senha, clique:\nhttps://exemplo.com/a/b", "Para redefinir sua senha, clique:\n[escondido]"),
+            ("Entre por https://exemplo.com/x?token=abc", "Entre por [escondido]"),
+        ):
+            self.assertEqual(c.esconder(antes), depois, antes)
+
+    def test_o_que_fica(self):
+        for texto in (
+            "Reunião em 12/03/2027 às 14:30, sala 1204.", "Total: R$ 1299,90 em 3 parcelas", "Ligue para (21) 99999-1234",
+            "Pedido 48291337 enviado. Protocolo 2027000123.", "Código de rastreio: AB123456789BR", "CEP 22290-270",
+            "Código da disciplina: SE8765", "Seu código de barras chegou", "Sua senha expira em 30 dias.",
+            "Veja https://exemplo.com/edital/2027", "Matrícula 1234567890123 ativa",
+        ):
+            self.assertEqual(c.esconder(texto), texto)
+
+    def test_codigo_longe_da_frase_ou_anunciado_no_assunto(self):
+        self.assertEqual(c.esconder("Olá!\n\n" + "x " * 100 + "\n\n 905113 \n", "Seu código de verificação").split()[-1], "[escondido]")
+        self.assertNotIn("905113", c.esconder("Código de segurança\n" + "texto " * 60 + "\n905113"))
+
+    def test_nas_saidas_de_procurar_e_ler(self):
+        m = email("Seu código de verificação é 482913\n" + "a" * 9000, filename=None)
+        m["payload"]["headers"][1]["value"] = "482913 é o seu código"
+        m["snippet"] = "senha: abc123"
+        m["payload"]["parts"].append({"filename": "senha: zz99.pdf", "body": {}})
+
+        def pedir(endereco, dados=None, ficha=None):
+            if endereco == c.FICHAS:
+                return {"access_token": "f"}
+            return {"messages": [{"id": m["id"]}]} if "?q=" in endereco else m
+
+        c.guardar({"client_id": "i", "client_secret": "s", "refresh_token": "r"})
+        for saida in (self.rodar("procurar", "x", pedir=pedir), self.rodar("ler", "abc12345", pedir=pedir)):
+            self.assertIn("[escondido]", saida)
+            for segredo in ("482913", "abc123\n", "zz99"):
+                self.assertNotIn(segredo, saida)
+
+
 class Comandos(ComPasta):
     def falso(self, *mensagens):
         self.pedidos = []

@@ -214,7 +214,76 @@ def quando(mensagem):
     return datetime.fromtimestamp(int(mensagem["internalDate"]) / 1000).strftime("%d/%m/%Y %H:%M")
 
 
-# ---------- 3. Os comandos ----------
+# ---------- 3. Senhas e códigos ----------
+
+# Funciona por padrões: esconde só o valor e deixa o rótulo, para dar para saber
+# do que o e-mail fala. Um código escrito de forma incomum pode passar.
+ESCONDIDO = "[escondido]"
+SEM_CAIXA = re.IGNORECASE
+
+# Chaves com formato conhecido.
+CHAVES = re.compile(r"\b(?:sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|GOCSPX-[\w-]{10,}"
+                    r"|xox[abprs]-[\w-]{10,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{4,})")
+CARTAO = re.compile(r"(?<![\w.,])\d(?:[ -]?\d){12,18}(?![\w]|[.,]\d)")
+# "senha: x", "PIN é 1234", "Your password is x", "token 9f8a"
+ROTULO = re.compile(r"\b(?:senha|password|passcode|passwd|pin|token|chave de api|chave secreta|api[ _-]?key|secret key|client secret)\b"
+                    r"(?:[ \t]+(?:provisóri[ao]|temporári[ao]|inicial|nova|de acesso|temporary|new|is|é|será|:|=))*"
+                    r"(?P<ligacao>\s*[:=]\s*|\s+)[\"'“]?(?P<valor>[^\s\"'”<>]{3,})", SEM_CAIXA)
+LIGA = re.compile(r"(?:[:=]|\b(?:é|is|será))\s*[\"'“]?$", SEM_CAIXA)
+# As frases que anunciam um código.
+ANUNCIO = re.compile(r"c[óo]digo(?:\s+(?:de|para))?\s+(?:verifica[çc][ãa]o|acesso|seguran[çc]a|confirma[çc][ãa]o|autentica[çc][ãa]o|login|ativa[çc][ãa]o|recupera[çc][ãa]o|uso [úu]nico)"
+                     r"|c[óo]digo de \d+ d[íi]gitos|(?:verification|security|access|confirmation|login|sign[- ]?in|authentication|single[- ]use) code"
+                     r"|one[- ]?time (?:password|passcode|code|pin)|\bOTP\b|\b2FA\b"
+                     r"|\b(?:seu|your) (?:c[óo]digo|code)\b(?!\s+d[aeo]s?\b)|\b(?:use|digite|informe|insira|enter) (?:o |the |este |this )?(?:c[óo]digo|code)\b(?!\s+d[aeo]s?\b)", SEM_CAIXA)
+# 1234 a 12345678, 123-456, G-482913 ou letras maiúsculas com números. Datas, horas e valores não.
+CODIGO = r"(?:[A-Z]-\d{4,8}|\d{3}[- ]\d{3}|\d{4,8}|(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{5,10})"
+SOLTO = re.compile(r"(?<![\w/.,:$-])(?<!R\$ )" + CODIGO + r"(?![\w/:-]|[.,]\d)")
+ANTES = re.compile(r"(?<![\w/.,:$-])" + CODIGO + r"(?=\s+(?:é|is)\s+(?:o |the )?(?:seu|your)\b[^\n.]{0,30}?(?:c[óo]digo|code|OTP|PIN))", SEM_CAIXA)
+SOZINHO = re.compile(r"^[ \t]*" + CODIGO + r"[ \t]*$", re.MULTILINE)
+# Quem tem um link destes entra na conta.
+ENTRADA = re.compile(r"(?:redefin|recuper|troc|cri|alter)\w*\s+(?:(?:a|sua|uma|nova)\s+)*senha|(?:reset|change|set|create)\s+(?:(?:your|a|the|new)\s+)*password"
+                     r"|esquec\w+ (?:a |sua )?senha|(?:entrar|acessar|login) sem senha|link (?:mágico|de acesso|para entrar)|magic link|(?:sign|log)[- ]?in link", SEM_CAIXA)
+LINK = re.compile(r"(?:https?://|www\.)[^\s<>\"'\])]+", SEM_CAIXA)
+LINK_DE_CONTA = re.compile(r"reset|token=|magic|redefin|senha|password|otp=|oob[Cc]ode", SEM_CAIXA)
+
+
+def luhn(numeros):
+    soma = sum(sum(divmod(int(n) * (1 + i % 2), 10)) for i, n in enumerate(reversed(numeros)))
+    return soma % 10 == 0
+
+
+def do_rotulo(m):
+    valor = m["valor"].rstrip(".,;!?)")
+    antes = m[0][: m.start("valor") - m.start()]
+    parece = re.search(r"\d|[^\w.,;!?)-]|[a-zà-ú][A-Z]", valor)
+    # "a senha expira" fica; "senha: abc" e "a senha é abacaxi" (no fim da linha) somem.
+    no_fim = not m.string[m.end():].split("\n")[0].strip(" .!\"'”")
+    if valor == ESCONDIDO[: len(valor)] or not (parece or ":" in antes or "=" in antes or (LIGA.search(antes) and no_fim)):
+        return m[0]
+    return antes + ESCONDIDO + m["valor"][len(valor):]
+
+
+def esconder(texto, assunto=""):
+    """Troca senhas, códigos de acesso, cartões, chaves e links de entrada por "[escondido]"."""
+    tudo = f"{assunto}\n{texto}"
+    texto = CHAVES.sub(ESCONDIDO, texto)
+    texto = LINK.sub(lambda m: ESCONDIDO if ENTRADA.search(tudo) or LINK_DE_CONTA.search(m[0]) else m[0], texto)
+    texto = CARTAO.sub(lambda m: ESCONDIDO if luhn(re.sub(r"\D", "", m[0])) else m[0], texto)
+    texto = ROTULO.sub(do_rotulo, texto)
+    texto = ANTES.sub(ESCONDIDO, texto)
+    if ANUNCIO.search(tudo):
+        # O código grande costuma ficar sozinho numa linha, longe da frase.
+        texto = SOZINHO.sub(ESCONDIDO, texto)
+        partes, feito = [], 0
+        for m in ANUNCIO.finditer(texto):
+            de, ate = max(m.end(), feito), m.end() + 120
+            partes += [texto[feito:de], SOLTO.sub(ESCONDIDO, texto[de:ate])]
+            feito = max(ate, de)
+        texto = "".join(partes) + texto[feito:]
+    return texto
+
+
+# ---------- 4. Os comandos ----------
 
 
 def buscar(consulta, ficha):
@@ -237,12 +306,13 @@ def procurar(consulta):
         print("Nenhum e-mail encontrado." if consulta else "Nenhum e-mail importante sem ler nos últimos 3 dias.")
     for m in achados:
         novo = " (não lido)" if "UNREAD" in m.get("labelIds", []) else ""
-        print(f"[{m['id']}] {quando(m)}{novo}\n  De: {cabecalho(m, 'from')}\n  Assunto: {cabecalho(m, 'subject') or 'sem assunto'}")
+        assunto = cabecalho(m, "subject")
+        print(f"[{m['id']}] {quando(m)}{novo}\n  De: {cabecalho(m, 'from')}\n  Assunto: {esconder(assunto) or 'sem assunto'}")
         # O começo do texto vem do Gmail com códigos de HTML.
         leitor = SoTexto()
         leitor.feed(m.get("snippet", ""))
         leitor.close()
-        print(f"  Começo: {limpar(''.join(leitor.partes))}\n")
+        print(f"  Começo: {esconder(limpar(''.join(leitor.partes)), assunto)}\n")
     if len(achados) == QUANTOS:
         print(f"Só os {QUANTOS} mais recentes aparecem.")
 
@@ -252,10 +322,11 @@ def ler(codigo):
         raise ValueError("Esse não é o código de um e-mail.")
     m = pedir(f"{GMAIL}/{codigo}?format=full", ficha=ficha_nova())
     anexos = [limpar(p["filename"]) for p in partes_de(m["payload"]) if p.get("filename")]
-    print(f"De: {cabecalho(m, 'from')}\nPara: {cabecalho(m, 'to')}\nAssunto: {cabecalho(m, 'subject')}\nData: {quando(m)}")
+    assunto = cabecalho(m, "subject")
+    print(f"De: {cabecalho(m, 'from')}\nPara: {cabecalho(m, 'to')}\nAssunto: {esconder(assunto)}\nData: {quando(m)}")
     if anexos:
-        print(f"Anexos, que não foram abertos: {', '.join(anexos)}")
-    texto = texto_de(m)
+        print(f"Anexos, que não foram abertos: {', '.join(esconder(a, assunto) for a in anexos)}")
+    texto = esconder(texto_de(m), assunto)  # antes de cortar, para nada escapar pela metade
     print(f"\n{texto[:LETRAS] or '(sem texto)'}")
     if len(texto) > LETRAS:
         print(f"\n[Cortado: o e-mail tem {len(texto)} letras.]")

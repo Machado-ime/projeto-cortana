@@ -23,6 +23,7 @@ Para ligar a agenda com escrita e o Gmail no mesmo login, use `agenda/agenda_goo
 
 - Os avisos do sino são feitos aqui, a cada 10 minutos, sem passar pelo Claude.
 - O texto de um e-mail só vai para o Claude quando você pergunta sobre ele. Depois disso, a pesquisa na web pede a sua aprovação até você abrir uma conversa nova.
+- Senhas, códigos de acesso, números de cartão, chaves e links de redefinir senha viram `[escondido]` antes de o texto ir para o Claude. Para ver o valor, abra no Gmail. Isso funciona por padrões: um código escrito de forma incomum pode passar, um número comum perto de um código pode sumir, e anexos e imagens não são lidos. O sino, que é só local, mostra o assunto como ele é.
 - Texto escondido no e-mail (letra invisível, tamanho zero) é descartado antes, porque costuma ser ordem para enganar assistentes.
 
 Testes, com e-mails inventados: `python3 -m unittest discover -s correio`.
