@@ -20,7 +20,7 @@ A tela da Cortana. Quem a serve é o motor (`motor/`), que fica sempre ligado: n
 - **Comandos com `/`:** `/google_calendar`, `/tarefas`, `/noticias`, `/pesquisa_com_fontes`, `/resumo_da_manha` e as variações da agenda. Texto comum também funciona.
 - **Menu:** Projetos mostra as tarefas abertas dos seus projetos, mesmo com o OpenProject desligado; ali ele liga, abre e desliga, e sozinho ele desliga depois de 1 hora sem uso. Tarefas abre [o seu dia](#tarefas-o-seu-dia), e Nutrição, [o que você come](#nutrição). Agenda abre a Google Agenda em outra aba, na conta em uso no navegador. Sistema mostra, enquanto estiver aberto, os dados do Windows (processador, memória, disco, bateria, rede), quanto do seu plano do Claude já foi usado e se cada coisa que ela usa está funcionando: agenda, e-mail, Nutrição, projetos e celular.
 - **Conversas:** em Configurações. **Nova conversa** guarda a atual em **Conversas anteriores**, onde dá para procurar, abrir de novo e apagar. Ficam só neste computador.
-- **Aparelhos:** em Configurações, para usar a Cortana pelo celular. Vem desligado; veja [motor/LEIA-ME.md](../motor/LEIA-ME.md#uso-pelo-celular). Lá, o Voltar do telefone fecha o painel aberto.
+- **Aparelhos:** em Configurações, para usar a Cortana pelo celular. **Autorizar aparelho** mostra um QR code: com o Tailscale ligado no telefone, aponte a câmera, confira o código e toque em **Entrar**. Se a câmera não ler, digite o endereço e o código. Use no telefone o mesmo navegador em que vai criar o ícone, porque a autorização vale para ele. Vem desligado; veja [motor/LEIA-ME.md](../motor/LEIA-ME.md#uso-pelo-celular). Lá, o Voltar do telefone fecha o painel aberto.
 - **Versão nova:** a tela se atualiza sozinha quando ninguém está mexendo nela; se não der, aparece o botão **Atualizar**.
 
 ## Tarefas: o seu dia
@@ -85,6 +85,7 @@ tela  <->  conversa  <-- HTTP -->  motor  ->  Claude
 
 | Arquivo | Responsabilidade |
 |---|---|
+| `src/qr.ts` | Desenhar o QR code que autoriza o telefone, sem biblioteca, e ler o código do endereço |
 | `src/usarCortana.ts` | Liga a tela ao motor: avisos em `/motor/eventos`, pedidos por POST, e a fila do que ainda não foi |
 | `src/usarPagina.ts` | O botão Voltar e a troca pela versão nova |
 | `src/motor/conversa.ts` | Regras da conversa, sem tela e sem rede: não duplicar, saber o que está em andamento |
