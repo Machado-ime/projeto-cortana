@@ -43,7 +43,7 @@ import { arrumarSemana, Despertador, SEMANA, temFalha } from "./resumo.ts";
 import { Sistema } from "./sistema.ts";
 import type { Ligacao } from "../frontend/src/motor/sistema.ts";
 import { diaEHora, REFEICOES } from "../frontend/src/motor/tarefas.ts";
-import { EXEMPLO, lerSaude } from "./saude.ts";
+import { AVISO_DO_EXEMPLO, EXEMPLO, lerSaude } from "./saude.ts";
 import { diaEmTexto, lerODia } from "./telaDoDia.ts";
 
 const ATIVIDADES: Record<string, string> = { ...ATIVIDADES_DA_LISTA, ...ATIVIDADES_DO_DIA_RUIM, ...DOS_LEMBRETES, ...ATIVIDADES_DO_OPENPROJECT, ...ATIVIDADES_DO_ENCAIXE, ...ATIVIDADES_DO_CORREIO, ...ATIVIDADES_DA_AGENDA, ...ATIVIDADES_DO_ROTEIRO };
@@ -224,7 +224,7 @@ export function criarMotor({
       { nome: "Celular", situacao: !remoto ? "o acesso de fora está desligado" : !autorizados ? "nenhum aparelho autorizado" : autorizados === 1 ? "1 aparelho autorizado" : `${autorizados} aparelhos autorizados` },
     ];
   }
-  const regras = () => `${readFileSync(`${AQUI}instrucoes.md`, "utf-8")}\n# Perfil do usuário\n\n${memoria.emTexto()}\n`;
+  const regras = () => `${readFileSync(`${AQUI}instrucoes.md`, "utf-8")}\n${saude.exemplo ? AVISO_DO_EXEMPLO : ""}# Perfil do usuário\n\n${memoria.emTexto()}\n`;
   const chaveDaVez = () => JSON.stringify([sessaoDaVez(), regras(), temMealPlanner(), temGmail(), temAgendaGoogle()]);
 
   /** Abre o Claude antes da mensagem, para a primeira palavra sair em menos de 1 s. */

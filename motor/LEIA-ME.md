@@ -81,6 +81,8 @@ Em `/nutricao/` o motor entrega a página do programa de Nutrição e passa adia
 
 `/motor/saude` devolve os últimos 58 dias já somados: 30 para mostrar e 28 para saber o costume. Hoje a origem é `EXEMPLO`, em `saude.ts`, com números inventados. Para ligar dados reais, escreva outra `FonteDeSaude` e passe-a em `saude`, em `criarMotor`; a tela não muda. Falta decidir de onde eles vêm e criar a porta que os recebe e o arquivo que os guarda. Dados reais ficam na pasta de dados, nunca no projeto.
 
+Enquanto a origem for de exemplo, as regras dela dizem que os números do painel são inventados, para o caso de você citar um na conversa. Com dados reais (`exemplo: false`), esse aviso sai sozinho.
+
 ## A ligação com a tela
 
 `/motor/eventos` fica aberta e manda `estado` a cada mudança e `parcial` enquanto a resposta é escrita. Com `?novas`, cada `estado` traz só as mensagens que aquela tela ainda não tem; `manter` diz qual trecho das anteriores continua valendo. `versao` são os arquivos da tela publicada: a página que não os tem se recarrega. Cada mensagem enviada leva um `id`, e repetir o mesmo `id` nunca a duplica.

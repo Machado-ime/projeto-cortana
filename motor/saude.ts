@@ -14,6 +14,9 @@ export type FonteDeSaude = {
   ler(quantos: number, agora: Date): Promise<DiaDeSaude[]>;
 };
 
+/** Vai nas regras dela enquanto a origem for de exemplo. Sem isto, ela explica um número inventado como se fosse dele. */
+export const AVISO_DO_EXEMPLO = "# Painel Saúde\n\nO painel Saúde da tela é um protótipo: todos os números dele são inventados, e você não os vê. Se o usuário citar um número de lá, diga primeiro que é inventado e não o interprete. Um número que ele mediu de verdade é outra coisa: responda normalmente.\n\n";
+
 /** 30 dias na tela, e mais 28 antes deles para saber o costume. */
 export const DIAS = 58;
 

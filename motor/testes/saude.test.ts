@@ -6,7 +6,7 @@ import { after, test } from "node:test";
 import { dormido } from "../../frontend/src/motor/saude.ts";
 import { maisDias } from "../../frontend/src/motor/tarefas.ts";
 import { OpenProject } from "../openproject.ts";
-import { DIAS, EXEMPLO, lerSaude, type FonteDeSaude } from "../saude.ts";
+import { AVISO_DO_EXEMPLO, DIAS, EXEMPLO, lerSaude, type FonteDeSaude } from "../saude.ts";
 import { criarMotor } from "../servidor.ts";
 
 const AGORA = new Date("2026-12-27T14:30");
@@ -46,4 +46,15 @@ test("no motor: outra origem entra no lugar do exemplo, a falha aparece e outro 
   quebrada = true;
   const r = await ler();
   assert.deepEqual([r.status, await r.json()], [502, { erro: "Não consegui ler os dados de saúde." }]);
+});
+
+test("as regras dela dizem que os números são inventados só enquanto forem de exemplo", async () => {
+  for (const exemplo of [true, false]) {
+    let regras = "";
+    const claude = ({ options }: { options: { systemPrompt: { prompt: string } } }) => (async function* () { regras = options.systemPrompt.prompt; yield { type: "result", subtype: "success", is_error: false, session_id: "s", num_turns: 1, duration_ms: 1, total_cost_usd: 0, result: "ok" }; })();
+    const m = criarMotor({ portas: [], dados: `${mkdtempSync(`${tmpdir()}/saude-`)}/`, motor: claude as never, saude: { ...EXEMPLO, exemplo }, transcricao: { transcrever: async () => "" }, openproject: new OpenProject({ arquivo: "/nao-existe" }), remoto: undefined });
+    await m.receber("pergunta-1", "oi");
+    m.desligar();
+    assert.deepEqual([regras.includes(AVISO_DO_EXEMPLO), regras.includes("# Perfil do usuário")], [exemplo, true]);
+  }
 });
