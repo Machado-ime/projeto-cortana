@@ -8,6 +8,7 @@ function colher(): void {
   if (!location.hash.startsWith("#codigo")) return;
   daCamera = codigoDoEndereco(location.hash) ?? "";
   history.replaceState(history.state, "", location.pathname + location.search);
+  setTimeout((lido) => { if (daCamera === lido) daCamera = ""; }, 60_000, daCamera); // neste aparelho, que já entrou, ninguém vai usar
 }
 colher();
 addEventListener("hashchange", colher); // a câmera pode reaproveitar uma aba já aberta

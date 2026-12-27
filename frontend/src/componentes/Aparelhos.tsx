@@ -5,6 +5,9 @@ import { pedir } from "../usarCortana";
 type Situacao = { endereco: string | null; codigo: { codigo: string; expira: number } | null; aparelhos: { id: string; nome: string; criado: number; visto: number }[] };
 const dia = (ms: number) => new Date(ms).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
 
+// O código nasce embaixo das conversas guardadas, fora do que se vê no painel.
+const mostrar = (bloco: HTMLElement | null) => bloco?.scrollIntoView({ block: "nearest" });
+
 /** Em fundo branco e com margem: sem os dois, a câmera não lê. */
 function Qr({ texto }: { texto: string }) {
   const grade = useMemo(() => { try { return gerarQr(texto); } catch { return undefined; } }, [texto]);
@@ -37,14 +40,14 @@ export function Aparelhos() {
       <h3>Aparelhos</h3>
       {!endereco && <p>O acesso pelo celular ainda não foi ligado.</p>}
       {codigo && (
-        <>
+        <div ref={mostrar}>
           <p>No telefone, com o Tailscale ligado, aponte a câmera e toque em Entrar:</p>
           <Qr texto={enderecoComCodigo(endereco!, codigo.codigo)} />
           <p>Ou abra <strong>https://{endereco}</strong> e digite:</p>
           <p className="codigo">{codigo.codigo.slice(0, 4)} {codigo.codigo.slice(4)}</p>
           <p>Vale uma vez, até {new Date(codigo.expira).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}. Quem entrar poderá ler a conversa e aprovar mudanças.</p>
           <button type="button" className="discreto" onClick={() => fazer("aparelhos/codigo", { cancelar: true })}>Cancelar código</button>
-        </>
+        </div>
       )}
       {endereco && !codigo && <button type="button" className="discreto" onClick={() => fazer("aparelhos/codigo")}>Autorizar aparelho</button>}
       {aparelhos.length > 0 && (
