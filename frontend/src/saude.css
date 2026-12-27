@@ -1,0 +1,65 @@
+/* O PAINEL SAÚDE. Usa o par de cores do painel Tarefas (tarefas.css), já testado neste fundo.
+   Âmbar só marca o que saiu do costume, sempre junto com o texto que diz isso. */
+.saude .exemplo { padding: 8px 12px; border: 1px dashed var(--aviso); border-radius: 4px; color: var(--aviso); font-size: 14px; }
+.saude .corpo { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 8px 12px 2px; display: flex; flex-direction: column; gap: 18px; container: saude / inline-size; scrollbar-width: thin; scrollbar-color: var(--linha) transparent; overscroll-behavior: contain; }
+.saude .corpo > * { flex: none; }
+.saude h4 { margin: 0 0 8px; font-size: 14px; font-weight: 400; color: var(--ciano); }
+.saude h4 small, .saude .fraco, .saude summary { color: var(--texto-fraco); font-size: 13px; }
+.saude h4 small { margin-left: 6px; }
+.saude summary { cursor: pointer; }
+.saude ul { padding: 0; list-style: none; }
+
+.quando { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.quando h3 { flex: 1; margin: 0 0 0 6px; font-size: 18px; font-weight: 400; line-height: 1.25; color: #fff; }
+.quando h3 small { display: block; color: var(--texto-fraco); font-size: 13px; }
+.quando .discreto { align-self: center; }
+.quando [role="group"] { display: flex; gap: 6px; }
+.quando [aria-pressed="true"] { background: rgba(20, 58, 108, 0.5); color: #fff; }
+.quando [aria-pressed="false"] { border-color: var(--linha); color: var(--texto-fraco); }
+.mudou h4 { color: var(--aviso); }
+
+.medidas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.medidas button { display: flex; flex-direction: column; align-items: stretch; padding: 10px 12px; border: 1px solid var(--linha); border-radius: 4px; background: var(--vidro); text-align: left; cursor: pointer; line-height: 1.3; }
+.medidas button:hover, .medidas button[aria-pressed="true"] { border-color: var(--linha-forte); background: rgba(20, 58, 108, 0.5); }
+.medidas button[aria-pressed="true"] { border-color: var(--ciano); }
+.medidas span, .medidas em { color: var(--texto-fraco); font-size: 12px; font-style: normal; }
+.medidas em { margin-top: auto; }
+.medidas .fora em { color: var(--aviso); }
+.medidas strong { font-size: 22px; font-weight: 400; color: #fff; white-space: nowrap; }
+.medidas strong small { margin-left: 4px; color: var(--texto-fraco); font-size: 12px; }
+.medidas svg { width: 100%; height: 24px; margin: 4px 0; }
+.medidas path { fill: none; stroke: var(--agenda); stroke-width: 1.5; vector-effect: non-scaling-stroke; opacity: 0.8; }
+
+.quadro { position: relative; min-width: 0; }
+.quadro svg { display: block; overflow: visible; touch-action: pan-y; }
+.quadro svg.escolhe { cursor: pointer; }
+.quadro text { fill: var(--texto-fraco); font-size: 11.5px; text-anchor: middle; font-variant-numeric: tabular-nums; }
+.quadro text.lado { text-anchor: end; dominant-baseline: central; }
+.quadro text:is(.nome, .tempo, .comeco) { text-anchor: start; }
+.quadro text.nome { fill: var(--texto); font-size: 12.5px; }
+.quadro text.fim { text-anchor: end; }
+.grade { stroke: rgba(86, 180, 255, 0.13); }
+.costume { fill: rgba(143, 176, 207, 0.13); }
+.escolhido { stroke: var(--linha-forte); }
+.serie path { fill: none; stroke: var(--agenda); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.serie circle { fill: var(--agenda); stroke: var(--fundo); stroke-width: 2; }
+.serie.segunda path { stroke: var(--fazer); }
+.serie.segunda circle { fill: var(--fazer); }
+.barra-do-dia { fill: var(--agenda); opacity: 0.55; }
+.barra-do-dia.atual { opacity: 1; }
+.barra-do-dia.visto { opacity: 1; filter: brightness(1.25); }
+.dica { position: absolute; top: 0; translate: -50% 0; padding: 5px 10px; border: 1px solid var(--linha-forte); border-radius: 4px; background: #040f21; pointer-events: none; white-space: nowrap; line-height: 1.3; }
+.dica strong { font-weight: 400; color: #fff; }
+.dica span { margin-left: 8px; color: var(--texto-fraco); font-size: 12px; }
+.saude .chaves { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 4px; color: var(--texto-fraco); font-size: 13px; }
+.saude .chaves i { display: inline-block; width: 16px; margin-right: 7px; vertical-align: middle; }
+.saude .chaves .traco { height: 2px; background: var(--agenda); }
+.saude .chaves .traco.segunda { background: var(--fazer); }
+.saude .chaves .area { height: 11px; background: rgba(143, 176, 207, 0.3); }
+.dupla { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 26px; }
+.saude .tabela { max-height: 320px; margin-top: 10px; overflow: auto; }
+
+@container saude (max-width: 620px) {
+  .medidas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dupla { grid-template-columns: minmax(0, 1fr); }
+}

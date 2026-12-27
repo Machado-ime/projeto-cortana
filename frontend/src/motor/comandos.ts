@@ -2,7 +2,7 @@
 // obedecidos aqui mesmo, na hora, sem ir para a conversa. Só vale a frase inteira: com qualquer palavra
 // a mais, é assunto para ela.
 
-export type Destino = "projetos" | "tarefas" | "sistema" | "configuracoes" | "agenda" | "nutricao" | "avisos";
+export type Destino = "projetos" | "tarefas" | "sistema" | "configuracoes" | "agenda" | "nutricao" | "saude" | "avisos";
 export type Comando = { faz: "abrir"; destino: Destino } | { faz: "voz" | "escuta" | "openproject"; ligar: boolean } | { faz: "fechar" | "parar" | "repetir" | "nova" };
 
 const ABREVIADAS: Record<string, string> = { hj: "hoje", amn: "amanha", amnh: "amanha", q: "que", oq: "oque", vc: "voce", pf: "por favor", pfv: "por favor", pfvr: "por favor" };
@@ -18,6 +18,7 @@ const DESTINOS = new Map(Object.entries<Destino>({
   tarefas: "tarefas", "lista de tarefas": "tarefas", "tarefas de hoje": "tarefas", projetos: "projetos", sistema: "sistema", computador: "sistema",
   configuracoes: "configuracoes", configuracao: "configuracoes", "conversas anteriores": "configuracoes", "conversas antigas": "configuracoes",
   agenda: "agenda", "google agenda": "agenda", calendario: "agenda", nutricao: "nutricao", alimentacao: "nutricao", "meal planner": "nutricao",
+  saude: "saude", "sinais vitais": "saude", "dados de saude": "saude",
   avisos: "avisos", sino: "avisos", notificacoes: "avisos",
 }));
 const LIGAR = "(?:(?<liga>ligu?[ae]|ligar|ative|ativar?)|desligu?[ae]|desligar|desative|desativar?)", LUGAR = "(?:(?:[ao]s?|minhas?|meus?|d[aeo]s?|tela|painel|pagina|aba|menu) )*";

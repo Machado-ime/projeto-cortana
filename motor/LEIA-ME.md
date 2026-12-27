@@ -77,6 +77,10 @@ Concluir uma tarefa em qualquer lugar marca o item dela no plano e tira o lembre
 
 Em `/nutricao/` o motor entrega a página do programa de Nutrição e passa adiante os pedidos dela, sem IA (`nutricao.ts`). A chave desse programa é lida neste computador e não chega ao navegador. Pedidos de outro site ou de um telefone sem autorização são recusados. Quem usa esse caminho é você, na tela: a Cortana continua entrando só pelas ferramentas dela, com as confirmações de sempre.
 
+## Saúde na tela (protótipo)
+
+`/motor/saude` devolve os últimos 58 dias já somados: 30 para mostrar e 28 para saber o costume. Hoje a origem é `EXEMPLO`, em `saude.ts`, com números inventados. Para ligar dados reais, escreva outra `FonteDeSaude` e passe-a em `saude`, em `criarMotor`; a tela não muda. Falta decidir de onde eles vêm e criar a porta que os recebe e o arquivo que os guarda. Dados reais ficam na pasta de dados, nunca no projeto.
+
 ## A ligação com a tela
 
 `/motor/eventos` fica aberta e manda `estado` a cada mudança e `parcial` enquanto a resposta é escrita. Com `?novas`, cada `estado` traz só as mensagens que aquela tela ainda não tem; `manter` diz qual trecho das anteriores continua valendo. `versao` são os arquivos da tela publicada: a página que não os tem se recarrega. Cada mensagem enviada leva um `id`, e repetir o mesmo `id` nunca a duplica.
@@ -162,6 +166,7 @@ O Claude Code também guarda uma cópia das conversas em `~/.claude/projects/`, 
 | `lista.ts`, `telaDoDia.ts` | Mudar a lista de tarefas, pela conversa e pelo painel; o que o painel Tarefas mostra |
 | `diaRuim.ts` | Levar para amanhã, em um pedido, o que falta hoje |
 | `refeicoes.ts`, `nutricao.ts` | As refeições da Nutrição: ler as do dia e anotar uma; a página dela dentro da tela |
+| `saude.ts` | O que o painel Saúde mostra; por enquanto, dados inventados |
 | `dia.ts`, `roteiro.ts`, `encaixe.ts` | O dia que vai com a mensagem; o plano do dia; a conta dos horários |
 | `correio.ts`, `plano.ts` | E-mails, só de leitura; uso do plano do Claude |
 | `aberto.ts` | O Claude aberto antes da pergunta |

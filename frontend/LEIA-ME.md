@@ -15,10 +15,10 @@ A tela da Cortana. Quem a serve é o motor (`motor/`), que fica sempre ligado: n
 - **Em cada resposta:** copiar e ouvir. O lápis ao lado da sua última pergunta, ou a seta para cima, traz o texto de volta para corrigir.
 - **Clipe**, à esquerda do campo: anexa um PDF, uma imagem ou um texto (TXT ou MD), um por mensagem, até 10 MB; a foto grande é reduzida antes. Também dá para arrastar o arquivo até a tela ou colar uma imagem. Escreva ou fale a pergunta e envie. O arquivo continua valendo nas perguntas seguintes. O conteúdo vai para a Anthropic, e arquivo longo gasta mais do plano. Da foto sai antes a localização guardada nela.
 - **Direto dos seus dados:** perguntas simples, como "o que eu tenho que fazer hoje?", "agenda de amanhã", "minhas tarefas", "meus vencimentos", "vai chover hoje?" ou "que horas são?", são respondidas na hora, sem gastar o plano. A primeira traz o mesmo dia do painel Tarefas, só com o que falta. **Perguntar à Cortana** manda a mesma pergunta para ela pensar.
-- **Mandar na tela**, escrevendo ou falando: "abre as tarefas" (ou projetos, sistema, configurações, agenda, nutrição, avisos), "fecha", "liga a voz", "desliga a voz", "liga a escuta", "para", "repete", "nova conversa", "desliga o OpenProject". Acontece na hora e não vira mensagem. Só vale a frase curta: com mais palavras, é assunto para ela. A Agenda abre em outra aba, e o navegador só deixa se a frase for escrita.
+- **Mandar na tela**, escrevendo ou falando: "abre as tarefas" (ou projetos, sistema, configurações, agenda, nutrição, saúde, avisos), "fecha", "liga a voz", "desliga a voz", "liga a escuta", "para", "repete", "nova conversa", "desliga o OpenProject". Acontece na hora e não vira mensagem. Só vale a frase curta: com mais palavras, é assunto para ela. A Agenda abre em outra aba, e o navegador só deixa se a frase for escrita.
 - **Parar** interrompe a resposta; leva uns 2 segundos. **Tentar de novo** aparece quando a última resposta falhou e repete a pergunta, com o mesmo arquivo.
 - **Comandos com `/`:** `/google_calendar`, `/tarefas`, `/noticias`, `/pesquisa_com_fontes`, `/resumo_da_manha` e as variações da agenda. Texto comum também funciona.
-- **Menu:** Projetos mostra as tarefas abertas dos seus projetos, mesmo com o OpenProject desligado; ali ele liga, abre e desliga, e sozinho ele desliga depois de 1 hora sem uso. Tarefas abre [o seu dia](#tarefas-o-seu-dia), e Nutrição, [o que você come](#nutrição). Agenda abre a Google Agenda em outra aba, na conta em uso no navegador. Sistema mostra, enquanto estiver aberto, os dados do Windows (processador, memória, disco, bateria, rede), quanto do seu plano do Claude já foi usado e se cada coisa que ela usa está funcionando: agenda, e-mail, Nutrição, projetos e celular.
+- **Menu:** Projetos mostra as tarefas abertas dos seus projetos, mesmo com o OpenProject desligado; ali ele liga, abre e desliga, e sozinho ele desliga depois de 1 hora sem uso. Tarefas abre [o seu dia](#tarefas-o-seu-dia), Nutrição, [o que você come](#nutrição), e Saúde, [os sinais vitais](#saúde-protótipo). Agenda abre a Google Agenda em outra aba, na conta em uso no navegador. Sistema mostra, enquanto estiver aberto, os dados do Windows (processador, memória, disco, bateria, rede), quanto do seu plano do Claude já foi usado e se cada coisa que ela usa está funcionando: agenda, e-mail, Nutrição, projetos e celular.
 - **Conversas:** em Configurações. **Nova conversa** guarda a atual em **Conversas anteriores**, onde dá para procurar, abrir de novo e apagar. Ficam só neste computador.
 - **Aparelhos:** em Configurações, para usar a Cortana pelo celular. **Autorizar aparelho** mostra um QR code: com o Tailscale ligado no telefone, aponte a câmera, confira o código e toque em **Entrar**. Se a câmera não ler, digite o endereço e o código. Use no telefone o mesmo navegador em que vai criar o ícone, porque a autorização vale para ele. Vem desligado; veja [motor/LEIA-ME.md](../motor/LEIA-ME.md#uso-pelo-celular). Lá, o Voltar do telefone fecha o painel aberto.
 - **Versão nova:** a tela se atualiza sozinha quando ninguém está mexendo nela; se não der, aparece o botão **Atualizar**.
@@ -91,12 +91,24 @@ tela  <->  conversa  <-- HTTP -->  motor  ->  Claude
 | `src/motor/conversa.ts` | Regras da conversa, sem tela e sem rede: não duplicar, saber o que está em andamento |
 | `src/motor/comandos.ts` | As frases que a própria tela obedece |
 | `src/motor/tarefas.ts`, `src/usarDia.ts` | O painel Tarefas: as regras que montam o dia e entendem a frase; ler o dia do motor e levar os cliques |
+| `src/motor/saude.ts`, `src/saude.css` | O painel Saúde: o formato dos dados e a conta do costume; as cores e a disposição |
 | `src/motor/novidades.ts` | O que merece notificação, e o texto da linha do dia |
 | `src/motor/anexo.ts` | Recusar cedo o arquivo que não serve; regravar a imagem, para reduzir e tirar a localização |
 | `src/voz/` | Gravar o microfone, perceber o nome, pedir a transcrição e tocar a fala |
 | `servidor/transcricao.ts` | Receber o áudio e devolver o texto com o whisper.cpp, a reserva do Parakeet (`motor/ouvir.ts`). Roda dentro do motor |
 | `src/componentes/` | O que você vê: esfera, conversa, aprovações, microfone e módulos. `Nutricao.tsx` é só a moldura: a página é a de `meal-planner/frontend/` |
 | `src/estilo.css`, `src/tarefas.css` | Cores e disposição; o painel Tarefas. As cores ficam no topo do primeiro |
+
+## Saúde (protótipo)
+
+**Todos os números são inventados.** Ainda não há relógio nem telefone ligado, e a tela avisa isso o tempo todo.
+
+- **Medidas:** batimento em repouso, variabilidade, oxigênio, respiração, pressão, sono, passos e peso. Toque em uma para ver o gráfico dela.
+- **Seu costume:** a faixa cinza é onde a medida ficou em 9 de cada 10 dias, nas 4 semanas anteriores. O que sai dela aparece no alto. É comparação com você, não diagnóstico, e só existe a partir de 7 medidas.
+- **O dia:** batimentos por hora, a noite por fases e os treinos. Mude de dia pelas setas ou tocando no gráfico. Dia sem medida fica vazio, nunca zero.
+- **Privacidade:** não usa IA, e a Cortana não tem ferramenta para ler estes dados.
+
+O que mostrar segue ideias do [Open Wearables](https://github.com/the-momentum/open-wearables) (MIT), do [HealthQuery](https://github.com/nikira-studio/healthquery) (MIT) e do [OpenVitals](https://github.com/Hale-MTU/OpenVitals) (AGPL-3.0), sem código copiado.
 
 ## Mexer no código
 

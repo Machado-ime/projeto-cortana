@@ -43,6 +43,7 @@ import { arrumarSemana, Despertador, SEMANA, temFalha } from "./resumo.ts";
 import { Sistema } from "./sistema.ts";
 import type { Ligacao } from "../frontend/src/motor/sistema.ts";
 import { diaEHora, REFEICOES } from "../frontend/src/motor/tarefas.ts";
+import { EXEMPLO, lerSaude } from "./saude.ts";
 import { diaEmTexto, lerODia } from "./telaDoDia.ts";
 
 const ATIVIDADES: Record<string, string> = { ...ATIVIDADES_DA_LISTA, ...ATIVIDADES_DO_DIA_RUIM, ...DOS_LEMBRETES, ...ATIVIDADES_DO_OPENPROJECT, ...ATIVIDADES_DO_ENCAIXE, ...ATIVIDADES_DO_CORREIO, ...ATIVIDADES_DA_AGENDA, ...ATIVIDADES_DO_ROTEIRO };
@@ -108,7 +109,7 @@ export function criarMotor({
   portas = [5173, 5190], dados = join(process.env.CORTANA_DADOS || join(homedir(), ".local/share/cortana"), "/"),
   motor = query, abrir = undefined as Abrir | undefined, mealPlanner = `${RAIZ}meal-planner`, transcricao = new Transcricao() as Pick<Transcricao, "transcrever"> & Partial<Transcricao>, site = `${RAIZ}frontend/dist/`,
   fala = new Fala() as Pick<Fala, "sintetizar"> & Partial<Fala>, openproject = new OpenProject(), sistema = new Sistema(),
-  remoto = lerRemoto(`${dados}remoto.json`), pulso = 25_000,
+  remoto = lerRemoto(`${dados}remoto.json`), pulso = 25_000, saude = EXEMPLO,
 } = {}) {
   const area = `${dados}area/`; // pasta vazia onde o Claude abre
   mkdirSync(area, { recursive: true, mode: 0o700 });
@@ -530,6 +531,9 @@ export function criarMotor({
     if (req.method === "GET" && caminho === "/motor/aparelhos") return entregar({ endereco: remoto?.endereco ?? null, ...aparelhos.ver() });
     if (req.method === "GET" && caminho === "/motor/conversas") return entregar(conversas.lista(new URLSearchParams(req.url!.split("?")[1]).get("busca")?.slice(0, 200)));
     if (req.method === "GET" && caminho === "/motor/dia") return entregar(await lerDia());
+    if (req.method === "GET" && caminho === "/motor/saude") {
+      try { return entregar(await lerSaude(saude)); } catch (erro) { console.warn(`Saúde: ${(erro as Error).message}`); return fim(502, "Não consegui ler os dados de saúde."); }
+    }
     if (req.method === "GET" && caminho === "/motor/projetos") return entregar(roteiros.projetos() ?? null);
     if (req.method === "GET" && caminho === "/motor/ligacoes") return entregar(await ligacoes());
     if (/^\/nutricao(\/|$)/.test(caminho)) return mostrarNutricao(req, res);

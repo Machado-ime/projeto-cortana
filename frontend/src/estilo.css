@@ -285,17 +285,17 @@ pre code { padding: 0; background: none; }
 .discreto.aprovar { border-color: var(--ciano); background: var(--ciano); color: #03213a; }
 .discreto.aprovar:hover:not(:disabled) { background: #a5f0ff; }
 
-/* ---------- nutrição ---------- */
-/* O que está dentro do quadro tem as próprias regras, em meal-planner/frontend/estilo.css, com estas mesmas cores. */
-.nutricao { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
-.nutricao header { display: flex; align-items: center; gap: 12px; }
-.nutricao header > div { flex: 1; min-width: 0; }
-.nutricao header > button { margin-right: 8px; }
-.nutricao .esfera { flex: none; width: 50px; height: 50px; }
-.nutricao h2 { font-size: 27px; font-weight: 300; line-height: 1.15; color: #fff; }
-.nutricao .estado { display: flex; align-items: center; gap: 10px; }
-.nutricao .situacao { padding: 0; font-size: 13px; text-align: left; }
-.nutricao .contar { align-self: center; margin: 0; }
+/* ---------- nutrição e saúde ---------- */
+/* O que está dentro do quadro da Nutrição tem as próprias regras, em meal-planner/frontend/estilo.css, com estas mesmas cores. */
+:is(.nutricao, .saude) { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+:is(.nutricao, .saude) header { display: flex; align-items: center; gap: 12px; }
+:is(.nutricao, .saude) header > div { flex: 1; min-width: 0; }
+:is(.nutricao, .saude) header > button { margin-right: 8px; }
+:is(.nutricao, .saude) .esfera { flex: none; width: 50px; height: 50px; }
+:is(.nutricao, .saude) h2 { font-size: 27px; font-weight: 300; line-height: 1.15; color: #fff; }
+:is(.nutricao, .saude) .estado { display: flex; align-items: center; gap: 10px; }
+:is(.nutricao, .saude) .situacao { padding: 0; font-size: 13px; text-align: left; }
+:is(.nutricao, .saude) .contar { align-self: center; margin: 0; }
 .nutricao iframe { flex: 1; width: 100%; min-height: 0; border: 0; color-scheme: dark; }
 .nutricao iframe.abrindo { visibility: hidden; }
 
@@ -325,7 +325,7 @@ a.discreto.aprovar:hover { background: #a5f0ff; }
   /* No telefone, a conversa vem primeiro: a esfera vira um sinal ao lado do estado. */
   .app { padding: 10px 12px 12px; gap: 10px; grid-template-rows: auto auto 60px minmax(0, 1fr); }
   .atalhos { gap: 5px; }
-  .modulo { flex-direction: column; justify-content: center; gap: 3px; min-height: 50px; padding: 6px 4px; font-size: 11px; text-align: center; }
+  .modulo { flex-direction: column; justify-content: center; gap: 3px; min-height: 50px; padding: 6px 2px; font-size: 10.5px; text-align: center; }
   .centro { flex-direction: row; align-items: center; justify-content: center; gap: 10px; }
   .esfera { flex: none; width: 60px; height: 60px; }
   .estado { text-align: left; }

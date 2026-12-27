@@ -3,5 +3,6 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import "./estilo.css";
 import "./tarefas.css";
+import "./saude.css";
 
 createRoot(document.getElementById("raiz")!).render(<StrictMode><App /></StrictMode>);

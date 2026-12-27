@@ -4,6 +4,7 @@ import { Entrada } from "./componentes/Entrada";
 import { Esfera } from "./componentes/Esfera";
 import { Atalhos, Detalhe, type NomeModulo } from "./componentes/Modulos";
 import { Nutricao } from "./componentes/Nutricao";
+import { Saude } from "./componentes/Saude";
 import { Sino } from "./componentes/Sino";
 import { Tarefas } from "./componentes/Tarefas";
 import { GOOGLE_AGENDA } from "./configuracao";
@@ -49,7 +50,7 @@ function LinhaDoDia({ dia }: { dia?: Dia }) {
 }
 
 const PAINEL = "cortana-painel"; // o que ocupa o centro da tela continua aberto ao recarregar a página
-const grande = (m?: string | null) => (m === "tarefas" || m === "nutricao" ? m : undefined);
+const grande = (m?: string | null) => (m === "tarefas" || m === "nutricao" || m === "saude" ? m : undefined);
 const VISTOS = "cortana-avisos-vistos";
 function lerVistos(): string[] {
   try {
@@ -143,6 +144,8 @@ export function App() {
             aoEscrever={(texto) => { setRascunho({ texto }); if (matchMedia("(max-width: 1020px)").matches) abrir(); }} />
         ) : modulo === "nutricao" ? (
           <Nutricao cortana={cortana} esfera={esfera} estado={<>{situacao}{ouvir}</>} aoFechar={() => abrir()} />
+        ) : modulo === "saude" ? (
+          <Saude cortana={cortana} esfera={esfera} estado={<>{situacao}{ouvir}</>} aoFechar={() => abrir()} />
         ) : (
           <>
             <div className="palco">
