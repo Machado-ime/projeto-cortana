@@ -19,7 +19,7 @@ from . import config, formatos
 from .alimentos import NUTRIENTES
 from .banco import Banco, ErroRegra
 from .ia import MAXIMO, MINIMO, Cozinheiro, Ollama
-from .nutricao import FOTO_MAXIMA, Nutricao, conferir_rotulo
+from .nutricao import FOTO_MAXIMA, HORARIOS, Nutricao, conferir_rotulo
 from .servico import DIAS, TIPOS, Planner
 from .trabalhos import Trabalhos
 from .unidades import CATEGORIAS, UNIDADES, UnidadeInvalida, ler_ingrediente
@@ -431,7 +431,7 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
 
     @app.get("/api/opcoes-de-campos")
     def campos(_: Le):
-        return {"tipos": TIPOS, "dias": DIAS, "unidades": list(UNIDADES), "categorias": CATEGORIAS, "nutrientes": NUTRIENTES}
+        return {"tipos": TIPOS, "horarios": [(f"{ate:%H:%M}", r) for ate, r in HORARIOS], "dias": DIAS, "unidades": list(UNIDADES), "categorias": CATEGORIAS, "nutrientes": NUTRIENTES}
 
     @app.post("/api/ler-ingredientes")
     def ler(d: Linhas, _: Le):

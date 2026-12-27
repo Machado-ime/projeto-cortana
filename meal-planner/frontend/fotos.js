@@ -1,14 +1,9 @@
 // As fotos dos alimentos: mostrar, escolher no aparelho e reduzir antes de enviar.
-import { atualizar, botao, h, recado } from "./base.js";
+import { api, atualizar, botao, h, recado } from "./base.js";
 
-const endereco = (codigo) => "api/fotos/" + encodeURIComponent(codigo);
+const rota = (codigo) => "fotos/" + encodeURIComponent(codigo);
 const vazia = () => h("p", { className: "sem-foto" }, "Sem foto ainda");
-export const foto = (a) => a?.foto ? h("img", { src: `${endereco(a.codigo)}?v=${encodeURIComponent(a.foto)}`, alt: "", loading: "lazy" }) : vazia();
-
-async function enviar(codigo, imagem) {
-  const r = await fetch(endereco(codigo), { method: imagem ? "PUT" : "DELETE", ...(imagem && { headers: { "Content-Type": "image/jpeg" }, body: imagem }) });
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).erro || "a foto não foi enviada.");
-}
+export const foto = (a) => a?.foto ? h("img", { src: `api/${rota(a.codigo)}?v=${encodeURIComponent(a.foto)}`, alt: "", loading: "lazy" }) : vazia();
 
 /** Campo de foto de um formulário. guardar(codigo) envia o que mudou, depois que o alimento já foi salvo. */
 export function campoFoto(a) {
@@ -32,7 +27,7 @@ export function campoFoto(a) {
     no: h("div", { className: "com-foto" }, quadro, h("div", { className: "campo" }, h("label", {}, "Foto (opcional)", escolher), h("div", {}, tirar))),
     async guardar(codigo) {
       if (nova === undefined || nova === null && !a?.foto) return;
-      try { await enviar(codigo, nova); } catch (e) { atualizar(); throw new Error(`Salvei, mas sem a foto: ${e.message}`); }
+      try { await api(nova ? "PUT" : "DELETE", rota(codigo), nova); } catch (e) { atualizar(); throw new Error(`Salvei, mas sem a foto: ${e.message}`); }
     },
   };
 }

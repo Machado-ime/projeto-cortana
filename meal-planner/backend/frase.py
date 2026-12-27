@@ -352,4 +352,6 @@ class Leitor:
         for c in copias:  # em "jantei o mesmo de ontem no almoço", vai para o jantar; em "no café 2 ovos e o mesmo de ontem no almoço", fica no almoço
             colada = next((d for p, d in reversed(ditas) if p < c["ini"] and not any(p < i["ini"] < c["ini"] for i in saida)), None)
             c["refeicao"] = c["refeicao"] or (colada if c["depois"] else onde(c["ini"]))
-        return {"itens": saida, "copias": copias, "dia": dias[0] if dias else None, "refeicao": ditas[0][1] if len({d for _, d in ditas}) == 1 else None}
+        usadas = {i["refeicao"] for i in saida} | {c[k] for c in copias for k in ("refeicao", "fonte", "depois")}
+        soltas = [d for d in dict.fromkeys(d for _, d in ditas) if d not in usadas] if copias else []  # em "o mesmo de ontem no almoço e jantar", o jantar
+        return {"itens": saida, "copias": copias, "soltas": soltas, "dia": dias[0] if dias else None, "refeicao": ditas[0][1] if len({d for _, d in ditas}) == 1 else None}

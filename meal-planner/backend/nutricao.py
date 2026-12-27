@@ -246,7 +246,8 @@ class Nutricao:
         for c in lido["copias"]:
             novos, nota = self._copiar(cad, c, dia, refeicao, escolhas or {})
             for termo in c["sem"]:
-                if fora := [x for x in novos if x["duvida"] != "copia" and set(raizes(termo)) <= set(raizes(x["termo"]))]:
+                tira = set(raizes(termo))  # vazio em "sem o", ainda incompleto
+                if fora := [x for x in novos if tira and x["duvida"] != "copia" and tira <= set(raizes(x["termo"]))]:
                     tirados.add(termo)
                     novos = [x for x in novos if x not in fora]
             itens += [(c["ini"], x) for x in novos]
@@ -256,6 +257,11 @@ class Nutricao:
                 if termo not in tirados and any(x["copiado"] and x["duvida"] != "copia" for _, x in itens):
                     tirados.add(termo)
                     itens.append((c["ini"], {**self._pergunta(termo, itens[0][1]["refeicao"]), "pergunta": f'Não achei "{termo}" no que você quer repetir.'}))
+        if lido["copias"] and not itens:
+            itens.append((0, {**self._pergunta(texto, dita or refeicao or self.refeicao_agora()), "pergunta": "Tirando isso, não sobra nada para repetir."}))
+        if lido["soltas"] and any(x["duvida"] != "copia" for _, x in itens):  # calar seria anotar só uma parte
+            quais = " e ".join(lido["soltas"])
+            itens.append((len(texto), {**self._pergunta(quais, itens[0][1]["refeicao"]), "pergunta": f"Faltou: {quais}. Escreva as refeições juntas, assim: o mesmo de ontem no almoço e no jantar."}))
         vistos: dict[str, int] = {}
         for _, x in itens:  # o mesmo alimento duas vezes: cada linha com o seu nome, para a tela não confundir as duas
             vistos[x["texto"]] = n = vistos.get(x["texto"], 0) + 1

@@ -251,9 +251,10 @@ progress.passou::-moz-progress-bar { background: var(--aviso); }
   .corpo { padding: 12px 11px; }
   .corpo .nome { font-size: 15px; max-width: calc(100% - 48px); }
   .com-foto { grid-template-columns: 104px minmax(0, 1fr); }
-  .monta li { grid-template-columns: minmax(0, 1fr) auto; }
-  .monta li > strong { grid-column: 1 / -1; }
-  .monta .vale { grid-column: 1; }
+  .monta li { display: flex; flex-wrap: wrap; } /* na mesma linha, a lista de medidas cobria o botão de mais */
+  .monta li > strong { flex: 1 0 100%; }
+  .monta .passo + select { flex: 1 1 100px; }
+  .monta .vale { flex: 1 1 140px; }
 }
 
 /* ---------- mouse: no toque, o destaque ficaria preso ao último botão ---------- */

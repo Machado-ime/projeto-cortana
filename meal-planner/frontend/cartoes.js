@@ -34,7 +34,7 @@ export async function areaAlimentos(verReceita) {
   };
   desenhar();
   return h("section", {}, cabeca("Alimentos", botao("Novo alimento pronto", () => formAlimento(null, () => atualizar())), botao("Montar receita", () => montar(), "principal")),
-    h("div", { className: "acoes filtrar" }, filtros, todos.length > 6 && entrada("procurar", busca, { type: "search", className: "auto", placeholder: "Buscar", ariaLabel: "Buscar em Alimentos", oninput: (e) => { busca = e.target.value; desenhar(); } })), lista);
+    h("div", { className: "acoes filtrar" }, filtros, (todos.length > 6 || busca) && entrada("procurar", busca, { type: "search", className: "auto", placeholder: "Buscar", ariaLabel: "Buscar em Alimentos", oninput: (e) => { busca = e.target.value; desenhar(); } })), lista);
 }
 
 /** O botão de mais: em que refeição de hoje entra, e quanto. */
@@ -94,7 +94,9 @@ export async function montar(id) {
   // Sem nada escrito, os básicos ficam a um toque; escrevendo, vale a tabela inteira.
   const [achar, achados] = buscador("", juntar, async () => basicos.length ? h("ul", { className: "toques" }, basicos.map((a) => h("li", {}, botao(a.nome, () => juntar(a), "toque")))) : h("p", { className: "fraco pequeno" }, "Escreva o nome do alimento."), "Adicionar ingrediente",
     { filtrar: (a) => a.tipo !== "receita", cadastrar: false });
-  achar.querySelector("input").onkeydown = (e) => { if (e.key === "Enter") e.preventDefault(); };
+  // Enter na quantidade ou na busca vai para o próximo ingrediente, em vez de salvar a receita pela metade.
+  const proximo = achar.querySelector("input");
+  lista.onkeydown = proximo.onkeydown = (e) => { if (e.key === "Enter" && e.target.matches("input")) { e.preventDefault(); proximo.focus(); } };
   const minutos = (nome, v) => entrada(nome, v, { inputMode: "numeric" }), area = h("textarea", { name: "passos", value: r?.passos.join("\n") ?? "", rows: 5 });
   desenhar();
   abrir(h("h2", {}, r ? "Editar receita" : "Montar receita"), h("form", { onsubmit: acao(async (e) => {

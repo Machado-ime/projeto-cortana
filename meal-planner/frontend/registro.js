@@ -2,15 +2,16 @@
 import { CAMPOS, DIA, $, abrir, acao, api, botao, campo, dia, diaCurto, entrada, fechar, h, ir, ler, lerNum, maiuscula, mostrar, num, plural, recado, rever, seletor, somar } from "./base.js";
 import { NUTRIENTES, comUnidade, curto, escolherAlimento, formAlimento, medir, nomeDaUnidade, opcoesDeMedida, resumo, verAlimento } from "./alimentos.js";
 
-let aberto = null, agora = null, vistoEm = 0; // o dia na tela (null é hoje), a refeição desta hora e quando foram lidos
-export const refeicaoAgora = () => agora ?? CAMPOS.tipos[0];
+let aberto = null, vistoEm = 0; // o dia na tela (null é hoje) e quando foi lido
+/** A refeição desta hora, pelo relógio do aparelho: a página pode ficar aberta o dia inteiro. */
+export const refeicaoAgora = () => { const hora = new Date().toTimeString().slice(0, 5); return CAMPOS.horarios.find(([ate]) => hora < ate)?.[1] ?? "ceia"; };
 const irPara = (d) => { aberto = d === DIA ? null : d; return mostrar(registro); };
 const na = (r) => (["café da manhã", "almoço", "lanche", "jantar"].includes(r) ? "no " : "na ") + r;
 
 export async function registro() {
   const d = await ler("registro" + (aberto ? `?data=${aberto}` : ""));
   if (d.data === d.hoje) aberto = null;
-  agora = d.agora; vistoEm = Date.now();
+  vistoEm = Date.now();
   return [h("div", { className: "registro" }, anotar(d), painel(d), refeicoes(d))];
 }
 

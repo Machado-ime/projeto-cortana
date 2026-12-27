@@ -19,9 +19,10 @@ export function h(tag, props = {}, ...filhos) {
 }
 
 export async function api(metodo, rota, corpo) {
+  const foto = corpo instanceof Blob;
   let r;
   try {
-    r = await fetch("api/" + rota, { method: metodo, headers: corpo ? { "Content-Type": "application/json" } : {}, body: corpo && JSON.stringify(corpo) });
+    r = await fetch("api/" + rota, { method: metodo, headers: corpo ? { "Content-Type": foto ? corpo.type : "application/json" } : {}, body: foto ? corpo : corpo && JSON.stringify(corpo) });
   } catch {
     throw new Error("O programa não respondeu. Veja se o serviço está ligado.");
   }

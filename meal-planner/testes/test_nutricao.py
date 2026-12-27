@@ -562,9 +562,31 @@ def test_o_mesmo_em_duas_refeicoes_e_sem_um_item(com_ontem, frase, certo):
     assert [(i["opcoes"][0]["nome"], i["refeicao"]) for i in r["itens"]] == certo and not any(i["duvida"] for i in r["itens"])
 
 
-def test_tirar_o_que_nao_estava_la_pergunta(com_ontem):
-    r = com_ontem.ler("o mesmo de ontem no almoço sem a batata")["itens"]
-    assert len(r) == 3 and [i["pergunta"] for i in r if i["duvida"]] == ['Não achei "batata" no que você quer repetir.']
+FALTOU = "Faltou: {}. Escreva as refeições juntas, assim: o mesmo de ontem no almoço e no jantar."
+
+
+@pytest.mark.parametrize("frase,copiados,pergunta", [
+    ("o mesmo de ontem no almoço sem a batata", ALMOCO, 'Não achei "batata" no que você quer repetir.'),
+    ("o mesmo de ontem no almoço sem o", ALMOCO, 'Não achei "o" no que você quer repetir.'),  # frase pela metade não tira tudo
+    ("o mesmo de ontem no almoço sem arroz e sem feijão", [], "Tirando isso, não sobra nada para repetir."),
+    ("o mesmo de ontem no almoço e jantar", ALMOCO, FALTOU.format("jantar")), ("o mesmo de ontem no café da manhã, almoço e jantar", [], "Não há nada anotado para repetir: café da manhã de 21/12/2026."),
+    ("o mesmo de ontem no almoço e também no jantar", ALMOCO, FALTOU.format("jantar")), ("no almoço e no jantar o mesmo de ontem", JANTAR, FALTOU.format("almoço")),
+    ("o mesmo de ontem no almoço sem o feijão e no jantar", ALMOCO[:1], FALTOU.format("jantar"))])
+def test_copia_pela_metade_pergunta(com_ontem, frase, copiados, pergunta):
+    r = com_ontem.ler(frase)["itens"]
+    assert [i["opcoes"][0]["nome"] for i in r if not i["duvida"]] == copiados and [i["pergunta"] for i in r if i["duvida"]] == [pergunta]
+    assert len({i["refeicao"] for i in r}) == 1  # a pergunta não abre outra refeição na tela
+
+
+def test_cortana_nao_anota_so_uma_das_refeicoes(web, cortana):
+    web.post("/api/registro", json={"data": ONTEM, "itens": [{"codigo": "taco:3", "quantidade": 100, "medida": "g", "refeicao": "almoço"}]})
+    r = cortana.post("/api/registro/frase", json={"texto": "o mesmo de ontem no almoço e jantar"}).json()
+    assert not r["registrado"] and [i["pergunta"] for i in r["perguntas"]] == [FALTOU.format("jantar")] and r["entendi"][0]["alimento"] == ALMOCO[0]
+
+
+def test_a_tela_recebe_os_horarios_das_refeicoes(web):
+    horarios = web.get("/api/opcoes-de-campos").json()["horarios"]
+    assert horarios[0] == ["04:00", "ceia"] and horarios[3] == ["15:00", "almoço"] and horarios == sorted(horarios)
 
 
 # --- a área Alimentos
