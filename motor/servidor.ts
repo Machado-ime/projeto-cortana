@@ -231,7 +231,7 @@ export function criarMotor({
     if (!atual) aberto?.preparar(chaveDaVez(), (controle) => opcoes(controle, false, sessaoDaVez()));
   }
 
-  function opcoes(controle: AbortController, automatico: boolean, sessao = conversa.sessao): Options {
+  function opcoes(controle: AbortController, automatico: boolean, sessao: string | undefined): Options {
     const investigar = async (recebida: string) => {
       const pergunta = limpar(recebida);
       // Um arquivo malicioso poderia tentar levar dados embora dentro da pergunta.
@@ -279,7 +279,7 @@ export function criarMotor({
       if (comecou || controle.signal.aborted) throw erro;
       console.warn(`O Claude antecipado não serviu: ${(erro as Error).message}`);
     }
-    if (!comecou && !controle.signal.aborted) yield* motor({ prompt: prompt(), options: opcoes(controle, automatico) });
+    if (!comecou && !controle.signal.aborted) yield* motor({ prompt: prompt(), options: opcoes(controle, automatico, conversa.sessao) });
   }
 
   async function conversar(texto: string, automatico = false, anexo?: Anexo): Promise<boolean> {

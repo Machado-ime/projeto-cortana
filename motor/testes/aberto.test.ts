@@ -1,6 +1,6 @@
 // O Claude aberto antes da mensagem, com um Claude de mentira.
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { test } from "node:test";
 import { ClaudeAberto } from "../aberto.ts";
@@ -25,8 +25,8 @@ function deMentira(quebra: "" | "ao abrir" | "ao responder" = "") {
   return { v, abrir: abrir as any, motor: motor as any };
 }
 let n = 0;
-function ligar(quebra: Parameters<typeof deMentira>[0] = "") {
-  const m = deMentira(quebra), dados = `${pasta}/${n++}/`;
+function ligar(quebra: Parameters<typeof deMentira>[0] = "", dados = `${pasta}/${n++}/`) {
+  const m = deMentira(quebra);
   const c = criarMotor({ portas: [], dados, motor: m.motor, abrir: m.abrir, mealPlanner: "/nao-existe", transcricao: { transcrever: async () => "" }, openproject: new OpenProject({ arquivo: "/nao-existe" }) });
   return { ...m, c, dados, dizer: async (t: string) => { await c.receber(`msg-${n++}-x`, t); return c.estado().mensagens.at(-1)!.texto; } };
 }
@@ -40,6 +40,17 @@ test("usa o que já estava aberto, uma vez só, na mesma sessão", async () => {
   c.preparar();
   assert.equal(v.abertos[1].resume, "s1");
   assert.equal(v.frios, 1);
+});
+
+test("depois de 4 horas parada ou de 30 pedidos, o que fica aberto não continua a sessão antiga", async () => {
+  for (const velha of [{ pedidos: 2, hora: Date.now() - 5 * 3_600_000 }, { pedidos: 30, hora: Date.now() }]) {
+    const dados = `${pasta}/${n++}/`, antigas = [{ id: "a", de: "voce", texto: "oi", hora: velha.hora }, { id: "b", de: "cortana", texto: "Só leio a agenda.", hora: velha.hora }];
+    mkdirSync(dados); writeFileSync(`${dados}conversa.json`, JSON.stringify({ sessao: "antiga", pedidos: velha.pedidos, mensagens: antigas }));
+    const { v, c, dizer } = ligar("", dados);
+    c.preparar();
+    assert.equal(v.abertos[0].resume, undefined);
+    assert.equal(await dizer("e agora?"), "antecipada");
+  }
 });
 
 test("se o perfil mudou no meio, descarta e abre com o perfil novo", async () => {
