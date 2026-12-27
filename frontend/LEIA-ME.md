@@ -75,6 +75,7 @@ A Cortana fala a resposta quando termina de escrever, com voz gerada neste compu
 - **Parar a fala** cala na hora; **Ouvir de novo** recomeça. Abrir o microfone ou enviar outra mensagem também cala.
 - **Voz ligada / Voz desligada**, no topo, vale para as próximas respostas e fica lembrado.
 - Código, links longos e o fim de respostas compridas ficam só na tela.
+- No Android, a página não pede o cancelamento de eco do microfone: ele poria o telefone em modo de chamada, e a fala não sairia pelo alto-falante. Por isso, interromper a fala chamando pelo nome pode falhar ali; use **Parar a fala**.
 
 ## Como as peças se encaixam
 

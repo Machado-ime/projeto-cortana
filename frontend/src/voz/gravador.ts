@@ -44,10 +44,17 @@ async function acordar(contexto: AudioContext, aoEsperarToque: () => void): Prom
   });
 }
 
+/**
+ * No Android, o cancelamento de eco do sistema põe o telefone em modo de chamada enquanto o
+ * microfone está aberto, e a fala da Cortana deixa de sair pelo alto-falante. Sem ele, o som
+ * segue como música. Ruído e volume continuam tratados, pelo próprio navegador.
+ */
+export const ajustesDoMicrofone = (navegador: string): MediaTrackConstraints => ({ channelCount: 1, echoCancellation: !/android/i.test(navegador), noiseSuppression: true, autoGainControl: true });
+
 /** Abre o microfone e entrega o som aos pedaços. Devolve como soltá-lo. */
 export async function abrirMicrofone(aoOuvir: (parte: Float32Array) => void, aoPerder: () => void, aoEsperarToque: () => void = () => {}): Promise<{ soltar: () => void; nome: string }> {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("sem microfone");
-  const fluxo = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  const fluxo = await navigator.mediaDevices.getUserMedia({ audio: ajustesDoMicrofone(navigator.userAgent) });
   let contexto: AudioContext | undefined;
   const soltar = () => {
     for (const t of fluxo.getTracks()) { t.onended = null; t.stop(); }

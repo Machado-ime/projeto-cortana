@@ -2,7 +2,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { atender, conferirWav, limpar, pedidoDaPagina, Whisper } from "../servidor/transcricao";
-import { montarWav } from "../src/voz/gravador";
+import { ajustesDoMicrofone, montarWav } from "../src/voz/gravador";
 
 const wav = async (segundos: number) => Buffer.from(await montarWav([new Float32Array(segundos * 16_000).fill(0.5)]).arrayBuffer());
 
@@ -10,6 +10,10 @@ describe("voz", () => {
   it("o WAV gravado pela página é aceito pelo adaptador", async () => {
     expect(conferirWav(await wav(1.5))).toBe(1.5);
     expect(Buffer.from(await montarWav([new Float32Array([2, -2])]).arrayBuffer()).readInt16LE(44)).toBe(32767); // sem estourar
+  });
+  it("no Android, não pede o cancelamento de eco, que poria o telefone em modo de chamada", () => {
+    expect(ajustesDoMicrofone("Mozilla/5.0 (Linux; Android 10; K) Chrome/143.0.0.0 Mobile")).toMatchObject({ echoCancellation: false, noiseSuppression: true, autoGainControl: true });
+    expect(ajustesDoMicrofone("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/143.0.0.0").echoCancellation).toBe(true);
   });
   it("recusa formatos errados e gravações longas demais", async () => {
     const taxa = await wav(1); taxa.writeUInt32LE(44_100, 24);
