@@ -38,6 +38,7 @@ import { pesquisar } from "./pesquisa.ts";
 import { ACOES, ATIVIDADES_DO_ROTEIRO, ferramentasDoRoteiro, Roteiros, tituloDoPedido } from "./roteiro.ts";
 import { avisosDoPlano, lerPlano, type Plano } from "./plano.ts";
 import { mostrarNutricao } from "./nutricao.ts";
+import { criarFicha, criarLeitor } from "./nutricionista.ts";
 import { Anotador, lerRefeicoes, nutricaoNoAr } from "./refeicoes.ts";
 import { arrumarSemana, Despertador, SEMANA, temFalha } from "./resumo.ts";
 import { Sistema } from "./sistema.ts";
@@ -177,7 +178,8 @@ export function criarMotor({
   const aprovacoes = new Aprovacoes(avisar);
   const memoria = new Memoria(`${dados}perfil.md`, aprovacoes);
   const anexos = new Anexos(`${dados}anexos/`);
-  const guardaMeal = criarGuardaDoMealPlanner(aprovacoes, () => !!conversa.comAnexo);
+  const lerRefeicao = criarLeitor(() => base(), motor);
+  const guardaMeal = criarGuardaDoMealPlanner(aprovacoes, () => !!conversa.comAnexo, lerRefeicao);
   const dia = new Dia();
   const roteiros = new Roteiros(dados, dia);
   const anotador = new Anotador();
@@ -570,6 +572,13 @@ export function criarMotor({
     }
     if (req.method === "GET" && caminho === "/motor/projetos") return entregar(roteiros.projetos() ?? null);
     if (req.method === "GET" && caminho === "/motor/ligacoes") return entregar(await ligacoes());
+    if (caminho === "/nutricao/agente") { // a frase vira ficha pelo agente; o resto da Nutrição só passa adiante
+      if (req.method !== "POST" || !origin || req.headers["content-type"] !== "application/json") return fim(403, "Pedido recusado.");
+      const { texto, data, refeicao } = await corpo(req, 20_000);
+      if (typeof texto !== "string" || !texto.trim() || texto.length > 2000) return fim(400, "Escreva o que você comeu, em até 2.000 letras.");
+      const r = await criarFicha({ texto, data: data ? String(data) : null, refeicao: refeicao ? String(refeicao) : null }, lerRefeicao);
+      return void res.writeHead(r.codigo, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(r.corpo));
+    }
     if (/^\/nutricao(\/|$)/.test(caminho)) return mostrarNutricao(req, res);
     if (caminho === "/voz/fala") return falar(req, res);
     if (req.method === "GET" && caminho.startsWith("/voz/ativacao/")) {

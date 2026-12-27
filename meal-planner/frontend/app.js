@@ -1,6 +1,6 @@
 // As telas de planejamento, receitas, despensa e compras. Só mostra e envia: toda conta e toda regra ficam no servidor.
 import { ABAS, CAMPOS, HOJE, abrir, acao, api, atualizar, botao, cabeca, campo, confirmar, dia, diaCurto, entrada, fechar, h, ir, ler, lerNum, maiuscula, marca, mostrar, navegar, num, plural, qtd, reais, recado, seletor, somar, talvez } from "./base.js";
-import { alimentos, alimentosBasicos, nutrientesDaReceita, quantia } from "./alimentos.js";
+import { alimentos, nutrientesDaReceita, quantia } from "./alimentos.js";
 import { adicionar, areaAlimentos, montar } from "./cartoes.js";
 import { foto } from "./fotos.js";
 import { registro } from "./registro.js";
@@ -78,8 +78,8 @@ async function verReceita(id, porcoes) {
       botao("Fechar", fechar)));
 }
 async function receitas() {
-  const [area, basicos, arquivadas] = await Promise.all([areaAlimentos(verReceita), alimentosBasicos(), ler("receitas?arquivadas=true")]);
-  return [area, basicos, arquivadas.length > 0 && h("details", { className: "bloco" }, h("summary", {}, `Receitas arquivadas (${arquivadas.length})`),
+  const [area, arquivadas] = await Promise.all([areaAlimentos(verReceita), ler("receitas?arquivadas=true")]);
+  return [area, arquivadas.length > 0 && h("details", { className: "bloco" }, h("summary", {}, `Receitas arquivadas (${arquivadas.length})`),
     h("ul", { className: "linhas" }, arquivadas.map((r) => h("li", {}, botao(r.nome, () => verReceita(r.id), "nome")))))];
 }
 

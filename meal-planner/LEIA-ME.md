@@ -6,20 +6,30 @@ Registro do que você come, alimentos com nutrientes, metas, planejamento, recei
 
 ## Registrar o que comeu
 
-É a primeira tela. Escreva como falaria e aperte Enter:
+É a primeira tela. Escreva como falaria e aperte Enter, ou toque em **Ditar**, fale e toque em **Terminar**:
 
-> 2 ovos e 1 pão francês com manteiga
+> no café comi 2 ovos e 1 pão francês com manteiga
 
-O programa mostra o alimento, a quantidade e os nutrientes de cada item antes de gravar. Se algo não estiver claro, ele pergunta; nunca chuta em silêncio.
+Cada refeição vira uma **ficha**, com um nome, os alimentos e as quantidades. Ela só entra na conta do dia depois que você aprova:
 
-- **Só o nome** ("banana") também serve: ele sugere a quantidade e você confere.
+| Cor | O que quer dizer |
+|---|---|
+| Laranja | Espera a sua aprovação. Ainda não conta |
+| Verde | Aprovada. Conta no dia |
+| Vermelho | Falta cadastrar um alimento, e a ficha diz qual. Cadastre e toque em **Recarregar**: se ele achar, a ficha fica laranja; se não, continua vermelha |
+
+- **Antes de aprovar,** toque em um alimento para mudar a quantidade ou trocar por outro. Também dá para juntar ou tirar um alimento. Tirar o que falta cadastrar também resolve a ficha vermelha.
+- **Depois de aprovar,** **Reabrir** volta a ficha para laranja e tira da conta.
+- **Quem lê a frase** é um agente de IA, o Claude, quando a tela está dentro da Cortana. Ele só escolhe o alimento e a quantidade; os nutrientes vêm da tabela. Se ele falhar, ou fora da Cortana, a frase é lida por regras mais simples, e **Ditar** não aparece.
+
+- **Só o nome** ("banana") também serve: a ficha sugere a quantidade e você confere.
 - **Refeição e dia na frase** funcionam: "ontem no jantar 1 fatia de pizza".
-- **Repetir na frase:** "o mesmo de ontem no almoço", "o mesmo de ontem no café da manhã e no almoço", "jantei o mesmo do almoço" ou "o mesmo de ontem no almoço sem o feijão". Você confere os itens antes de gravar.
+- **Repetir na frase:** "o mesmo de ontem no almoço", "o mesmo de ontem no café da manhã e no almoço", "jantei o mesmo do almoço" ou "o mesmo de ontem no almoço sem o feijão". Também vira ficha.
 - **Depois da meia-noite,** o que você anotar até as 4h ainda conta no dia anterior.
-- **Alimento errado?** Troque na lista ao lado do nome. O programa aprende a sua escolha.
+- **Alimento errado?** Toque nele na ficha e escolha outro. O programa aprende a sua escolha.
 - **Medida sua** ("1 concha" que pesa 90 g na sua casa): abra o alimento, em **Alimentos**, e guarde a medida. Ela vale no lugar da medida da tabela.
-- **Um toque** repete o que você costuma comer naquela refeição, e **Repetir** copia a refeição de outro dia.
-- Clique em um item para corrigir ou tirar. Todo registro tem **Desfazer**.
+- **Um toque** repete o que você costuma comer naquela refeição, e **Repetir** copia a refeição de outro dia. Esses dois contam na hora, sem ficha.
+- Clique em um item já contado para corrigir ou tirar. Todo registro tem **Desfazer**.
 
 ## Seus alimentos
 
@@ -32,7 +42,7 @@ Em **Receitas > Alimentos** ficam, juntos e com foto, dois tipos de alimento:
 
 O botão **+** de cada cartão põe o alimento em uma refeição **de hoje**, na quantidade que você disser. Dá para desfazer.
 
-Em **Receitas > Alimentos básicos** ficam os alimentos simples que você mais usa: toque em um para registrar. Eles são os mesmos da tabela, sem cópia. Para incluir outro, use **Adicionar alimento** ou, ao abrir um alimento, **Pôr nos básicos**.
+No alto da aba **Alimentos** ficam os **alimentos básicos**, os simples que você mais usa: toque em um para registrar. Eles são os mesmos da tabela, sem cópia. Para incluir outro, use **Adicionar alimento** ou, ao abrir um alimento, **Pôr nos básicos**.
 
 As receitas também entram na busca, por porção. Ao abrir uma receita, dá para ver os nutrientes e a que alimento cada ingrediente foi ligado, e corrigir.
 
@@ -50,7 +60,8 @@ Em **Registro > Definir metas**: mínimo e máximo de calorias, proteína, gordu
 
 No HUD, por exemplo: "comi 2 ovos e 1 pão francês no café", "quanto de proteína já comi hoje?", "quantas calorias tem o cuscuz?", "o que está para vencer?".
 
-- Mudanças importantes aparecem na tela, e só são gravadas quando você clica em **Aprovar**.
+- O que você diz que comeu vira ficha, e você aprova na tela da Nutrição.
+- As outras mudanças importantes aparecem na conversa, e só são gravadas quando você clica em **Aprovar**.
 - Metas, preços, correções do registro e exclusões só mudam na tela da Nutrição.
 
 ## Ligar e desligar
@@ -70,14 +81,15 @@ Os dois serviços (`meal-planner` e `ollama`) ligam sozinhos quando o Ubuntu do 
 
 | Pasta | O que tem |
 |---|---|
-| `backend/` | Registro, alimentos e metas (`nutricao.py`), busca por nome (`alimentos.py`), leitura da frase (`frase.py`), tabela de alimentos (`dados/alimentos.json`), regras do planejamento (`servico.py`), contas (`unidades.py`), restrições (`restricoes.py`), IA (`ia.py`, `ideias.py`), dados (`banco.py`, `formatos.py`), fila (`trabalhos.py`) e rotas (`api.py`) |
-| `frontend/` | A tela, a mesma dentro e fora da Cortana, em HTML, CSS e JavaScript simples, sem etapa de compilação: `registro.js`, `alimentos.js`, o resto em `app.js` e o que é comum em `base.js` |
+| `agente/instrucoes.md` | O que o agente que lê as refeições recebe |
+| `backend/` | Registro, alimentos e metas (`nutricao.py`), fichas (`fichas.py`), pedido e histórico do agente (`agente.py`), busca por nome (`alimentos.py`), leitura da frase (`frase.py`), tabela de alimentos (`dados/alimentos.json`), regras do planejamento (`servico.py`), contas (`unidades.py`), restrições (`restricoes.py`), IA (`ia.py`, `ideias.py`), dados (`banco.py`, `formatos.py`), fila (`trabalhos.py`) e rotas (`api.py`) |
+| `frontend/` | A tela, a mesma dentro e fora da Cortana, em HTML, CSS e JavaScript simples, sem etapa de compilação: `registro.js`, `fichas.js`, `alimentos.js`, o resto em `app.js` e o que é comum em `base.js` |
 | `ponte_mcp/` | Servidor MCP: a porta da Cortana. Só fala com a API |
 | `servicos/`, `meal-planner.sh` | Serviços do sistema e o comando de ligar e desligar |
 | `data/` | Seus dados. Fora do Git |
 | `testes/` | `./meal-planner.sh testar` |
 
-Toda conta é feita por código, no servidor. O registro não usa IA: a frase é lida por regras. A IA local só propõe pratos e escreve o modo de preparo.
+Toda conta é feita por código, no servidor. O agente que lê as refeições só escolhe alimento, medida e quantidade; quem chama ele é a Cortana (`motor/nutricionista.ts`). A IA local só propõe pratos e escreve o modo de preparo.
 
 ## Mais
 

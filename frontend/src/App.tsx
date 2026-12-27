@@ -63,10 +63,13 @@ export function App() {
   const cortana = usarCortana();
   const [editando, setEditando] = useState(false);
   const [voz, setVoz] = useState<EstadoVoz>({ tipo: "inativo" });
+  const [ditando, setDitando] = useState(false); // o microfone está com a Nutrição
   const [modulo, setModulo] = useState<NomeModulo | undefined>(() => grande(localStorage.getItem(PAINEL)));
   const abrir = (m?: NomeModulo) => { setModulo(m); if (grande(m)) localStorage.setItem(PAINEL, m!); else localStorage.removeItem(PAINEL); };
   const [rascunho, setRascunho] = useState<{ texto: string }>(); // o que um botão deixa escrito na conversa
   const fala = usarFala();
+  const { parar: calar } = fala;
+  const ditar = useCallback((sim: boolean) => { if (sim) calar(); setDitando(sim); }, [calar]); // a voz dela entraria no ditado
   const escuta = usarEscuta();
   const notificacoes = usarNotificacoes(cortana.conversa);
   const { conexao } = cortana;
@@ -143,7 +146,7 @@ export function App() {
           <Tarefas cortana={cortana} esfera={esfera} estado={<>{situacao}{ouvir}</>} aoFechar={() => abrir()}
             aoEscrever={(texto) => { setRascunho({ texto }); if (matchMedia("(max-width: 1020px)").matches) abrir(); }} />
         ) : modulo === "nutricao" ? (
-          <Nutricao cortana={cortana} esfera={esfera} estado={<>{situacao}{ouvir}</>} aoFechar={() => abrir()} />
+          <Nutricao cortana={cortana} esfera={esfera} estado={<>{situacao}{ouvir}</>} aoFechar={() => abrir()} aoDitar={ditar} />
         ) : modulo === "saude" ? (
           <Saude cortana={cortana} esfera={esfera} estado={<>{situacao}{ouvir}</>} aoFechar={() => abrir()} />
         ) : (
@@ -158,7 +161,7 @@ export function App() {
         )}
       </main>
 
-      <Conversa cortana={cortana} desatualizada={desatualizada} fala={fala} escuta={escuta} aoEditar={setEditando} aoMudarVoz={setVoz} sinalizando={sinalizando} contar={contar} rascunho={rascunho} obedecer={obedecer} />
+      <Conversa cortana={cortana} desatualizada={desatualizada} fala={fala} escuta={escuta} ditando={ditando} aoEditar={setEditando} aoMudarVoz={setVoz} sinalizando={sinalizando} contar={contar} rascunho={rascunho} obedecer={obedecer} />
     </div>
   );
 }

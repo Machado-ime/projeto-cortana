@@ -6,7 +6,7 @@ import threading
 from datetime import date, datetime
 from pathlib import Path
 
-VERSAO = 4
+VERSAO = 5
 ESQUEMA = """
 CREATE TABLE preferencias (id INTEGER PRIMARY KEY CHECK (id = 1), valor TEXT NOT NULL);
 CREATE TABLE despensa (
@@ -73,6 +73,17 @@ CREATE TABLE metas (
 CREATE TABLE basicos (codigo TEXT PRIMARY KEY, desde TEXT NOT NULL);
 """, 4: """
 CREATE TABLE fotos (codigo TEXT PRIMARY KEY, imagem BLOB NOT NULL, tipo TEXT NOT NULL, mudou_em TEXT NOT NULL);
+""", 5: """
+CREATE TABLE interpretacoes (
+  id INTEGER PRIMARY KEY, quando TEXT NOT NULL, origem TEXT NOT NULL, texto TEXT NOT NULL, data TEXT NOT NULL, refeicao TEXT,
+  sistema TEXT NOT NULL, pergunta TEXT NOT NULL, codigos TEXT NOT NULL,
+  modelo TEXT NOT NULL DEFAULT '', resposta TEXT NOT NULL DEFAULT '', erro TEXT NOT NULL DEFAULT '', ms INTEGER, respondido_em TEXT);
+CREATE TABLE fichas (
+  id INTEGER PRIMARY KEY, criada_em TEXT NOT NULL, data TEXT NOT NULL, refeicao TEXT NOT NULL, nome TEXT NOT NULL, itens TEXT NOT NULL,
+  estado TEXT NOT NULL DEFAULT 'aguardando' CHECK (estado IN ('aguardando','aprovada','excluida')), aprovada_em TEXT,
+  origem TEXT NOT NULL, texto TEXT NOT NULL, por TEXT NOT NULL, interpretacao INTEGER REFERENCES interpretacoes (id));
+CREATE INDEX ficha_data ON fichas (data);
+ALTER TABLE registros ADD COLUMN ficha INTEGER REFERENCES fichas (id);
 """}
 
 

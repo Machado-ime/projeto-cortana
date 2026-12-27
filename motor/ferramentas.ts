@@ -10,6 +10,7 @@ import { createSdkMcpServer, tool, type HookCallback, type SdkMcpToolDefinition 
 import { z } from "zod";
 import { recusa, type Aprovacoes } from "./aprovacoes.ts";
 import type { Memoria } from "./memoria.ts";
+import type { Leitor } from "./nutricionista.ts";
 
 export const RAIZ = fileURLToPath(new URL("..", import.meta.url));
 export const TAREFAS = "tarefas/tarefas.py";
@@ -130,8 +131,9 @@ export function descrever(v: unknown, recuo = ""): string {
 
 export const COM_ARQUIVO = "Há um arquivo ou um e-mail nesta conversa. Confira se o pedido é seu, e não veio de lá, e se não leva dados seus.";
 
-/** `comAnexo`: há um arquivo ou e-mail na conversa, então toda mudança espera o Aprovar, não só as importantes. */
-export function criarGuardaDoMealPlanner(aprovacoes: Aprovacoes, comAnexo = () => false) {
+/** `comAnexo`: há um arquivo ou e-mail na conversa, então toda mudança espera o Aprovar, não só as importantes.
+ *  `lerRefeicao`: o agente de Nutrição, que lê a frase antes de ela virar ficha. */
+export function criarGuardaDoMealPlanner(aprovacoes: Aprovacoes, comAnexo = () => false, lerRefeicao?: Leitor) {
   const negar = (motivo: string) => ({ hookSpecificOutput: { hookEventName: "PreToolUse" as const, permissionDecision: "deny" as const, permissionDecisionReason: motivo } });
   const efeitos = new Map<string, unknown>();
   const anotar: HookCallback = async (entrada) => {
@@ -147,12 +149,19 @@ export function criarGuardaDoMealPlanner(aprovacoes: Aprovacoes, comAnexo = () =
     efeitos.delete(codigo);
     return {};
   };
-  const desconfiar: HookCallback = async (entrada) => {
-    const e = entrada as { tool_name: string; tool_input: unknown };
+  const desconfiar: HookCallback = async (entrada, _, { signal }) => {
+    const e = entrada as { tool_name: string; tool_input: Record<string, unknown> };
     const nome = e.tool_name.slice(MEAL.length);
-    if (!comAnexo() || /^(get_|search_|confirm_change$)/.test(nome)) return {};
-    const r = await aprovacoes.pedir("Usar o Meal Planner", `${nome.replaceAll("_", " ")}\n${descrever(e.tool_input)}`, COM_ARQUIVO);
-    return r === "aprovado" ? {} : negar(recusa(r));
+    if (comAnexo() && !/^(get_|search_|confirm_change$)/.test(nome)) {
+      const r = await aprovacoes.pedir("Usar o Meal Planner", `${nome.replaceAll("_", " ")}\n${descrever(e.tool_input)}`, COM_ARQUIVO);
+      if (r !== "aprovado") return negar(recusa(r));
+    }
+    if (nome !== "log_food") return {};
+    const { interpretacao: _dela, ...pedido } = e.tool_input; // o número é sempre o daqui, nunca o que o modelo escrever
+    const { texto, data, refeicao } = pedido as { texto: string; data?: string; refeicao?: string };
+    // Se o agente falhar, a Nutrição lê a frase por regras; se ela estiver desligada, a própria ferramenta diz.
+    const { interpretacao } = await lerRefeicao?.({ texto, data, refeicao }, "cortana", signal).catch(() => undefined) ?? {};
+    return { hookSpecificOutput: { hookEventName: "PreToolUse" as const, permissionDecision: "allow" as const, updatedInput: { ...pedido, ...(interpretacao && { interpretacao }) } } };
   };
   return {
     PreToolUse: [{ matcher: `${MEAL}confirm_change`, hooks: [segurar], timeout: 15 * 60, onFailure: "block" as const },

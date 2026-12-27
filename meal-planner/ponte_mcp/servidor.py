@@ -18,7 +18,7 @@ from backend.unidades import n_texto
 
 INSTRUCOES = """Meal Planner, que na tela se chama Nutrição: registro do que o usuário comeu, alimentos e nutrientes, metas, preferências, despensa, receitas, planejamento e lista de mercado. Ele é a única fonte desses dados: consulte sempre as ferramentas, não guarde cópia na memória e não refaça as contas.
 Regras:
-- O que o usuário já comeu vai para log_food, com a frase dele. Planejar é outra coisa: save_meal_plan.
+- O que o usuário já comeu vai para log_food, com a frase dele. Isso cria uma ficha, que só conta depois que ele a aprova na tela, em Nutrição. Planejar é outra coisa: save_meal_plan.
 - Nutrientes só os que as ferramentas trouxerem. "Sem valor" não é zero, e "pelo menos" quer dizer que falta somar algum item: diga isso. Nunca estime.
 - Alterações importantes devolvem "precisa_confirmar", um código e o efeito previsto, e NADA foi gravado. Mostre o efeito ao usuário, espere a resposta dele em outra mensagem e só então chame confirm_change. Nunca confirme por conta própria nem na mesma resposta.
 - Opções e semanas geradas são propostas. Só save_meal_plan, depois de confirmada, vira planejamento.
@@ -129,10 +129,11 @@ def _metas(metas: list[dict]) -> list[str]:
     return [f'{NUTRIENTES[m["nutriente"]][0]}: {m["texto"]}' for m in metas]
 
 
-def _anotado(r: dict, avisos: list[str]) -> dict:
-    """Vai inteiro para o pedido de aprovação na tela: por isso em frases."""
-    return _sem({"dia": "/".join(reversed(r["data"].split("-"))), "comeu": [f'{i["refeicao"].capitalize()}: {_comido(i)}' for i in r["itens"]], "atenção": avisos,
-                 "o_dia_fica_com": _valores(r["total_do_dia"]), "metas": _metas(r["metas"])})
+def _ficha(f: dict) -> dict:
+    """Uma ficha à espera. Laranja: falta aprovar. Vermelha: um alimento não está cadastrado."""
+    itens = [f'{i["alimento"]["nome"]}, {i["quanto"]}' if i["valores"] else i["pergunta"] for i in f["itens"]]
+    return _sem({"nome": f["nome"], "refeicao": f["refeicao"], "dia": f["data"], "cor": f["cor"], "itens": itens, "nao_cadastrados": f["faltando"],
+                 "confira": [i["pergunta"] for i in f["itens"] if i["valores"] and i["pergunta"]], "se_aprovar_conta": _valores(f["total"]) if f["total"] else None})
 
 
 def _alimento(a: dict) -> dict:
@@ -230,7 +231,8 @@ def get_food_log(data: Annotated[Data | None, Field(description="Vazio é hoje")
     """O que o usuário comeu em um dia, com calorias, proteína, gordura, carboidrato e fibra, e quanto falta ou passou das metas dele."""
     d = api("GET", "registro", data=data)
     refeicoes = {r["refeicao"]: _sem({"itens": [_comido(i) for i in r["itens"]], "metas": _metas(r["metas"])}) for r in d["refeicoes"] if r["itens"] or r["metas"]}
-    return _sem({"data": d["data"], "refeicoes": refeicoes or None, "total": _valores(d["total"]) if d["itens"] else "nada anotado", "metas": _metas(d["metas"])})
+    return _sem({"data": d["data"], "refeicoes": refeicoes or None, "total": _valores(d["total"]) if d["itens"] else "nada anotado", "metas": _metas(d["metas"]),
+                 "esperando_aprovacao_e_fora_do_total": [_ficha(f) for f in d["fichas"] if f["estado"] == "aguardando"]})
 
 
 @mcp.tool(annotations=LEITURA)
@@ -261,13 +263,12 @@ def generate_weekly_plan(pedido: Annotated[str, Field(max_length=400)] = "", ref
 
 # --- alterações ------------------------------------------------------------------------
 @mcp.tool(annotations=ESCRITA)
-def log_food(texto: Annotated[str, Field(min_length=1, max_length=600, description='O que ele comeu, nas palavras dele: "2 ovos e 1 pão francês com manteiga"')],
-             refeicao: Annotated[Tipo | None, Field(description="Só se ele disser; vazio usa a hora de agora")] = None, data: Annotated[Data | None, Field(description="Vazio é hoje")] = None) -> dict:
-    """Anota o que o usuário comeu ou bebeu. Exige confirm_change. Se algo ficar em dúvida, voltam perguntas e nada é gravado: pergunte a ele e chame de novo com a frase inteira, já com a resposta. Não chute quantidade nem alimento. Entende "o mesmo de ontem no almoço": passe assim, sem listar os alimentos. Até as 4h, hoje ainda é o dia anterior."""
-    d = api("POST", "registro/frase", {"texto": texto, "refeicao": refeicao, "data": data})
-    if "perguntas" in d:
-        return _sem({"gravado": False, "perguntas": d["perguntas"], "entendi": d["entendi"]}) if d["perguntas"] else {"gravado": False, "instrucao": "Não achei nenhum alimento na frase."}
-    return _confirmacao(d, lambda x: _anotado(x, d.get("avisos", [])))
+def log_food(texto: Annotated[str, Field(min_length=1, max_length=2000, description='O que ele comeu, nas palavras dele, sem resumir nem completar: "2 ovos e 1 pão francês com manteiga"')],
+             refeicao: Annotated[Tipo | None, Field(description="Só se ele disser; vazio usa a hora de agora")] = None, data: Annotated[Data | None, Field(description="Vazio é hoje")] = None,
+             interpretacao: Annotated[int | None, Field(description="Deixe vazio: o programa preenche")] = None) -> dict:
+    """Cria uma ficha com o que o usuário comeu ou bebeu. Ela ainda NÃO conta: espera a aprovação dele na tela, em Nutrição, onde ele também corrige e completa. Não precisa de confirm_change. Diga em uma linha o que entrou e o que falta (quantidade, ou alimento sem cadastro). Se ele corrigir por aqui, a correção é na tela: não chame de novo, para não repetir a ficha. Entende "o mesmo de ontem no almoço": passe assim, sem listar os alimentos. Até as 4h, hoje ainda é o dia anterior."""
+    d = api("POST", "fichas", {"interpretacao": interpretacao} if interpretacao else {"texto": texto, "refeicao": refeicao, "data": data})
+    return _sem({"contou": False, "fichas": [_ficha(f) for f in d["fichas"]], "notas": d["notas"], "falta": "ele aprovar na tela, em Nutrição"})
 
 
 @mcp.tool(annotations=ESCRITA)

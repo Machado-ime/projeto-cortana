@@ -6,10 +6,11 @@ Feito em 22/12/2026, só com dados inventados.
 
 | Grupo | Resultado |
 |---|---|
-| Testes automáticos | 225 passando no total (em 26/12/2026), 147 deles da Nutrição: tabela, busca, leitura de frases, registro, totais com valor faltando, alimentos do rótulo, medidas, receitas montadas, fotos, metas, permissões, exportação, conversão do banco antigo e as ferramentas da Cortana |
+| Testes automáticos | 241 passando no total (em 27/12/2026), 16 deles das fichas e do agente. Cobrem: tabela, busca, leitura de frases, registro, totais com valor faltando, alimentos do rótulo, medidas, receitas montadas, fotos, metas, permissões, exportação, conversão do banco antigo e as ferramentas da Cortana |
 | Leitura de frases | 137 frases escritas de jeitos diferentes. O que o programa não entende vira pergunta. Cada uma leva menos de 150 ms |
 | Tabela | 597 linhas da TACO comparadas com o PDF: iguais |
 | Tela | Conferida em um navegador automático, em tamanho de computador e de celular: registrar por frase, resolver dúvidas, cadastrar pelo rótulo, corrigir, desfazer, metas, receita com nutrientes. As nove abas abrem sem erro |
+| Fichas e agente | Em 27/12/2026, com dados inventados. O Claude de verdade leu 11 frases, entre elas uma correção no meio ("dois ovos, não, três"), duas refeições juntas e uma ordem escondida no texto: escolhas sensatas, em 2 a 8 segundos cada. Em um navegador automático, em tamanho de computador e de celular, dentro da Cortana: ditar, ficha vermelha, cadastrar, recarregar, laranja, mudar a quantidade, aprovar, reabrir, excluir e desfazer. O banco da versão anterior foi convertido, e voltou, sem perder o registro. **Não testado:** ditar com a voz de verdade (o microfone e a transcrição foram simulados), um telefone real e "comi…" dito na conversa com a Cortana |
 | "O mesmo de ontem" e a virada às 4h | Em 26/12/2026, em um navegador automático e com dados inventados, em tamanho de computador e de celular, na página separada e pelo endereço dela na Cortana: copiar uma refeição, trocar a refeição pela lista, tirar um item, gravar e desfazer. A virada foi conferida com o relógio do programa em 1h |
 | Área Alimentos | Em 26/12/2026, em um navegador automático e com dados inventados, em tamanho de computador e de celular, na página separada e dentro da Cortana, e com o relógio à 1h: cadastrar um pronto com foto, montar uma receita, conferir a soma, filtrar, adicionar ao dia pelo +, desfazer, editar e tirar a foto. Receita antiga, com ingredientes escritos, continua inteira depois de editada. Um banco feito pela versão anterior foi convertido sem perder nada. **Não testado em um telefone real**, nem com foto tirada na hora |
 | Dentro da Cortana | Em 26/12/2026, as nove abas foram usadas do começo ao fim no centro da tela dela, em tamanho de computador e de celular: 135 conferências em um navegador automático, com dados inventados. Também com a Nutrição desligada e por um telefone de mentira, com e sem autorização. **Não testado em um telefone real** |
@@ -19,7 +20,8 @@ De passagem, corrigi um erro antigo da tela: abrir e salvar um item de "1.500 g"
 
 **Limitações do registro**
 
-- A frase é lida por regras, sem IA. Jeitos muito diferentes de escrever podem virar pergunta ou precisar de ajuste na lista.
+- O agente pode errar o alimento ou a quantidade: por isso cada ficha espera a sua aprovação. Fora da Cortana, em Tarefas ou se ele falhar, a frase é lida por regras, que entendem menos jeitos de falar.
+- O agente usa o mesmo plano do Claude que a Cortana, e precisa de internet.
 - Medidas caseiras são médias. O resultado é uma estimativa, não uma pesagem ([o que é aproximado](FONTES.md)).
 - Produto de marca precisa ser cadastrado uma vez, pelo rótulo. Não há consulta à internet nem código de barras.
 - No celular, a tela abre só por dentro da Cortana, em um aparelho autorizado.

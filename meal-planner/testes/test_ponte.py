@@ -24,26 +24,25 @@ def test_ferramentas_e_refeicoes():
     assert "colação" in str(ferramentas["create_recipe"].input_schema) and "ceia" in str(ferramentas["log_food"].input_schema)
 
 
-def test_registra_so_depois_de_confirmar(ponte, web):
+def test_cria_ficha_que_so_conta_aprovada(ponte, web):
     r = ponte.log_food("2 ovos e 1 pão francês fresquinho", refeicao="café da manhã")
-    assert r["precisa_confirmar"] and not r["gravado"]
-    assert r["efeito_previsto"] == {
-        "dia": "22/12/2026", "comeu": ["Café da manhã: Ovo cozido, 2 unidades (90 g): 131 kcal, 12 g de proteína, 8,6 g de gordura",
-                                       "Café da manhã: Pão francês, 1 unidade (50 g): 150 kcal, 4 g de proteína, 1,6 g de gordura"],
-        "atenção": ['Em "1 pão francês fresquinho", não considerei "fresquinho".'],
-        "o_dia_fica_com": "281 kcal, 16 g de proteína, 10 g de gordura, 30 g de carboidrato, 1,1 g de fibra"}
-    assert ponte.get_food_log() == {"data": "2026-12-22", "total": "nada anotado"}
-    assert ponte.confirm_change(r["codigo"]) == {"gravado": True}
+    assert r == {"contou": False, "falta": "ele aprovar na tela, em Nutrição", "fichas": [{
+        "nome": "Ovo cozido e pão francês", "refeicao": "café da manhã", "dia": "2026-12-22", "cor": "laranja", "itens": ["Ovo cozido, 2 unidades (90 g)", "Pão francês, 1 unidade (50 g)"],
+        "se_aprovar_conta": "281 kcal, 16 g de proteína, 10 g de gordura, 30 g de carboidrato, 1,1 g de fibra"}]}
+    d = ponte.get_food_log()
+    assert d["total"] == "nada anotado" and "refeicoes" not in d and d["esperando_aprovacao_e_fora_do_total"] == r["fichas"]
+    web.post(f'/api/fichas/{web.get("/api/registro").json()["fichas"][0]["id"]}/aprovar')
     web.put("/api/metas", json={"metas": [{"nutriente": "proteina", "minimo": 120}, {"refeicao": "almoço", "nutriente": "kcal", "maximo": 700}]})
     d = ponte.get_food_log()
     assert d["refeicoes"]["café da manhã"]["itens"][1].startswith("Pão francês, 1 unidade (50 g)") and d["metas"] == ["proteína: faltam 104 g"]
-    assert d["refeicoes"]["almoço"] == {"metas": ["calorias: restam 700 kcal"]}
+    assert d["refeicoes"]["almoço"] == {"metas": ["calorias: restam 700 kcal"]} and "esperando_aprovacao_e_fora_do_total" not in d
 
 
-def test_duvida_vira_pergunta(ponte, web):
-    r = ponte.log_food("1 whey e arroz")
-    assert not r["gravado"] and [p["trecho"] for p in r["perguntas"]] == ["1 whey", "arroz"] and "codigo" not in r
-    assert ponte.log_food("hoje") == {"gravado": False, "instrucao": "Não achei nenhum alimento na frase."}
+def test_o_que_falta_aparece_na_ficha(ponte, web):
+    f, = ponte.log_food("1 whey e arroz")["fichas"]
+    assert f["cor"] == "vermelha" and f["nao_cadastrados"] == ["whey"] and f["itens"] == ['"whey" não está cadastrado.', "Quanto de Arroz branco cozido?"]
+    with pytest.raises(ToolError, match="Não achei nenhum alimento"):
+        ponte.log_food("hoje")
     assert web.get("/api/registro").json()["itens"] == 0
 
 
@@ -53,7 +52,7 @@ def test_cadastra_sem_inventar(ponte):
                                     "medidas": "1 scoop = 30 g, 1 porção = 30 g", "fonte": "Cadastrado por você"}
     ponte.confirm_change(r["codigo"])
     assert ponte.search_foods("whey")["alimentos"][0]["marca"] == "X"
-    assert ponte.log_food("1 whey")["efeito_previsto"]["o_dia_fica_com"].startswith("120 kcal, 24 g de proteína, pelo menos 0 g de gordura")
+    assert ponte.log_food("1 whey")["fichas"][0]["se_aprovar_conta"].startswith("120 kcal, 24 g de proteína, pelo menos 0 g de gordura")
     assert "nada parecido" in ponte.search_foods("xyzxyz")["alimentos"]
     with pytest.raises(ToolError, match="Você já tem"):
         ponte.add_food("Whey", 30, marca="X", kcal=1)

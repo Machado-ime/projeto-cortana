@@ -16,9 +16,9 @@ const PARADA = 3_600_000; // sem conversa há mais que isto, ela sugere por onde
 const SO_O_ARQUIVO = "Olhe este arquivo e me diga o que importa nele.";
 const comMouse = matchMedia("(pointer: fine)").matches; // no telefone, focar o campo abre o teclado
 
-type Props = { cortana: Cortana; desatualizada: boolean; fala: Fala; escuta: Escuta; aoEditar: (editando: boolean) => void; aoMudarVoz: (estado: EstadoVoz) => void; sinalizando: boolean; contar: () => void; rascunho?: { texto: string }; obedecer: (c: Comando) => boolean | string };
+type Props = { cortana: Cortana; desatualizada: boolean; fala: Fala; escuta: Escuta; ditando: boolean; aoEditar: (editando: boolean) => void; aoMudarVoz: (estado: EstadoVoz) => void; sinalizando: boolean; contar: () => void; rascunho?: { texto: string }; obedecer: (c: Comando) => boolean | string };
 
-export function Conversa({ cortana, desatualizada, fala, escuta, aoEditar, aoMudarVoz, sinalizando, contar, rascunho, obedecer }: Props) {
+export function Conversa({ cortana, desatualizada, fala, escuta, ditando, aoEditar, aoMudarVoz, sinalizando, contar, rascunho, obedecer }: Props) {
   const { conversa, conexao, ativa, falha } = cortana;
   const [texto, setTexto] = useState(() => localStorage.getItem(RASCUNHO) ?? "");
   const [aviso, setAviso] = useState<string>();
@@ -138,13 +138,13 @@ export function Conversa({ cortana, desatualizada, fala, escuta, aoEditar, aoMud
   // A escuta para enquanto ela pensa, fala ou o microfone tem outro uso. Assim,
   // a voz da própria Cortana não a chama.
   const { pausar, entregarPara, seguir } = escuta;
-  const emUso = !["inativo", "erro", "duvida"].includes(voz.estado.tipo) || ["preparando", "falando"].includes(fala.estado.tipo);
+  const emUso = ditando || !["inativo", "erro", "duvida"].includes(voz.estado.tipo) || ["preparando", "falando"].includes(fala.estado.tipo);
   const livre = conectada && conversa.carregada && !ativa && !conversa.pendentes.some((p) => !p.erro) && !emUso;
   // Enquanto ela fala, só o nome é ouvido, para interromper. Se o texto dela traz o
   // próprio nome, nem isso: a voz sintetizada se chamaria.
   const falando = fala.estado.tipo === "falando" ? fala.estado.id : undefined;
   const textoFalado = falando === "avisos" ? conversa.avisos.map((a) => a.texto).join(" ") : conversa.mensagens.find((m) => m.id === falando)?.texto;
-  const interrompivel = falando !== undefined && conectada && !ativa && ["inativo", "erro", "duvida"].includes(voz.estado.tipo) && !!textoFalado && !/cortana/i.test(textoFalado);
+  const interrompivel = falando !== undefined && conectada && !ativa && !ditando && ["inativo", "erro", "duvida"].includes(voz.estado.tipo) && !!textoFalado && !/cortana/i.test(textoFalado);
   const pausa = livre ? false : interrompivel ? "nome" : true;
   useEffect(() => pausar(pausa), [pausa, pausar]);
   useEffect(() => entregarPara(voz.receber, fala.parar), [voz.receber, fala.parar, entregarPara]);
@@ -197,7 +197,7 @@ export function Conversa({ cortana, desatualizada, fala, escuta, aoEditar, aoMud
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (!e.repeat) enviar(); }
             if (e.key === "ArrowUp" && !texto && minha) { e.preventDefault(); setTexto(minha); }
           }} />
-        {!(ativa && podeEnviar) && <Microfone voz={voz} aoIniciar={() => { escuta.cancelar(); fala.preparar(); }} podeIniciar={conectada && conversa.carregada && !ativa} />}
+        {!(ativa && podeEnviar) && <Microfone voz={voz} aoIniciar={() => { escuta.cancelar(); fala.preparar(); }} podeIniciar={conectada && conversa.carregada && !ativa && !ditando} />}
         {ativa && <button type="button" className="parar" disabled={!conectada} onClick={() => void cortana.parar()}>Parar</button>}
         {!(ativa && !podeEnviar) && <button type="button" disabled={!podeEnviar} onClick={enviar}>Enviar</button>}
       </div>

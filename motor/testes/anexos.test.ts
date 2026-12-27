@@ -71,9 +71,9 @@ test("com arquivo na conversa, toda mudança no Meal Planner espera o Aprovar", 
   const a: InstanceType<typeof Aprovacoes> = new Aprovacoes(() => { for (const p of a.lista()) queueMicrotask(() => a.encerrar(p.id, "negado")); });
   const g = criarGuardaDoMealPlanner(a, () => comAnexo);
   const decisao = async (nome: string) => ((await g.PreToolUse[1].hooks[0]({ tool_name: `mcp__meal-planner__${nome}`, tool_input: { texto: "2 ovos" } } as never, "t", {} as never)) as any).hookSpecificOutput?.permissionDecision;
-  assert.equal(await decisao("log_food"), undefined);
+  assert.deepEqual([await decisao("log_food"), await decisao("add_food")], ["allow", undefined]);
   comAnexo = true;
-  assert.deepEqual([await decisao("log_food"), await decisao("get_food_log"), await decisao("search_foods")], ["deny", undefined, undefined]);
+  assert.deepEqual([await decisao("log_food"), await decisao("add_food"), await decisao("get_food_log"), await decisao("search_foods")], ["deny", "deny", undefined, undefined]);
 });
 
 // ---------- o servidor, com um Claude de mentira ----------

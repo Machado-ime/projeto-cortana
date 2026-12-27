@@ -16,8 +16,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import config, formatos
+from .agente import Agente
 from .alimentos import NUTRIENTES
 from .banco import Banco, ErroRegra
+from .fichas import Fichas
 from .ia import MAXIMO, MINIMO, Cozinheiro, Ollama
 from .nutricao import FOTO_MAXIMA, HORARIOS, Nutricao, conferir_rotulo
 from .servico import DIAS, TIPOS, Planner
@@ -206,6 +208,43 @@ class Frase(Entrada):
     escolhas: dict[Annotated[str, Field(max_length=120)], Codigo] = Field(default_factory=dict, max_length=40)
 
 
+class PedidoAoAgente(Entrada):
+    texto: Annotated[str, Field(min_length=1, max_length=2000)]
+    data: Data | None = None
+    refeicao: Tipo | None = None
+
+
+class RespostaDoAgente(Entrada):
+    resposta: Annotated[str, Field(max_length=60_000)] = ""
+    modelo: Annotated[str, Field(max_length=80)]
+    ms: Annotated[int, Field(ge=0)]
+    erro: Annotated[str, Field(max_length=300)] = ""
+
+
+class NovaFicha(Entrada):
+    """A frase, lida por regras, ou o número de uma leitura do agente."""
+    texto: Annotated[str, Field(min_length=1, max_length=2000)] | None = None
+    data: Data | None = None
+    refeicao: Tipo | None = None
+    interpretacao: int | None = None
+
+
+class MudaFicha(Entrada):
+    nome: Annotated[str, Field(min_length=1, max_length=60)] | None = None
+    refeicao: Tipo | None = None
+    data: Data | None = None
+
+
+class MudaItemDaFicha(Entrada):
+    codigo: Codigo | None = None
+    quantidade: Qtd | None = None
+    medida: Medida | None = None
+
+
+class ItemDaFicha(Entrada):
+    codigo: Codigo
+
+
 class ItemRegistro(Entrada):
     codigo: Codigo
     quantidade: Qtd
@@ -319,6 +358,7 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
     banco = Banco(dados)
     p = Planner(banco, hoje) if hoje else Planner(banco)
     n = Nutricao(p, relogio)
+    fichas, agente = Fichas(n), Agente(n)
     chef = Cozinheiro(p, ollama or Ollama(config.OLLAMA))
 
     def opcoes(**e):
@@ -493,6 +533,60 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
         avisos += [f'Em "{i["texto"]}", usei {i["medida"]} no lugar de {i["pediu"]}.' for i in lido["itens"] if i["trocou"] and i["pediu"]]
         return executar(q, "registro.criar", {"data": lido["data"], "itens": [
             {"codigo": i["opcoes"][0]["codigo"], "quantidade": i["quantidade"], "medida": i["medida"], "refeicao": i["refeicao"]} for i in lido["itens"]]}, avisos=avisos)
+
+    # --- o agente que lê o que foi ditado; quem chama o modelo é a Cortana
+    @app.post("/api/agente/pedido")
+    def pedir_ao_agente(d: PedidoAoAgente, q: Escreve):
+        return agente.pedir(d.texto, d.data, d.refeicao, q.origem)
+
+    @app.post("/api/agente/{rid}/resposta")
+    def resposta_do_agente(rid: int, d: RespostaDoAgente, _: Escreve):
+        return agente.responder(rid, d.resposta, d.modelo, d.ms, d.erro)
+
+    @app.get("/api/agente/historico")
+    def historico_do_agente(_: Dono):
+        return Response(agente.historico(), media_type="application/x-ndjson", headers={"Content-Disposition": 'attachment; filename="agente.jsonl"'})
+
+    # --- fichas: criar pode vir da Cortana, porque nada conta antes da aprovação; aprovar e mudar é só na tela
+    @app.post("/api/fichas")
+    def nova_ficha(d: NovaFicha, q: Escreve):
+        if d.interpretacao:
+            return fichas.do_agente(agente.ler(d.interpretacao), q.origem)
+        if not d.texto:
+            raise ErroRegra("Escreva o que você comeu.")
+        return fichas.por_regras(d.texto, d.data, d.refeicao, q.origem)
+
+    @app.patch("/api/fichas/{fid}")
+    def muda_ficha(fid: int, d: MudaFicha, _: Dono):
+        return fichas.mudar(fid, {k: v for k, v in mudou(d).items() if v is not None})
+
+    @app.post("/api/fichas/{fid}/itens")
+    def junta_na_ficha(fid: int, d: ItemDaFicha, _: Dono):
+        return fichas.juntar(fid, d.codigo)
+
+    @app.patch("/api/fichas/{fid}/itens/{k}")
+    def muda_item_da_ficha(fid: int, k: int, d: MudaItemDaFicha, _: Dono):
+        return fichas.mudar_item(fid, k, mudou(d))
+
+    @app.delete("/api/fichas/{fid}/itens/{k}")
+    def tira_item_da_ficha(fid: int, k: int, _: Dono):
+        return fichas.tirar(fid, k)
+
+    @app.post("/api/fichas/{fid}/recarregar")
+    def recarrega_ficha(fid: int, _: Dono):
+        return fichas.recarregar(fid)
+
+    @app.post("/api/fichas/{fid}/aprovar")
+    def aprova_ficha(fid: int, q: Dono):
+        return fichas.aprovar(fid, q.origem)
+
+    @app.post("/api/fichas/{fid}/reabrir")
+    def reabre_ficha(fid: int, q: Dono):
+        return fichas.reabrir(fid, q.origem)
+
+    @app.delete("/api/fichas/{fid}")
+    def exclui_ficha(fid: int, q: Dono):
+        return fichas.excluir(fid, q.origem)
 
     @app.get("/api/registro/rapidos")
     def ver_rapidos(_: Le, refeicao: Tipo):
@@ -746,7 +840,7 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
 
     @app.get("/api/exportar")
     def exportar(_: Dono):
-        return Response(formatos.exportar_zip(p, n), media_type="application/zip",
+        return Response(formatos.exportar_zip(p, n, agente.historico()), media_type="application/zip",
                         headers={"Content-Disposition": f'attachment; filename="meal-planner-{p.hoje().isoformat()}.zip"'})
 
     @app.post("/api/importar")

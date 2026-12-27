@@ -77,6 +77,8 @@ Concluir uma tarefa em qualquer lugar marca o item dela no plano e tira o lembre
 
 Em `/nutricao/` o motor entrega a página do programa de Nutrição e passa adiante os pedidos dela, sem IA (`nutricao.ts`). A chave desse programa é lida neste computador e não chega ao navegador. Pedidos de outro site ou de um telefone sem autorização são recusados. Quem usa esse caminho é você, na tela: a Cortana continua entrando só pelas ferramentas dela, com as confirmações de sempre.
 
+**O agente que lê as refeições** (`nutricionista.ts`): `POST /nutricao/agente`, com `texto`, `data` e `refeicao`, pede a um Claude separado que escolha os alimentos e as quantidades, e cria a ficha. Ele recebe só a frase e a lista de alimentos, não tem ferramentas e não vê a conversa. As instruções, a conferência, as contas e o histórico ficam na Nutrição ([como funciona](../meal-planner/docs/PASSAGEM_NUTRICAO.md)). Se ele falhar ou passar de 60 segundos, a Nutrição lê por regras e a tela avisa. O mesmo agente lê o que você conta à Cortana (`log_food`), que só cria a ficha: aprovar é na tela da Nutrição. Para trocar o modelo, defina `CORTANA_MODELO_NUTRICAO` no serviço.
+
 ## Saúde na tela
 
 `/motor/saude` devolve os últimos 58 dias já somados: 30 para mostrar e 28 para saber o costume. Até a primeira medida chegar, a origem é `EXEMPLO`, em `saude.ts`, com números inventados, e as regras dela avisam disso. Depois, a origem é `recebidos.ts`, e as regras dizem que ela não vê esses dados: nenhuma ferramenta os lê.
@@ -175,6 +177,7 @@ O Claude Code também guarda uma cópia das conversas em `~/.claude/projects/`, 
 | `lista.ts`, `telaDoDia.ts` | Mudar a lista de tarefas, pela conversa e pelo painel; o que o painel Tarefas mostra |
 | `diaRuim.ts` | Levar para amanhã, em um pedido, o que falta hoje |
 | `refeicoes.ts`, `nutricao.ts` | As refeições da Nutrição: ler as do dia e anotar uma; a página dela dentro da tela |
+| `nutricionista.ts` | O agente que lê o que você comeu e cria a ficha |
 | `saude.ts`, `recebidos.ts`, `relogio.ts` | O painel Saúde: os dados de exemplo; as medidas que chegam do telefone; a chave dele |
 | `dia.ts`, `roteiro.ts`, `encaixe.ts` | O dia que vai com a mensagem; o plano do dia; a conta dos horários |
 | `correio.ts`, `plano.ts` | E-mails, só de leitura; uso do plano do Claude |

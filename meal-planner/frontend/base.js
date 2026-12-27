@@ -2,7 +2,7 @@
 export const $ = (id) => document.getElementById(id);
 const tela = $("tela"), janela = $("janela");
 /** Aberta no centro da tela da Cortana, que já tem o nome e o botão de fechar. Por isso os endereços aqui nunca começam com "/". */
-const DENTRO = window !== parent;
+export const DENTRO = window !== parent;
 document.documentElement.classList.toggle("dentro", DENTRO);
 
 /** Cria elementos sem HTML em texto, então nenhum nome de receita vira código. */
@@ -93,6 +93,8 @@ if (DENTRO) addEventListener("click", (e) => { const a = e.target.closest("a[hre
 let pedidoAtual = 0, naTela, intactos; // a função da tela aberta e como os campos dela estavam ao aparecer
 const campos = () => [...tela.querySelectorAll("input, select, textarea")].map((c) => c.type === "checkbox" ? c.checked : c.value).join("\n");
 const trocar = (conteudo) => { tela.replaceChildren(...conteudo.flat(9).filter(Boolean)); intactos = campos(); };
+/** Um pedaço da tela mudou por aqui mesmo: o que está nos campos passa a ser o normal. */
+export const assentar = () => { intactos = campos(); };
 /** ainda: a tela só é trocada se isto continuar valendo quando os dados chegarem. */
 export async function mostrar(vista, ainda = () => true) {
   const meu = ++pedidoAtual;

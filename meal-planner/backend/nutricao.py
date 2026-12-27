@@ -208,6 +208,7 @@ class Nutricao:
     def __init__(self, planner: Planner, relogio=datetime.now):
         self.p, self.db, self.relogio = planner, planner.db, relogio
         self._prontas: dict = {}
+        self.fichas = None  # quem cria as fichas se apresenta aqui (fichas.py)
 
     def hoje(self) -> date:
         """O dia do registro, que vira às 4h. O planejamento e a despensa seguem o calendário."""
@@ -272,7 +273,7 @@ class Nutricao:
     def _pergunta(texto: str, refeicao: str) -> dict:
         """Uma linha que não é alimento: só diz o que falta para copiar a refeição."""
         return {"texto": texto, "termo": texto, "refeicao": refeicao, "dita": True, "quantidade": None, "medida": None, "pediu": None, "costume": False, "trocou": False,
-                "ignorou": [], "duvida": "copia", "pergunta": "", "opcoes": [], "copiado": True}
+                "ignorou": [], "duvida": "copia", "pergunta": "", "opcoes": [], "copiado": True, "disse": True}
 
     def _copiar(self, cad: Cadastro, c: dict, dia: date, refeicao: str | None, escolhas: dict[str, str]) -> tuple[list[dict], str]:
         """"o mesmo de ontem no almoço": os itens daquela refeição, para conferir antes de gravar. Sem achar a refeição, pergunta."""
@@ -306,7 +307,7 @@ class Nutricao:
     def _linha(self, cad: Cadastro, i: dict, refeicao: str, dita: bool) -> dict:
         opcoes = [{**cad.item(a["codigo"]), "certeza": a["certeza"]} for a in i["achados"][:6]]
         d = {"texto": i["texto"], "termo": i["termo"], "refeicao": refeicao, "dita": dita, "copiado": False, "quantidade": i["quantidade"], "medida": i["medida"], "pediu": i["pediu"],
-             "costume": False, "trocou": i["trocou"], "ignorou": i["achados"][0]["sobra"] if opcoes else [], "duvida": None, "pergunta": "", "opcoes": opcoes}
+             "costume": False, "trocou": i["trocou"], "disse": i["quantidade"] is not None, "ignorou": i["achados"][0]["sobra"] if opcoes else [], "duvida": None, "pergunta": "", "opcoes": opcoes}
         if not opcoes:
             return {**d, "duvida": "alimento", "pergunta": f'Não achei "{i["termo"]}" na tabela nem nos seus alimentos.'}
         a = opcoes[0]
@@ -331,14 +332,14 @@ class Nutricao:
 
     # --- registro ----------------------------------------------------------------
     def _entrada(self, r) -> dict:
-        d = {k: r[k] for k in ("id", "data", "refeicao", "codigo", "nome", "quantidade", "medida", "base", "unidade", *NUTRIENTES)}
+        d = {k: r[k] for k in ("id", "data", "refeicao", "codigo", "nome", "quantidade", "medida", "base", "unidade", "ficha", *NUTRIENTES)}
         return {**d, "minimos": r["minimos"].split(), "texto": quantidade_texto(d["quantidade"], d["medida"], d["base"], d["unidade"])}
 
-    def _gravar(self, c, dia: date, refeicao: str, a: dict, quantidade: float, medida: str, origem: str) -> int:
+    def _gravar(self, c, dia: date, refeicao: str, a: dict, quantidade: float, medida: str, origem: str, ficha: int | None = None) -> int:
         v = medir(a, quantidade, medida)
         nome = f'{a["nome"]} ({a["marca"]})' if a["marca"] else a["nome"]
         campos = {"data": dia.isoformat(), "refeicao": refeicao, "codigo": a["codigo"], "nome": nome, "quantidade": quantidade, "medida": medida, **v,
-                  "minimos": " ".join(a["minimos"]), "criado_em": agora(), "origem": origem}
+                  "minimos": " ".join(a["minimos"]), "criado_em": agora(), "origem": origem, "ficha": ficha}
         return c.execute(f"INSERT INTO registros ({','.join(campos)}) VALUES ({','.join('?' * len(campos))})", tuple(campos.values())).lastrowid
 
     def _resumo(self, c, dia: date, ids: list[int]) -> dict:
@@ -399,6 +400,8 @@ class Nutricao:
         with self.db.escrita() as c:
             r = self._registro(c, rid)
             c.execute("DELETE FROM registros WHERE id = ?", (rid,))
+            if r["ficha"] and not c.execute("SELECT 1 FROM registros WHERE ficha = ?", (r["ficha"],)).fetchone():
+                c.execute("UPDATE fichas SET estado = 'excluida' WHERE id = ?", (r["ficha"],))  # saiu tudo: não sobra ficha verde vazia
             self.p._registrar(c, origem, "registro", f'Tirou um item de {date.fromisoformat(r["data"]):%d/%m/%Y}')
             return self._entrada(r)
 
@@ -412,7 +415,7 @@ class Nutricao:
                 if a and any(m["nome"] == r["medida"] for m in a["medidas"]):
                     ids.append(self._gravar(c, dia, para_refeicao or refeicao, a, r["quantidade"], r["medida"], origem))
                 else:  # a medida não existe mais: vale o que foi anotado antes
-                    campos = {**{k: r[k] for k in r.keys() if k != "id"}, "data": dia.isoformat(), "refeicao": para_refeicao or refeicao, "criado_em": agora(), "origem": origem}
+                    campos = {**{k: r[k] for k in r.keys() if k != "id"}, "data": dia.isoformat(), "refeicao": para_refeicao or refeicao, "criado_em": agora(), "origem": origem, "ficha": None}
                     ids.append(c.execute(f"INSERT INTO registros ({','.join(campos)}) VALUES ({','.join('?' * len(campos))})", tuple(campos.values())).lastrowid)
             if not ids:
                 raise ErroRegra("Não há nada anotado nessa refeição para repetir.", 404)
@@ -441,6 +444,7 @@ class Nutricao:
         total = somar(itens)
         return {"data": dia.isoformat(), "hoje": self.hoje().isoformat(), "agora": self.refeicao_agora(), "refeicoes": refeicoes, "total": total, "itens": len(itens),
                 "metas": comparar(total, [m for m in plano["metas"] if not m["refeicao"]]), "plano": {k: plano[k] for k in ("desde", "nome")},
+                **(self.fichas.do_dia(dia) if self.fichas else {}),
                 "semana": [{"data": d, "itens": 0, "kcal": None, "proteina": None, "sem_kcal": 0, **semana.get(d, {})} for d in dias]}
 
     def tudo(self) -> list[dict]:

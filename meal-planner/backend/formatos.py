@@ -79,7 +79,7 @@ def registro_csv(n: Nutricao) -> str:
     return s.getvalue()
 
 
-def exportar_zip(p: Planner, n: Nutricao) -> bytes:
+def exportar_zip(p: Planner, n: Nutricao, agente: str = "") -> bytes:
     b = io.BytesIO()
     with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("meal-planner-config.json", config_json(p))
@@ -87,6 +87,7 @@ def exportar_zip(p: Planner, n: Nutricao) -> bytes:
         z.writestr("registro.csv", registro_csv(n))
         z.writestr("alimentos.json", json.dumps(n.alimentos(), ensure_ascii=False, indent=2))
         z.writestr("metas.json", json.dumps(n.planos_alimentares(), ensure_ascii=False, indent=2))
+        z.writestr("agente.jsonl", agente)  # pedidos, respostas e correções do agente de Nutrição
         for f in n.fotos():
             z.writestr(f'fotos/{f["codigo"].replace(":", "-")}.{f["tipo"][6:].replace("jpeg", "jpg")}', f["imagem"])
         for nome, texto in historico_txt(p).items():

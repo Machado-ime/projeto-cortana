@@ -40,10 +40,11 @@ Em cima, os próximos 7 dias. O que não pôde ser lido aparece como falha, nunc
 
 ## Nutrição
 
-O programa de Nutrição inteiro no centro da tela, no computador e no telefone: registro do que comeu, alimentos, semana, sugestões, receitas, despensa, compras, histórico e preferências. O guia dele está em [meal-planner/LEIA-ME.md](../meal-planner/LEIA-ME.md).
+O programa de Nutrição inteiro no centro da tela, no computador e no telefone: registro do que comeu, alimentos, semana, receitas, despensa, compras e histórico. O guia dele está em [meal-planner/LEIA-ME.md](../meal-planner/LEIA-ME.md).
 
 - Continua aberto ao recarregar a página. **Fechar**, "fecha" ou o Voltar do telefone voltam para a esfera.
 - Depois de cada resposta da Cortana, ele lê os dados de novo e mostra o que ela anotou, sem apagar o que você estiver escrevendo.
+- **Ditar**, no Registro, usa o mesmo microfone e a mesma transcrição da conversa: a página pede, e `Nutricao.tsx` grava e devolve o texto. Enquanto você dita, a Cortana para de falar e não escuta o próprio nome.
 - No telefone, ele cobre a conversa. Se ela pedir uma aprovação, o aviso aparece em cima, com **Ver**.
 
 ## Falar com ela

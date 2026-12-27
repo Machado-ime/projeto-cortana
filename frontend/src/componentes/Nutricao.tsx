@@ -4,14 +4,35 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NUTRICAO } from "../configuracao";
 import type { Cortana } from "../usarCortana";
+import { usarVoz } from "../voz/usarVoz";
 
-export function Nutricao({ cortana, esfera, estado, aoFechar }: { cortana: Cortana; esfera: ReactNode; estado: ReactNode; aoFechar: () => void }) {
+/** aoDitar: o microfone está com a Nutrição, e a escuta do nome precisa esperar. */
+export function Nutricao({ cortana, esfera, estado, aoFechar, aoDitar }: { cortana: Cortana; esfera: ReactNode; estado: ReactNode; aoFechar: () => void; aoDitar: (sim: boolean) => void }) {
   const quadro = useRef<HTMLIFrameElement>(null);
   const [vez, setVez] = useState(0); // muda para tentar de novo
   const [situacao, setSituacao] = useState<"abrindo" | "aberta" | "falhou">("abrindo");
   // Depois de cada resposta, a página lê os dados de novo: a Cortana pode ter anotado o que ele comeu.
   const resposta = cortana.conversa.mensagens.findLast((m) => m.de === "cortana")?.id;
   useEffect(() => { quadro.current?.contentWindow?.postMessage("mudou", location.origin); }, [resposta]);
+  // Ditar o que comeu: a página pede, e a gravação e a transcrição são as mesmas da conversa. O texto volta para a página.
+  const dizer = (d: object) => quadro.current?.contentWindow?.postMessage(d, location.origin);
+  const voz = usarVoz((ditado) => dizer({ ditado }));
+  const ditando = !["inativo", "erro"].includes(voz.estado.tipo);
+  const contar = () => dizer({ estado: voz.estado.tipo, ...(voz.estado.tipo === "erro" && { motivo: voz.estado.motivo }) });
+  useEffect(contar, [voz.estado]);
+  useEffect(() => { aoDitar(ditando); return () => aoDitar(false); }, [ditando, aoDitar]);
+  useEffect(() => {
+    const ouvir = (e: MessageEvent) => {
+      if (e.origin !== location.origin || e.source !== quadro.current?.contentWindow) return;
+      const pedido = (e.data as { voz?: string } | null)?.voz;
+      if (pedido === "iniciar") { voz.cancelar(); void voz.iniciar(); }
+      if (pedido === "terminar") void voz.terminar();
+      if (pedido === "cancelar") voz.cancelar();
+      if (pedido === "estado") contar();
+    };
+    addEventListener("message", ouvir);
+    return () => removeEventListener("message", ouvir);
+  });
   const carregou = () => {
     const pagina = quadro.current?.contentDocument;
     if (!pagina?.getElementById("tela")) return setSituacao("falhou"); // uma página de erro também "carrega"
