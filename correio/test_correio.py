@@ -92,6 +92,47 @@ class Segredos(ComPasta):
         ):
             self.assertEqual(c.esconder(texto), texto)
 
+    def test_o_que_some_no_jeito_de_falar(self):
+        for antes, depois in (
+            ("a senha do Wi-Fi é girassol2024, tá?", "a senha do Wi-Fi é [escondido], tá?"),
+            ("o wifi é praia verde 1962", "o wifi é [escondido]"),
+            ("Sua senha foi alterada para 482913.", "Sua senha foi alterada para [escondido]."),
+            ("Sua senha foi trocada. Agora é kZ7wq2Lp.", "Sua senha foi trocada. Agora é [escondido]."),
+            ("a senha da TV agora é pipoca com manteiga 7, viu", "a senha da TV agora é [escondido], viu"),
+            ("a senha é jabuticaba azul do quintal.", "a senha é [escondido]."),
+            ("Seu código é quatro oito dois nove", "Seu código é [escondido]"),
+            ("Códigos de backup: 7392 0418 5521", "Códigos de backup: [escondido]"),
+            ("Redefina a sua senha em exemplo.com/redefinir/abc123", "Redefina a sua senha em [escondido]"),
+            ("A senha do alarme é 4821 e a do portão é 9034.", "A senha do alarme é [escondido] e a do portão é [escondido]."),
+            ("Usuário e senha: ana / abacaxi", "Usuário e senha: [escondido]"),
+            ("O cofre abre com 1407", "O cofre abre com [escondido]"),
+            ("a combinação do cadeado é 7-19-33", "a combinação do cadeado é [escondido]"),
+            ("Está protegida, a palavra é Maracujá.", "Está protegida, a palavra é [escondido]."),
+            ("Seu código do Banco Exemplo é 482913", "Seu código do Banco Exemplo é [escondido]"),
+            ("Código de acesso para baixar: HXRT-WQPM-LZKD", "Código de acesso para baixar: [escondido]"),
+            ("Digite KP 3308 no painel", "Digite [escondido] no painel"),
+            ("Use 482913 para entrar. Pedido 55019.", "Use [escondido] para entrar. Pedido 55019."),
+            ("MINHA_SENHA=abacaxi e banco://ana:abacaxi@casa/x", "MINHA_SENHA=[escondido] e banco://ana:[escondido]@casa/x"),
+            ("Guarda isto: Vb3~kQ9z!mTw7", "Guarda isto: [escondido]"),
+        ):
+            self.assertEqual(c.esconder(antes), depois, antes)
+
+    def test_o_que_fica_perto_de_senha_e_de_codigo(self):
+        pix = "00020126360014br.gov.bcb.pix0114+552199999123452040000530398654045.005802BR5903ANA6003RIO62070503***6304A1B2"
+        for texto in (
+            "Sua senha foi alterada em 26/12/2026 às 14:30, protocolo 48213377.", "A senha é pessoal e intransferível.", "A senha do PDF é o CPF do titular.", "A senha é composta por 8 letras.", "Nunca informe sua senha: o banco não pede.",
+            "Link de senha enviado para ana@exemplo.com.", "Entre em https://exemplo.com/login com a sua senha.", "Digite CONFIRMO para continuar.",
+            "Seu código de segurança mudou? Ligue 0800 555 0199 ou 4004-1234.", "Seu código de verificação expira em 10 minutos. Request ID: REQ-55019",
+            "Linha digitável: 00190.00009 01234.567891 01234.567891 1 99990000012345", f"Pix copia e cola: {pix}",
+            "Chave de acesso da nota: 3527 0112 3456 7800 0190 5500 1000 0012 3410 0001 2345", "Use o cupom NATAL10 no carrinho.", "Localizador da reserva: X7K2PQ",
+        ):
+            self.assertEqual(c.esconder(texto), texto)
+
+    def test_link_quando_so_o_assunto_fala_da_senha(self):
+        texto = "Clique aqui: https://exemplo.com/a/b9"
+        self.assertEqual(c.esconder(texto, "Redefinir a sua senha"), "Clique aqui: [escondido]")
+        self.assertEqual(c.esconder(texto, "Fotos da festa"), texto)
+
     def test_codigo_longe_da_frase_ou_anunciado_no_assunto(self):
         self.assertEqual(c.esconder("Olá!\n\n" + "x " * 100 + "\n\n 905113 \n", "Seu código de verificação").split()[-1], "[escondido]")
         self.assertNotIn("905113", c.esconder("Código de segurança\n" + "texto " * 60 + "\n905113"))
