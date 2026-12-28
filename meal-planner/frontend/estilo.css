@@ -25,8 +25,6 @@ main:focus { outline: 0; }
 #abas { display: flex; flex: 1; flex-wrap: wrap; gap: 3px; min-width: 0; scrollbar-width: none; }
 #abas a { padding: 4px 9px; border: 1px solid transparent; border-radius: 4px; color: var(--fraco); font-size: 14px; text-decoration: none; white-space: nowrap; }
 #abas a[aria-current] { border-color: var(--linha-forte); background: var(--painel-alto); color: var(--forte); }
-.ia { margin-left: auto; font-size: 13px; color: var(--fraco); }
-.ia:empty { display: none; }
 main { max-width: 1240px; margin: 0 auto; padding: 24px 28px 90px; }
 
 /* ---------- textos e blocos ---------- */

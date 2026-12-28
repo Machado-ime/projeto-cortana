@@ -10,7 +10,7 @@ import { OpenProject } from "../openproject.ts";
 import { criarMotor } from "../servidor.ts";
 
 const TUDO: Momento = {
-  modelo: "claude-sonnet-5-5", modeloDaNutricao: "claude-sonnet-5-5", gmail: true, agendaComEscrita: true, nutricao: { modelo: "gemma4:e2b", instalado: true, liberada: true }, openproject: "ligado",
+  modelo: "claude-sonnet-5-5", modeloDaNutricao: "claude-sonnet-5-5", gmail: true, agendaComEscrita: true, nutricao: true, openproject: "ligado",
   saudeDeExemplo: false, exames: true, relogioLigado: true, aparelhos: 1, voz: { parakeet: true, whisper: true, fala: "dora", falaInstalada: true, chamado: true }, qwen: true,
 };
 const NADA: Momento = { ...TUDO, gmail: false, agendaComEscrita: false, agendaFalhou: "não lida", nutricao: undefined, openproject: "ausente", saudeDeExemplo: true, exames: false, relogioLigado: false, aparelhos: undefined,
@@ -36,8 +36,8 @@ test("nenhum nome repetido, nenhuma ligação para o vazio, e todo agente tem c�
 
 test("o que está parado aparece parado", () => {
   assert.deepEqual(Object.entries(situacoes(TUDO)).filter(([, s]) => s !== "ativo"), [["qwen", "parado"]]);
-  const s = situacoes({ ...TUDO, nutricao: { modelo: "gemma4:e2b", instalado: true, liberada: false } });
-  assert.deepEqual([s.gemma, s.cozinheiro, s.sugestoes, s.nutricao, s.fichas], ["parado", "parado", "parado", "ativo", "ativo"]);
+  const s = situacoes({ ...TUDO, nutricao: false });
+  assert.deepEqual([s.nutricao, s.fichas, s.cardapio, s.cortana], ["parado", "parado", "parado", "ativo"]);
   const n = situacoes(NADA);
   assert.deepEqual([n.emails, n.mudarAgenda, n.lerAgenda, n.fichas, n.nutricao, n.sinais, n.relogio, n.celular, n.voz, n.falar, n.ligarProjetos, n.qwen], ["parado", "aviso", "aviso", "parado", "parado", "aviso", "parado", "parado", "parado", "parado", "parado", undefined]);
 });

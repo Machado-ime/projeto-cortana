@@ -128,14 +128,6 @@ def test_plano_acrescenta_na_mesma_semana(planner):
         planner.salvar_plano(None, [{"receita_id": r["id"], "data": dia(30)}])
 
 
-def test_repeticao_14_dias_e_frequentes(planner):
-    a, b = planner.criar_receita(receita("Sopa")), planner.criar_receita(receita("Omelete"))
-    for n in (-13, -20, -25, -28):
-        planner.salvar_plano(dia(n), [{"receita_id": a["id"] if n == -13 else b["id"], "data": dia(n)}])
-    recentes, frequentes = planner.repeticao()
-    assert recentes == {"sopa"} and frequentes == {"omelete"}
-
-
 def test_cozinhar_baixa_o_que_vence_antes(planner):
     planner.adicionar_despensa([item("peito de frango", 200, "g", dia(9)), item("Peito de frango", 0.2, "kg", dia(1)), item("Arroz", 1, "un")])
     _, p = plano(planner)

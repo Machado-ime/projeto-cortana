@@ -13,7 +13,7 @@ export type Momento = {
   modelo: string; modeloDaNutricao: string;
   gmail: boolean; agendaComEscrita: boolean; agendaFalhou?: string;
   /** undefined: a Nutrição não está instalada. false: não respondeu. */
-  nutricao: { modelo: string; instalado: boolean; liberada: boolean } | false | undefined;
+  nutricao: boolean | undefined;
   openproject: "ausente" | "desligado" | "ligando" | "ligado";
   saudeDeExemplo: boolean; exames: boolean; relogioLigado: boolean; aparelhos: number | undefined;
   voz: { parakeet: boolean; whisper: boolean; fala: "dora" | "faber"; falaInstalada: boolean; chamado: boolean };
@@ -88,12 +88,9 @@ export function areas(a: Momento): { id: string; nome: string; funcoes: Pronta[]
     ] },
     { id: "nutricao", nome: "Nutrição", funcoes: [
       { id: "fichas", nome: "Ler o que você comeu", faz: "Lê a frase, escolhe os alimentos e as quantidades e monta a ficha que você aprova. Se o agente falhar, o código lê por regras.", quem: ["nutricao"], pede: true, aprova: true, ferramentas: ["log_food"], ...nutri },
-      { id: "sugestoes", nome: "Sugerir refeições", faz: "Inventa opções de refeições e receitas com o modelo local.", quem: ["cozinheiro"], pede: true,
-        ferramentas: ["generate_meal_options", "write_recipes", "generate_weekly_plan", "get_generation", "get_meal_preferences"],
-        ...(!n ? nutri : !n.liberada ? { situacao: "parado" as const, como: "Depende das restrições alimentares confirmadas, e essa tela saiu do programa." } : !n.instalado ? { situacao: "parado" as const, como: "O modelo local não está disponível agora." } : {}) },
       { id: "contas", nome: "Contas do dia e metas", faz: "Soma calorias e nutrientes das fichas aprovadas e compara com as metas.", quem: ["codigo"], pede: true, ferramentas: ["get_food_log", "search_foods", "get_meal_history"], ...nutri },
       { id: "alimentos", nome: "Alimentos e receitas", faz: "O cadastro dos alimentos, das fotos e das receitas.", quem: ["codigo"], pede: true, aprova: true, ferramentas: ["add_food", "search_recipes", "get_recipe", "create_recipe", "update_recipe"], ...nutri },
-      { id: "cardapio", nome: "Refeições da semana", faz: "Guarda o planejado e o que já foi cozinhado.", quem: ["codigo"], pede: true, aprova: true, ferramentas: ["get_meal_plan", "save_meal_plan", "register_cooked_meal"], ...nutri },
+      { id: "cardapio", nome: "Refeições da semana", faz: "Guarda o planejado e o que já foi cozinhado.", quem: ["codigo"], pede: true, aprova: true, ferramentas: ["get_meal_plan", "save_meal_plan", "register_cooked_meal", "get_meal_preferences"], ...nutri },
       { id: "despensa", nome: "Despensa e mercado", faz: "O que há em casa, o que está vencendo e a lista de compras.", quem: ["codigo"], pede: true, aprova: true,
         ferramentas: ["get_pantry", "get_expiring_items", "add_pantry_item", "update_pantry_item", "get_shopping_list", "generate_shopping_list", "mark_shopping_item_purchased", "store_purchases"], ...nutri },
       { id: "anotar", nome: "Anotar em Tarefas", faz: "Na tela Tarefas, a frase é lida por regras simples, sem o agente, e você confere antes de gravar.", quem: ["codigo"], ...nutri },
@@ -114,7 +111,7 @@ export function areas(a: Momento): { id: string; nome: string; funcoes: Pronta[]
 
 export function montarMapa(a: Momento): Mapa {
   const pronto = areas(a).map((r) => ({ ...r, funcoes: r.funcoes.map(({ ferramentas: _, ...f }): Funcao => ({ situacao: "ativo", como: "Funcionando.", ...f })) }));
-  const sugere = pronto.flatMap((r) => r.funcoes).find((f) => f.id === "sugestoes")!, n = a.nutricao;
+  const n = a.nutricao;
   const claude = (modelo: string) => (modelo === a.modelo ? "claude" : "claude-nutricao");
   const nuvem = (id: string, modelo: string): Cerebro => ({ id, nome: nomeDoModelo(modelo), onde: "nuvem", situacao: "ativo", como: "Em uso, pelo login do seu plano.", faz: "Modelo de linguagem da Anthropic. Roda na nuvem e gasta do limite do seu plano." });
   const local = (id: string, nome: string, faz: string, tem: boolean, como = "Instalado."): Cerebro => ({ id, nome, onde: "aqui", faz, situacao: tem ? "ativo" : "parado", como: tem ? como : "Não está instalado." });
@@ -122,8 +119,6 @@ export function montarMapa(a: Momento): Mapa {
   const cerebros: Cerebro[] = [
     nuvem("claude", a.modelo),
     ...(a.modeloDaNutricao !== a.modelo ? [nuvem("claude-nutricao", a.modeloDaNutricao)] : []),
-    { id: "gemma", nome: (n && n.modelo.replace(/^gemma4:e2b$/, "Gemma 4 E2B")) || "Modelo do Ollama", onde: "aqui", faz: "Modelo de linguagem que roda neste computador, pelo Ollama.", situacao: sugere.situacao,
-      como: sugere.situacao === "ativo" ? "Só ocupa memória quando é usado." : n && n.instalado ? "Instalado, mas nada o usa hoje." : "Não respondeu agora." },
     local("parakeet", "Parakeet", "Transcreve a fala. É o mais rápido e o primeiro a ser usado.", voz.parakeet),
     local("whisper", "Whisper small", "Transcreve a fala quando o Parakeet não pode.", voz.whisper, "De reserva."),
     voz.fala === "dora" ? local("kokoro", "Kokoro, voz Dora", "Transforma texto em voz.", voz.falaInstalada) : local("kokoro", "Piper, voz Faber", "Transforma texto em voz.", voz.falaInstalada),
@@ -133,13 +128,12 @@ export function montarMapa(a: Momento): Mapa {
   ];
   const deNutricao: Pick<Executor, "situacao" | "como"> = n ? { situacao: "ativo", como: "Trabalha quando você conta o que comeu." } : { situacao: "parado", como: n === false ? "A Nutrição não respondeu agora." : "A Nutrição não está instalada." };
   const executores: Executor[] = [
-    { id: "cortana", nome: "Cortana", tipo: "agente", cerebros: ["claude"], chama: ["pesquisa", "nutricao", "cozinheiro", "codigo"], situacao: "ativo", como: "Trabalha quando você fala com ela e no resumo da manhã.",
+    { id: "cortana", nome: "Cortana", tipo: "agente", cerebros: ["claude"], chama: ["pesquisa", "nutricao", "codigo"], situacao: "ativo", como: "Trabalha quando você fala com ela e no resumo da manhã.",
       faz: "A agente principal. Entende o pedido, decide o que usar e responde. Não tem terminal, navegador nem acesso livre aos arquivos." },
     { id: "pesquisa", nome: "Pesquisa", tipo: "agente", cerebros: ["claude"], chama: [], situacao: "ativo", como: "Trabalha quando a Cortana manda uma pergunta.",
       faz: "Um Claude separado, que só busca e lê páginas. Recebe apenas a pergunta: não vê a conversa, a agenda nem o seu perfil." },
     { id: "nutricao", nome: "Nutrição", tipo: "agente", cerebros: [claude(a.modeloDaNutricao)], chama: [], ...deNutricao,
       faz: "Um Claude separado, sem ferramentas e em esforço baixo. Recebe só a frase e a lista de alimentos." },
-    { id: "cozinheiro", nome: "Cozinheiro", tipo: "agente", cerebros: ["gemma"], chama: [], situacao: sugere.situacao, como: sugere.como, faz: "O agente local que inventa refeições e receitas, sem mandar nada para a nuvem." },
     { id: "codigo", nome: "Código", tipo: "codigo", cerebros: [], chama: [], situacao: "ativo", como: "Sempre ligado, sem gastar o plano.",
       faz: "Programas com regras exatas, sem IA. Leem, calculam, gravam e conferem. É quem executa quase tudo o que a Cortana pede." },
     { id: "voz", nome: "Voz", tipo: "voz", cerebros: ["parakeet", "whisper", "kokoro", "chamado"], chama: [], situacao: voz.parakeet || voz.whisper || voz.falaInstalada || voz.chamado ? "ativo" : "parado", como: "Trabalha com a escuta, o microfone ou a voz ligados.",

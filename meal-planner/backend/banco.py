@@ -6,7 +6,7 @@ import threading
 from datetime import date, datetime
 from pathlib import Path
 
-VERSAO = 5
+VERSAO = 6
 ESQUEMA = """
 CREATE TABLE preferencias (id INTEGER PRIMARY KEY CHECK (id = 1), valor TEXT NOT NULL);
 CREATE TABLE despensa (
@@ -84,6 +84,10 @@ CREATE TABLE fichas (
   origem TEXT NOT NULL, texto TEXT NOT NULL, por TEXT NOT NULL, interpretacao INTEGER REFERENCES interpretacoes (id));
 CREATE INDEX ficha_data ON fichas (data);
 ALTER TABLE registros ADD COLUMN ficha INTEGER REFERENCES fichas (id);
+""", 6: """
+DROP TABLE propostas;
+DROP TABLE trabalhos;
+DELETE FROM pendencias WHERE operacao = 'proposta.confirmar';
 """}
 
 

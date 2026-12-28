@@ -1,4 +1,4 @@
-"""Confere restrições alimentares por código. A IA nunca decide isto sozinha."""
+"""Confere restrições alimentares por código. Vale para as receitas, o planejamento e a lista de mercado."""
 import re
 
 from .unidades import normalizar

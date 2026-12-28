@@ -11,7 +11,7 @@ Assistente pessoal local, com motor próprio sobre o [Agent SDK do Claude](https
 | `noticias/` | Leitor de notícias por tema (RSS e Atom) |
 | `vencimentos/` | Vencimentos e renovações, com avisos |
 | `resumo/` | Junta agenda, tarefas, lembretes, vencimentos e clima para o resumo da manhã |
-| `meal-planner/` | Planejamento alimentar: tela, API e IA local |
+| `meal-planner/` | Nutrição: registro do que você come, receitas, despensa e compras |
 | `voz/` | Instalação da transcrição de voz local |
 | `frontend/` | Interface própria (React + TypeScript) |
 | `skills/` | Guias que a Cortana lê conforme o assunto |

@@ -8,34 +8,10 @@ from fastapi.testclient import TestClient
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from backend.api import criar_app  # noqa: E402
 from backend.banco import Banco  # noqa: E402
-from backend.ia import IAIndisponivel  # noqa: E402
 from backend.servico import Planner  # noqa: E402
 
 HOJE = date(2026, 12, 22)  # uma terça-feira
 AGORA = datetime(2026, 12, 22, 12, 30)
-
-
-class IAFalsa:
-    """Responde o que o teste mandar, sem modelo."""
-
-    def __init__(self):
-        self.ligada, self.respostas, self.pedidos = True, [], []
-
-    def modelos(self):
-        if not self.ligada:
-            raise IAIndisponivel("A IA local está desligada.")
-        return ["qwen3.5:4b", "gemma4:e2b"]
-
-    def pedir(self, modelo, mensagem, formato, criatividade=0.7, limite=0):
-        self.modelos()
-        self.pedidos.append(mensagem)
-        r = self.respostas.pop(0) if self.respostas else {}
-        return r(mensagem) if callable(r) else r
-
-
-@pytest.fixture
-def ia():
-    return IAFalsa()
 
 
 @pytest.fixture
@@ -44,8 +20,8 @@ def planner(tmp_path):
 
 
 @pytest.fixture
-def app(tmp_path, ia):
-    return criar_app(tmp_path / "dados", tmp_path / "segredos", 5180, ia, lambda: HOJE, lambda: AGORA)
+def app(tmp_path):
+    return criar_app(tmp_path / "dados", tmp_path / "segredos", 5180, lambda: HOJE, lambda: AGORA)
 
 
 @pytest.fixture

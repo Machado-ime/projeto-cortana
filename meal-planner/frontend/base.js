@@ -99,11 +99,7 @@ export const assentar = () => { intactos = campos(); };
 export async function mostrar(vista, ainda = () => true) {
   const meu = ++pedidoAtual;
   naTela = vista;
-  // A situação da IA não segura a tela: registrar comida não depende dela.
-  const estado = ler("estado").then((e) => {
-    HOJE = e.hoje; DIA = e.dia_do_registro;
-    $("ia").textContent = e.trabalhos.length ? "IA trabalhando" : DENTRO ? "" : e.ia.disponivel ? "IA local pronta" : "IA local desligada";
-  }).catch(() => { $("ia").textContent = ""; });
+  const estado = ler("estado").then((e) => { HOJE = e.hoje; DIA = e.dia_do_registro; }).catch(() => {});
   try {
     CAMPOS ??= await ler("opcoes-de-campos");
     if (abaAtual() !== "registro") await estado;

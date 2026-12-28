@@ -11,12 +11,11 @@ from .unidades import categoria, chave, de_base, limpar, para_base
 TIPOS = ["café da manhã", "colação", "almoço", "lanche", "jantar", "ceia"]
 DIAS = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
 ESSENCIAIS = ["ovos", "pão", "leite", "manteiga", "sal", "pimenta-do-reino", "óleo"]
-DIAS_SEM_REPETIR = 14
 DIAS_VENCENDO = 5
 PREFERENCIAS = {
     "restricoes": [], "restricoes_confirmadas": False, "preferencias": "", "culinaria": "", "orcamento_centavos": None,
     "tipos": [], "tempo_maximo_min": None, "inicio_semana": "domingo", "porcoes": None, "prepara_em_lote": False,
-    "essenciais": ESSENCIAIS, "modelo": "", "atualizado_em": None,
+    "essenciais": ESSENCIAIS, "atualizado_em": None,
 }
 
 
@@ -46,13 +45,14 @@ class Planner:
     def preferencias(self) -> dict:
         with self.db.leitura() as c:
             r = c.execute("SELECT valor FROM preferencias").fetchone()
-        p = {**PREFERENCIAS, **(json.loads(r[0]) if r else {})}
+        p = {**PREFERENCIAS, **{k: v for k, v in (json.loads(r[0]) if r else {}).items() if k in PREFERENCIAS}}
         p["restricoes_nao_verificaveis"] = restricoes.nao_verificaveis(p["restricoes"])
         return p
 
     def salvar_preferencias(self, mudancas: dict, origem: str = "navegador") -> dict:
         with self.db.escrita() as c:
-            p = {k: v for k, v in self.preferencias().items() if k in PREFERENCIAS}
+            p = self.preferencias()
+            del p["restricoes_nao_verificaveis"]
             p.update({k: v for k, v in mudancas.items() if k in PREFERENCIAS})
             for campo in ("restricoes", "essenciais"):
                 vistos: dict[str, str] = {}
@@ -306,19 +306,7 @@ class Planner:
         return {"centavos": round(total) if com_preco else None, "com_preco": com_preco, "itens": len(itens), "completo": completo,
                 "por_porcao": round(total / porcoes) if completo and porcoes else None}
 
-    # --- histórico e repetição ---------------------------------------------
-    def repeticao(self) -> tuple[set[str], set[str]]:
-        """(usadas nos últimos 14 dias ou já planejadas, usadas três vezes ou mais em 30 dias)"""
-        hoje = self.hoje()
-        with self.db.leitura() as c:
-            linhas = c.execute("SELECT chave, data FROM refeicoes WHERE data >= ?", ((hoje - timedelta(days=30)).isoformat(),)).fetchall()
-        corte = (hoje - timedelta(days=DIAS_SEM_REPETIR)).isoformat()
-        vezes: dict[str, int] = {}
-        for r in linhas:
-            if r["data"] <= hoje.isoformat():
-                vezes[r["chave"]] = vezes.get(r["chave"], 0) + 1
-        return {r["chave"] for r in linhas if r["data"] >= corte}, {k for k, v in vezes.items() if v >= 3}
-
+    # --- histórico -----------------------------------------------------------
     def historico(self, dias: int | None = None) -> list[dict]:
         desde = (self.hoje() - timedelta(days=dias)).isoformat() if dias else "0000"
         with self.db.leitura() as c:
@@ -326,57 +314,7 @@ class Planner:
                 "SELECT m.id, m.data, m.tipo, m.nome, m.porcoes, m.cozida_em, m.receita_id, p.semana_inicio FROM refeicoes m "
                 "JOIN planos p ON p.id = m.plano_id WHERE m.data >= ? ORDER BY m.data DESC, m.id DESC", (desde,))]
 
-    # --- propostas e planejamento ------------------------------------------
-    def criar_proposta(self, conteudo: dict) -> dict:
-        with self.db.escrita() as c:
-            pid = c.execute("INSERT INTO propostas (estado, conteudo, criada_em) VALUES ('opções', ?, ?)",
-                            (json.dumps(conteudo, ensure_ascii=False), agora())).lastrowid
-        return self.proposta(pid)
-
-    def proposta(self, proposta_id: int | None = None) -> dict:
-        """Sem número, devolve a última."""
-        with self.db.leitura() as c:
-            r = (c.execute("SELECT * FROM propostas WHERE id = ?", (proposta_id,)) if proposta_id
-                 else c.execute("SELECT * FROM propostas ORDER BY id DESC LIMIT 1")).fetchone()
-        if not r:
-            raise ErroRegra("Proposta não encontrada.", 404)
-        return {"id": r["id"], "estado": r["estado"], "plano_id": r["plano_id"], "criada_em": r["criada_em"], **json.loads(r["conteudo"])}
-
-    def mudar_proposta(self, proposta_id: int, estado: str, **conteudo) -> dict:
-        with self.db.escrita() as c:
-            p = self.proposta(proposta_id)
-            if p["estado"] == "confirmada":
-                raise ErroRegra("Essa proposta já virou planejamento. Gere novas opções.", 409)
-            for k in ("id", "estado", "plano_id", "criada_em"):
-                p.pop(k)
-            c.execute("UPDATE propostas SET estado = ?, conteudo = ? WHERE id = ?",
-                      (estado, json.dumps({**p, **conteudo}, ensure_ascii=False), proposta_id))
-        return self.proposta(proposta_id)
-
-    def confirmar_proposta(self, proposta_id: int, semana: str | None = None, itens: list[dict] | None = None, origem: str = "navegador") -> dict:
-        """Transforma a proposta em planejamento: grava receitas, semana e histórico de uma vez só."""
-        with self.db.escrita() as c:
-            p = self.proposta(proposta_id)
-            if p["estado"] == "confirmada":  # confirmar duas vezes não duplica
-                return self.plano(p["plano_id"])
-            if p["estado"] != "receitas prontas":
-                raise ErroRegra("Escolha as refeições e gere as receitas antes de salvar o planejamento.", 409)
-            prontas = {r["opcao"]: r for r in p["receitas"]}
-            escolhas = itens or [{"opcao": o} for o in prontas]
-            refeicoes = []
-            for e in escolhas:
-                r = prontas.get(e["opcao"])
-                if not r:
-                    raise ErroRegra(f'A opção {e["opcao"]} não tem receita pronta nesta proposta.')
-                rid = r.get("receita_id")
-                if not rid:
-                    igual = c.execute("SELECT id FROM receitas WHERE chave = ? AND arquivada = 0", (chave(r["nome"]),)).fetchone()
-                    rid = igual[0] if igual else self.criar_receita(r, origem, "IA local")["id"]
-                refeicoes.append({"receita_id": rid, "porcoes": e.get("porcoes") or r["porcoes"], "data": e.get("data")})
-            plano = self.salvar_plano(semana, refeicoes, origem)
-            c.execute("UPDATE propostas SET estado = 'confirmada', plano_id = ? WHERE id = ?", (plano["id"], proposta_id))
-            return plano
-
+    # --- planejamento --------------------------------------------------------
     def salvar_plano(self, semana: str | None, refeicoes: list[dict], origem: str = "navegador") -> dict:
         """Acrescenta refeições à semana, como no projeto original. Sem data, distribui pelos dias livres."""
         if not refeicoes:

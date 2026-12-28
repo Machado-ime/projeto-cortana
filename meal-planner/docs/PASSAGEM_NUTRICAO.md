@@ -60,14 +60,15 @@ Visão geral no [LEIA-ME](../LEIA-ME.md), dados em [DADOS.md](DADOS.md), origem 
 - **Receitas** já contam nutrientes por porção e entram na busca. A fase 3 parte daí.
 - **Alimentos básicos** (23/12/2026, pedido do Fernando): desde 27/12/2026, no alto da aba **Alimentos**, também a pedido dele. A tabela `basicos` guarda só os códigos, então nada se repete na busca.
 - **Área Alimentos** (26/12/2026, pedido do Fernando, com modelo aprovado por ele): no alto de **Receitas**, em `frontend/cartoes.js`. Junta os **prontos** (alimentos próprios que não estão nos básicos) e as **montadas** (as receitas); não há uma segunda lista de receitas. `GET /api/cartoes` devolve os dois grupos. O **+** anota só o que ele comeu hoje: foi o que ele escolheu. Planejar para outro dia fica para a fase 2. O **+** já vem com a refeição da hora, calculada ao abrir (`refeicaoAgora`), pelos `HORARIOS` do servidor. Na montagem, Enter na quantidade vai para o próximo ingrediente e não salva.
-- **Sem as abas Preferências e Sugestões** (27/12/2026, pedido do Fernando). Saíram só da tela: o banco, a API e as ferramentas da Cortana ficaram. Sem a confirmação de restrições, a geração pela IA recusa com uma explicação. O código das duas telas está no commit `e96b3cc`.
+- **Sem as abas Preferências e Sugestões** (27/12/2026, pedido do Fernando). As preferências e restrições saíram só da tela: continuam no banco e na API, e as restrições ainda valem no planejamento e na lista de mercado. O código das duas telas está no commit `e96b3cc`.
+- **Sem o Cozinheiro** (28/12/2026, pedido do Fernando: "exclua totalmente"). Era a IA local que inventava refeições e receitas. Saíram o código (`ia.py`, `ideias.py`, `trabalhos.py`), as rotas, as tabelas `propostas` e `trabalhos`, e as ferramentas `generate_meal_options`, `write_recipes`, `generate_weekly_plan` e `get_generation`. `save_meal_plan` agora só aceita receitas salvas. O código antigo está no commit `0aec079`. O Ollama e o modelo continuam no computador, porque o OpenJarvis usa os dois.
 - **Ingrediente escolhido:** na receita montada, cada ingrediente guarda `codigo`, `medida` e `vezes`, além do peso. Ele usa sempre aquele alimento, sem busca por nome. Os ingredientes escritos (da IA, da Cortana ou antigos) continuam pela busca. Uma receita não entra em outra.
 - **Fotos:** tabela `fotos`, uma por código, JPG ou PNG de até 800 kB. A tela reduz antes de enviar (`frontend/fotos.js`), com prévia em `<canvas>`, porque a Cortana bloqueia imagens `blob:` e `data:`.
 - **Cortana:** `log_food`, `add_food`, `get_food_log` e `search_foods`, em `ponte_mcp/servidor.py`.
 
 ## O que pega quem chega agora
 
-- **Banco:** `VERSAO = 5`. Para mudar tabelas, acrescente um passo em `MIGRACOES` (`backend/banco.py`). O backup antes da mudança é automático, e restaurar um backup antigo também converte. **Voltar da 5 para a 4 sem perder registros:** com o serviço parado, código de `f921d79` e, no banco, `ALTER TABLE registros DROP COLUMN ficha; DROP TABLE fichas; DROP TABLE interpretacoes; PRAGMA user_version = 4;`. Perdem-se as fichas que ainda não foram aprovadas e o histórico do agente. **Da 4 para a 3:** com o serviço parado, código de `a42e8a8` e, no banco, `DROP TABLE fotos; PRAGMA user_version = 3;`. Só as fotos se perdem. Os dois testados com dados inventados.
+- **Banco:** `VERSAO = 6`. Para mudar tabelas, acrescente um passo em `MIGRACOES` (`backend/banco.py`). O backup antes da mudança é automático, e restaurar um backup antigo também converte. **Voltar da 6 para a 5:** restaure o backup `antes-da-versao-6`, com o código de `0aec079`; o que foi anotado depois dele se perde. **Da 5 para a 4 sem perder registros:** com o serviço parado, código de `f921d79` e, no banco, `ALTER TABLE registros DROP COLUMN ficha; DROP TABLE fichas; DROP TABLE interpretacoes; PRAGMA user_version = 4;`. Perdem-se as fichas que ainda não foram aprovadas e o histórico do agente. **Da 4 para a 3:** com o serviço parado, código de `a42e8a8` e, no banco, `DROP TABLE fotos; PRAGMA user_version = 3;`. Só as fotos se perdem. Os dois testados com dados inventados.
 - **Cortana:** as ferramentas são usadas pelo `motor/` pelo prefixo `mcp__meal-planner__`. Avisar o coordenador antes de mudar nome ou comportamento. O motor só segura `confirm_change`: toda ferramenta nova que grave precisa passar por `precisa_confirmar`. A exceção é `log_food`, que desde 27/12/2026 só cria a ficha: a aprovação é na tela da Nutrição.
 - **A pasta está no ar.** Os arquivos de `frontend/` e a ponte valem assim que são salvos; o backend, só depois de `./meal-planner.sh reiniciar`. Trabalhe em uma cópia e traga tudo junto.
 - **Dentro da Cortana** (26/12/2026, pedido do Fernando): a mesma página abre no centro da tela dela, em `/nutricao/`, um caminho do `motor/` (`nutricao.ts`). Por isso os endereços em `frontend/` nunca começam com `/`, e as cores e os botões são os de `frontend/src/estilo.css`, da raiz: mudou lá, mude aqui. A classe `dentro` muda só a disposição. Confira sempre dos dois jeitos.
@@ -75,7 +76,6 @@ Visão geral no [LEIA-ME](../LEIA-ME.md), dados em [DADOS.md](DADOS.md), origem 
 - **Restrições:** `backend/restricoes.py` ainda trata pedidos sobre calorias e gordura como não verificáveis. Dá para rever na fase 2, agora que há nutrientes.
 - **Testes:** `./meal-planner.sh testar`. Fora do script, rodar com `env -u PYTHONPATH`, porque o ROS interfere.
 - **Dados reais:** não ler nem alterar `data/`. Para testar, apontar `MEAL_PLANNER_DADOS`, `MEAL_PLANNER_SEGREDOS` e `MEAL_PLANNER_PORTA` para outro lugar. Não use as portas 5197 a 5199: os testes do `motor/` precisam delas.
-- **Memória:** o WSL tem 10 GB. O modelo `gemma4:e2b` ocupa cerca de 4 GB enquanto gera. Não rodar junto com testes de voz.
 - **Outras conversas usam a mesma pasta.** "Voz" é a única que edita `frontend/` da raiz. Adicionar arquivos ao commit pelo nome.
 
 ## Licenças
@@ -92,7 +92,7 @@ Uma fase por vez, com uma recomendação em cada pergunta.
 1. Planeja o dia, a semana, ou os dois?
 2. O planejado vira registro com um toque ("comi isto") ou sozinho? Recomendação: um toque. No openNutrition, o planejado conta como comido quando a data chega, e o total fica errado.
 3. Planeja só com receitas ou também com alimentos soltos? Recomendação: os dois, com os totais do dia ao lado das metas.
-4. ~~Quer manter as sugestões da IA local?~~ Respondido em 27/12/2026: não.
+4. ~~Quer manter as sugestões da IA local?~~ Respondido: não. Saíram da tela em 27/12/2026 e do programa em 28/12/2026.
 
 **Fase 3, receitas e mercado**
 1. ~~O que é um "item salvo"?~~ Respondido em 26/12/2026: os dois, na área Alimentos.

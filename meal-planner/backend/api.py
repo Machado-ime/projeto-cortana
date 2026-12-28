@@ -7,7 +7,7 @@ import os
 import secrets
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -20,10 +20,8 @@ from .agente import Agente
 from .alimentos import NUTRIENTES
 from .banco import Banco, ErroRegra
 from .fichas import Fichas
-from .ia import MAXIMO, MINIMO, Cozinheiro, Ollama
 from .nutricao import FOTO_MAXIMA, HORARIOS, Nutricao, conferir_rotulo
 from .servico import DIAS, TIPOS, Planner
-from .trabalhos import Trabalhos
 from .unidades import CATEGORIAS, UNIDADES, UnidadeInvalida, ler_ingrediente
 
 # --- formatos de entrada -----------------------------------------------------
@@ -53,7 +51,6 @@ class Preferencias(Entrada):
     porcoes: Porcoes | None = None
     prepara_em_lote: bool | None = None
     essenciais: list[Nome] | None = Field(None, max_length=60)
-    modelo: Annotated[str, Field(max_length=80)] | None = None
 
 
 class ItemDespensa(Entrada):
@@ -110,33 +107,6 @@ class MudaReceita(Entrada):
     armazenamento: Texto | None = None
     obs: Annotated[str, Field(max_length=1000)] | None = None
     tags: list[Annotated[str, Field(max_length=40)]] | None = Field(None, max_length=20)
-
-
-class PedidoOpcoes(Entrada):
-    pedido: Annotated[str, Field(max_length=400)] = ""
-    tipos: list[Tipo] | None = None
-    quantidade: int = Field(10, ge=MINIMO, le=MAXIMO)
-
-
-class PedidoSemana(Entrada):
-    pedido: Annotated[str, Field(max_length=400)] = ""
-    tipos: list[Tipo] | None = None
-    refeicoes: int = Field(5, ge=1, le=MAXIMO)
-
-
-class Escolha(Entrada):
-    opcoes: list[int] = Field(min_length=1, max_length=MAXIMO)
-
-
-class ItemConfirmado(Entrada):
-    opcao: int
-    data: Data | None = None
-    porcoes: Porcoes | None = None
-
-
-class Confirmacao(Entrada):
-    semana: Data | None = None
-    itens: list[ItemConfirmado] | None = Field(None, min_length=1, max_length=MAXIMO)
 
 
 class Refeicao(Entrada):
@@ -354,18 +324,11 @@ def _segredo(pasta: Path, nome: str) -> str:
 
 
 def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, porta: int = config.PORTA,
-              ollama: Any = None, hoje=None, relogio=datetime.now) -> FastAPI:
+              hoje=None, relogio=datetime.now) -> FastAPI:
     banco = Banco(dados)
     p = Planner(banco, hoje) if hoje else Planner(banco)
     n = Nutricao(p, relogio)
     fichas, agente = Fichas(n), Agente(n)
-    chef = Cozinheiro(p, ollama or Ollama(config.OLLAMA))
-
-    def opcoes(**e):
-        r = chef.gerar_opcoes(**e)
-        return r if r.get("duvida") else p.criar_proposta(r)
-
-    fila = Trabalhos(banco, {"opcoes": opcoes, "receitas": chef.gerar_receitas, "semana": chef.gerar_semana})
     chaves = {_segredo(segredos, "cortana.token"): Quem(origem="Cortana", escreve=True, confirma=True),
               _segredo(segredos, "leitura.token"): Quem(origem="leitura", escreve=False, confirma=False)}
     sessao = _segredo(segredos, "navegador.token")
@@ -384,10 +347,9 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
         tarefa = asyncio.create_task(cuidar_backups())
         yield
         tarefa.cancel()
-        fila.parar()
 
     app = FastAPI(title="Meal Planner", version="1.0.0", lifespan=vida, docs_url=None, redoc_url=None, openapi_url=None)
-    app.state.planner, app.state.fila, app.state.banco = p, fila, banco
+    app.state.planner, app.state.banco = p, banco
 
     @app.middleware("http")
     async def proteger(req: Request, seguir):
@@ -448,7 +410,6 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
         "despensa.atualizar": lambda d, o: p.atualizar_despensa(d["id"], d["mudancas"], o),
         "receita.criar": lambda d, o: p.criar_receita(n.pesar_ingredientes(d), o),
         "receita.atualizar": lambda d, o: p.atualizar_receita(d["id"], n.pesar_ingredientes(d["mudancas"]), o),
-        "proposta.confirmar": lambda d, o: p.confirmar_proposta(d["id"], d["semana"], d["itens"], o),
         "plano.salvar": lambda d, o: p.salvar_plano(d["semana"], d["refeicoes"], o),
         "refeicao.cozida": lambda d, o: p.registrar_cozida(d["id"], o),
         "lista.guardar": lambda d, o: p.guardar_compras(d["id"], d["itens"], o),
@@ -467,7 +428,7 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
     # --- rotas ---------------------------------------------------------------
     @app.get("/api/estado")
     def estado(_: Le):
-        return {"ia": chef.estado(), "trabalhos": fila.ativos(), "hoje": p.hoje().isoformat(), "dia_do_registro": n.hoje().isoformat()}
+        return {"hoje": p.hoje().isoformat(), "dia_do_registro": n.hoje().isoformat()}
 
     @app.get("/api/opcoes-de-campos")
     def campos(_: Le):
@@ -745,38 +706,6 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
     def tirar_refeicao(rid: int, q: Dono):
         return p.remover_refeicao(rid, q.origem)
 
-    @app.post("/api/opcoes", status_code=202)
-    def pedir_opcoes(d: PedidoOpcoes, _: Escreve):
-        chef._exigir_restricoes()
-        return fila.criar("opcoes", d.model_dump())
-
-    @app.post("/api/semana", status_code=202)
-    def pedir_semana(d: PedidoSemana, _: Escreve):
-        chef._exigir_restricoes()
-        return fila.criar("semana", d.model_dump())
-
-    @app.get("/api/proposta")
-    def ver_proposta(_: Le, id: int | None = None):
-        return p.proposta(id)
-
-    @app.post("/api/propostas/{pid}/receitas", status_code=202)
-    def pedir_receitas(pid: int, d: Escolha, _: Escreve):
-        if p.proposta(pid)["estado"] == "confirmada":
-            raise ErroRegra("Essa proposta já virou planejamento. Gere novas opções.", 409)
-        return fila.criar("receitas", {"proposta_id": pid, "numeros": d.opcoes})
-
-    @app.post("/api/propostas/{pid}/confirmar")
-    def confirmar_proposta(pid: int, d: Confirmacao, q: Escreve):
-        return executar(q, "proposta.confirmar", {"id": pid, **d.model_dump()})
-
-    @app.get("/api/trabalhos/{tid}")
-    def ver_trabalho(tid: int, _: Le):
-        return fila.ver(tid)
-
-    @app.post("/api/trabalhos/{tid}/cancelar")
-    def cancelar(tid: int, _: Escreve):
-        return fila.cancelar(tid)
-
     @app.post("/api/planos/{pid}/lista")
     def nova_lista(pid: int, q: Escreve):
         return p.gerar_lista(pid, q.origem)
@@ -834,8 +763,6 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
 
     @app.post("/api/backups/{nome}/restaurar")
     def restaurar(nome: str, _: Dono):
-        if fila.ativos():
-            raise ErroRegra("A IA está trabalhando. Espere terminar ou cancele antes de restaurar.", 409)
         return {"restaurado": nome, "copia_do_estado_anterior": banco.restaurar(nome).name}
 
     @app.get("/api/exportar")

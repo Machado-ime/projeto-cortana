@@ -22,13 +22,6 @@ async function api(rota: string, corpo?: object): Promise<any> {
   if (!r.ok) throw Object.assign(new Error(typeof d.erro === "string" ? limpar(d.erro) : `erro ${r.status}`), { recusou: true });
   return d;
 }
-/** O modelo local das sugestões: qual é, se está aqui e se as restrições confirmadas o liberam. false: a Nutrição não respondeu. */
-export async function iaDaNutricao(): Promise<{ modelo: string; instalado: boolean; liberada: boolean } | false> {
-  try {
-    const [{ ia }, preferencias] = await Promise.all([api("estado"), api("preferencias")]);
-    return { modelo: String(ia.modelo), instalado: ia.disponivel === true, liberada: preferencias.restricoes_confirmadas === true };
-  } catch { return false; }
-}
 /** Uma recusa da Nutrição já diz o que houve; o resto é ela fora do ar. */
 const explicar = (erro: unknown) => (erro as { recusou?: true }).recusou ? (erro as Error).message : "A Nutrição está desligada ou não respondeu.";
 

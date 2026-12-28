@@ -1,6 +1,6 @@
 # Nutrição (Meal Planner)
 
-Registro do que você come, alimentos com nutrientes, metas, planejamento, receitas, despensa e lista de mercado. Tem tela, API, dados e IA local próprios e funciona sem a Cortana. As regras do planejamento vêm do projeto [openclaw-meal-planner](https://github.com/HaydenI/openclaw-meal-planner), reescritas do zero, porque ele não declara licença.
+Registro do que você come, alimentos com nutrientes, metas, planejamento, receitas, despensa e lista de mercado. Tem tela, API e dados próprios e funciona sem a Cortana. As regras do planejamento vêm do projeto [openclaw-meal-planner](https://github.com/HaydenI/openclaw-meal-planner), reescritas do zero, porque ele não declara licença.
 
 **Onde abre:** em **Nutrição**, no menu da Cortana, neste computador ou no telefone autorizado. Sem a Cortana, em <http://localhost:5180>, só neste computador.
 
@@ -70,26 +70,26 @@ No HUD, por exemplo: "comi 2 ovos e 1 pão francês no café", "quanto de prote�
 cd ~/projeto_cortana/meal-planner
 ./meal-planner.sh estado      # o que está ligado
 ./meal-planner.sh ligar
-./meal-planner.sh desligar    # desliga também a IA local; os dados ficam
+./meal-planner.sh desligar    # os dados ficam
 ./meal-planner.sh registro    # mensagens do serviço, se algo falhar
-./meal-planner.sh instalar    # refaz a instalação (ambiente Python, serviços e modelo)
+./meal-planner.sh instalar    # refaz a instalação (ambiente Python e serviço)
 ```
 
-Os dois serviços (`meal-planner` e `ollama`) ligam sozinhos quando o Ubuntu do WSL abre. Se o WSL estiver fechado, a tela não abre: abra um terminal do Ubuntu.
+O serviço `meal-planner` liga sozinho quando o Ubuntu do WSL abre. Se o WSL estiver fechado, a tela não abre: abra um terminal do Ubuntu.
 
 ## Como é feito
 
 | Pasta | O que tem |
 |---|---|
 | `agente/instrucoes.md` | O que o agente que lê as refeições recebe |
-| `backend/` | Registro, alimentos e metas (`nutricao.py`), fichas (`fichas.py`), pedido e histórico do agente (`agente.py`), busca por nome (`alimentos.py`), leitura da frase (`frase.py`), tabela de alimentos (`dados/alimentos.json`), regras do planejamento (`servico.py`), contas (`unidades.py`), restrições (`restricoes.py`), IA (`ia.py`, `ideias.py`), dados (`banco.py`, `formatos.py`), fila (`trabalhos.py`) e rotas (`api.py`) |
+| `backend/` | Registro, alimentos e metas (`nutricao.py`), fichas (`fichas.py`), pedido e histórico do agente (`agente.py`), busca por nome (`alimentos.py`), leitura da frase (`frase.py`), tabela de alimentos (`dados/alimentos.json`), regras do planejamento (`servico.py`), contas (`unidades.py`), restrições (`restricoes.py`), dados (`banco.py`, `formatos.py`) e rotas (`api.py`) |
 | `frontend/` | A tela, a mesma dentro e fora da Cortana, em HTML, CSS e JavaScript simples, sem etapa de compilação: `registro.js`, `fichas.js`, `alimentos.js`, o resto em `app.js` e o que é comum em `base.js` |
 | `ponte_mcp/` | Servidor MCP: a porta da Cortana. Só fala com a API |
 | `servicos/`, `meal-planner.sh` | Serviços do sistema e o comando de ligar e desligar |
 | `data/` | Seus dados. Fora do Git |
 | `testes/` | `./meal-planner.sh testar` |
 
-Toda conta é feita por código, no servidor. O agente que lê as refeições só escolhe alimento, medida e quantidade; quem chama ele é a Cortana (`motor/nutricionista.ts`). A IA local só propõe pratos e escreve o modo de preparo.
+Toda conta é feita por código, no servidor. O agente que lê as refeições só escolhe alimento, medida e quantidade; quem chama ele é a Cortana (`motor/nutricionista.ts`).
 
 ## Mais
 

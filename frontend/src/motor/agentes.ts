@@ -56,7 +56,7 @@ export type Desenho = { largura: number; altura: number; estreito: boolean; luga
 const A_ESQUERDA = ["conversa", "dia", "sistema", "voz"];
 // No meio: [posição de lado a lado, posição de cima a baixo], de 0 a 1. Quem não estiver aqui vai para o fim.
 const NO_MEIO: Record<string, [number, number]> = {
-  claude: [0.5, 0.035], cortana: [0.32, 0.225], pesquisa: [1, 0.15], nutricao: [1, 0.36], codigo: [0.5, 0.56], cozinheiro: [1, 0.72], gemma: [1, 0.8],
+  claude: [0.5, 0.035], cortana: [0.32, 0.225], pesquisa: [1, 0.15], nutricao: [1, 0.36], codigo: [0.5, 0.56],
   voz: [0, 0.72], parakeet: [0, 0.8], whisper: [0, 0.86], kokoro: [0, 0.92], chamado: [0, 0.975], qwen: [1, 0.92],
 };
 export const ESTREITO = 640;

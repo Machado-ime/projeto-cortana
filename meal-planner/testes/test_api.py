@@ -1,35 +1,9 @@
 import io
 import json
-import time
 import zipfile
 
 from conftest import HOJE, receita
 from fastapi.testclient import TestClient
-
-from backend.ia import Ollama
-
-
-def esperar(c, r):
-    assert r.status_code == 202, r.text
-    for _ in range(200):
-        t = c.get(f'/api/trabalhos/{r.json()["id"]}').json()
-        if t["estado"] not in ("na fila", "rodando"):
-            return t
-        time.sleep(0.02)
-    raise AssertionError("não terminou")
-
-
-def opcao(nome, tipo="almoço", minutos=20, ings=("300 g peito de frango", "200 g arroz")):
-    return {"nome": nome, "tipo": tipo, "minutos": minutos, "ingredientes": list(ings)}
-
-
-NOMES = ["Frango xadrez", "Refogado caseiro", "Assado da casa", "Sopa verde", "Omelete simples", "Prato colorido", "Ensopado leve",
-         "Escondidinho", "Risoto rápido", "Panelada", "Torta salgada", "Quibe assado"]
-PREPARO = {"preparo_min": 5, "cozimento_min": 15, "passos": ["Tempere o frango.", "Cozinhe com o arroz."], "armazenamento": "Geladeira, 3 dias."}
-
-
-def preparar(web, **k):
-    assert web.patch("/api/preferencias", json={"restricoes_confirmadas": True, "tipos": ["almoço"], "porcoes": 2, **k}).status_code == 200
 
 
 # --- acesso
@@ -72,88 +46,13 @@ def test_entrada_invalida(web):
         assert r.status_code == 422 and r.json()["erro"]
 
 
-# --- IA
-def test_exige_confirmar_restricoes(web):
-    assert web.post("/api/opcoes", json={}).status_code == 409
-
-
-def test_fluxo_completo(web, ia):
-    preparar(web)
-    ia.respostas = [{"opcoes": [opcao(n) for n in NOMES[i:i + 4]]} for i in (0, 4, 8)]
-    t = esperar(web, web.post("/api/opcoes", json={"quantidade": 10}))
-    p = t["resultado"]
-    assert t["estado"] == "pronto" and len(p["opcoes"]) == 10 and p["estado"] == "opções"
-    assert web.get("/api/historico").json() == [] and web.get("/api/receitas").json() == []  # proposta não grava nada
-    ia.respostas = [PREPARO, PREPARO]
-    p = esperar(web, web.post(f'/api/propostas/{p["id"]}/receitas', json={"opcoes": [1, 2]}))["resultado"]
-    assert p["estado"] == "receitas prontas"
-    plano = web.post(f'/api/propostas/{p["id"]}/confirmar', json={}).json()
-    assert len(plano["refeicoes"]) == 2 and len(web.get("/api/receitas").json()) == 2
-    assert web.post(f'/api/propostas/{p["id"]}/confirmar', json={}).json()["id"] == plano["id"]
-    assert len(web.get("/api/historico").json()) == 2  # confirmar de novo não duplica
-    ia.respostas = [{"opcoes": [opcao(n) for n in NOMES[i:i + 4]]} for i in (0, 4, 8)]
-    novas = esperar(web, web.post("/api/opcoes", json={}))["resultado"]["opcoes"]
-    assert not {o["nome"] for o in novas} & {m["nome"] for m in plano["refeicoes"]}
-
-
-def test_ia_que_erra_e_barrada(web, ia):
-    preparar(web, restricoes=["sem lactose"], tempo_maximo_min=30)
-    ruins = [opcao("Frango com queijo", ings=("300 g frango", "100 g queijo")), opcao("Assado longo", minutos=90), opcao("Sem conta", ings=("frango", "arroz")),
-             opcao("Exagero", ings=("9000 g frango", "100 g arroz"))]
-    enganosa = opcao("Frango com brócolis")
-    ia.respostas = [{"opcoes": ruins}, {"opcoes": [enganosa]}, {}] + [{"opcoes": [opcao(n) for n in NOMES[i:i + 4]]} for i in (0, 4, 8)]
-    r = esperar(web, web.post("/api/opcoes", json={}))["resultado"]
-    assert len(r["opcoes"]) == 10 and len(r["recusadas"]) == 5
-    assert not {"Frango com queijo", "Assado longo"} & {o["nome"] for o in r["opcoes"]}
-    leite = {**PREPARO, "passos": ["Junte o leite.", "Cozinhe."]}
-    ia.respostas = [leite, leite, leite]
-    t = esperar(web, web.post(f'/api/propostas/{r["id"]}/receitas', json={"opcoes": [1]}))
-    assert t["estado"] == "erro" and "restrições" in t["erro"]
-
-
-def test_flexivel_usa_o_que_vence(web, ia):
-    preparar(web)
-    web.post("/api/despensa", json={"itens": [{"nome": "Abobrinha", "quantidade": 2, "unidade": "un", "validade": "2026-12-24"}]})
-    ia.respostas = [{"opcoes": [opcao("Abobrinha recheada", ings=("2 un abobrinha", "200 g carne")), *(opcao(n) for n in NOMES[i:i + 3])]} for i in (0, 3, 6, 9)]
-    r = esperar(web, web.post("/api/opcoes", json={}))["resultado"]
-    assert "Abobrinha" in ia.pedidos[0] and r["opcoes"][0]["flexivel"]
-
-
-def test_pedido_ambiguo_pergunta(web, ia):
-    preparar(web)
-    ia.respostas = [{"sobre_comida": False, "tipos": [], "tempo_maximo_min": 30, "ingredientes": ["salmão"], "evitar": [], "estilo": "x"}]
-    r = esperar(web, web.post("/api/opcoes", json={"pedido": "aquilo lá de sempre"}))["resultado"]
-    assert "Não entendi" in r["duvida"]
-
-
-def test_semana_vira_proposta(web, ia):
-    preparar(web)
-    ia.respostas = [{"opcoes": [opcao(n) for n in NOMES[i:i + 4]]} for i in (0, 4, 8)] + [PREPARO] * 3
-    r = esperar(web, web.post("/api/semana", json={"refeicoes": 3}))["resultado"]
-    assert r["estado"] == "receitas prontas" and len(r["receitas"]) == 3 and web.get("/api/planos").json() == []
-
-
-def test_sem_ia_o_resto_funciona(web, ia):
-    preparar(web)
-    ia.ligada = False
-    assert not web.get("/api/estado").json()["ia"]["disponivel"]
-    t = esperar(web, web.post("/api/opcoes", json={}))
-    assert t["estado"] == "erro"
+# --- planejar sem IA
+def test_planeja_cozinha_e_lista(web, cortana):
     r = web.post("/api/receitas", json=receita(tipo="almoço")).json()
-    t = esperar(web, web.post("/api/opcoes", json={}))
-    assert t["resultado"]["opcoes"][0]["receita_id"] == r["id"] and "desligada" in " ".join(t["resultado"]["avisos"])
     plano = web.post("/api/planos", json={"refeicoes": [{"receita_id": r["id"]}]}).json()
     assert web.post(f'/api/planos/{plano["id"]}/lista').json()["pendentes"] > 0
     assert web.post(f'/api/refeicoes/{plano["refeicoes"][0]["id"]}/cozida').status_code == 200
-
-
-def test_ollama_so_neste_computador():
-    for ruim in ("https://ollama.com", "http://192.168.0.5:11434", "http://127.0.0.1.mal.example"):
-        try:
-            Ollama(ruim)
-        except ValueError:
-            continue
-        raise AssertionError(ruim)
+    assert [cortana.post(f"/api/{rota}", json={}).status_code for rota in ("opcoes", "semana", "propostas/1/confirmar")] == [405] * 3  # o que inventava refeições saiu
 
 
 # --- formatos originais
@@ -184,9 +83,9 @@ def test_importa_e_exporta_original(web):
     assert web.get("/api/preferencias").json()["orcamento_centavos"] == 25000
 
 
-def test_reinicio_mantem_tudo(web, tmp_path, ia):
+def test_reinicio_mantem_tudo(web, tmp_path):
     from backend.api import criar_app
     web.post("/api/despensa", json={"itens": [{"nome": "Arroz", "quantidade": 1, "unidade": "kg"}]})
-    with TestClient(criar_app(tmp_path / "dados", tmp_path / "segredos", 5180, ia, lambda: HOJE), base_url="http://localhost:5180") as novo:
+    with TestClient(criar_app(tmp_path / "dados", tmp_path / "segredos", 5180, lambda: HOJE), base_url="http://localhost:5180") as novo:
         novo.get("/")
         assert novo.get("/api/despensa").json()[0]["nome"] == "Arroz"

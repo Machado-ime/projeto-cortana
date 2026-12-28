@@ -3,8 +3,8 @@ import { montarMapa } from "../../motor/agentes";
 import { acesos, acesosDoTipo, cerebrosDa, desenhar, fios, funcoesDe, type Mapa } from "../src/motor/agentes";
 
 const MAPA: Mapa = montarMapa({
-  modelo: "claude-sonnet-5-5", modeloDaNutricao: "claude-sonnet-5-5", gmail: true, agendaComEscrita: true, nutricao: { modelo: "gemma4:e2b", instalado: true, liberada: false }, openproject: "ligado",
-  saudeDeExemplo: false, exames: true, relogioLigado: true, aparelhos: 1, voz: { parakeet: true, whisper: true, fala: "dora", falaInstalada: true, chamado: true }, qwen: true,
+  modelo: "claude-sonnet-5-5", modeloDaNutricao: "claude-sonnet-5-5", gmail: true, agendaComEscrita: true, nutricao: true, openproject: "ligado",
+  saudeDeExemplo: false, exames: false, relogioLigado: true, aparelhos: 1, voz: { parakeet: true, whisper: true, fala: "dora", falaInstalada: true, chamado: true }, qwen: true,
 });
 
 test("em qualquer largura, tudo tem lugar, cabe na tela e nada fica em cima de nada", () => {
@@ -30,5 +30,5 @@ test("escolher acende só o que está ligado", () => {
   expect(acesos(MAPA, "claude").has("fichas")).toBe(true);
   expect(acesosDoTipo(MAPA, "codigo").has("fichas")).toBe(false);
   expect(cerebrosDa(MAPA, funcoesDe(MAPA).find((f) => f.id === "lista")!)).toEqual([]);
-  expect(fios(MAPA).find((f) => f.para === "sugestoes")?.parado).toBe(true);
+  expect(fios(MAPA).find((f) => f.para === "exames")?.parado).toBe(true);
 });

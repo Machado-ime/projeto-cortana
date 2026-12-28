@@ -8,7 +8,6 @@
 | Tabela de alimentos que vem com o programa | `backend/dados/alimentos.json` ([fontes](FONTES.md)) |
 | Backups | `data/backups/` |
 | Chaves de acesso | `~/.config/cortana/meal-planner/` (só o dono lê) |
-| Modelos de IA | `~/.ollama/` |
 
 Existe uma cópia só dos dados. A tela e a Cortana usam a mesma API, então não há como divergirem. A Cortana não guarda nada.
 
@@ -18,7 +17,7 @@ Existe uma cópia só dos dados. A tela e a Cortana usam a mesma API, então nã
 
 **O registro guarda uma cópia dos valores.** Cada item anotado leva os nutrientes daquele momento. Se você corrigir um alimento depois, os dias antigos só mudam se você marcar "Corrigir também o que já anotei com ele".
 
-**Por que SQLite:** a tela, a Cortana e a IA podem gravar ao mesmo tempo. Com um CSV solto, uma gravação interrompida perderia dados. No SQLite, cada mudança entra inteira ou não entra.
+**Por que SQLite:** a tela e a Cortana podem gravar ao mesmo tempo. Com um CSV solto, uma gravação interrompida perderia dados. No SQLite, cada mudança entra inteira ou não entra.
 
 ## Formatos do projeto original
 
@@ -32,7 +31,7 @@ Datas nesses arquivos seguem o original (`MM-DD-AAAA`); a importação também a
 ## Backups
 
 - Um automático por dia em que o serviço estiver ligado; ficam os 30 últimos.
-- Um antes de cada importação, de cada restauração e de cada mudança na estrutura do banco (`antes-da-versao-5`, por exemplo); esses não são apagados.
+- Um antes de cada importação, de cada restauração e de cada mudança na estrutura do banco (`antes-da-versao-6`, por exemplo); esses não são apagados.
 - Um backup antigo, de antes do registro de alimentos, pode ser restaurado: ele é convertido na hora.
 - Restaurar confere se o arquivo está íntegro e guarda antes o estado atual, então dá para desfazer.
 
@@ -43,7 +42,7 @@ Os backups ficam no mesmo disco. Para se proteger de um defeito no computador, u
 | Quem | Consulta | Altera |
 |---|---|---|
 | Tela | Tudo | Tudo |
-| Cortana (`cortana.token`) | Tudo, menos backups e exportação | Criar a ficha do que você comeu, sem confirmação, porque ela não conta antes de você aprovar na tela. Cadastrar alimento, despensa, receitas, planejamento e "refeição feita", com confirmação em dois passos. Gerar propostas e listas e marcar comprado não pedem confirmação. Metas, medidas, favoritos, fotos, correções do registro e aprovar ou mudar fichas, não |
+| Cortana (`cortana.token`) | Tudo, menos backups e exportação | Criar a ficha do que você comeu, sem confirmação, porque ela não conta antes de você aprovar na tela. Cadastrar alimento, despensa, receitas, planejamento e "refeição feita", com confirmação em dois passos. Gerar a lista de mercado e marcar comprado não pedem confirmação. Metas, medidas, favoritos, fotos, correções do registro e aprovar ou mudar fichas, não |
 | Leitura (`leitura.token`) | O mesmo que a Cortana | Nada |
 
 A API só atende em `127.0.0.1` e recusa outros endereços e outros sites. Isso protege contra a rede e contra páginas da internet, mas não contra um programa malicioso já rodando no seu computador: ele poderia abrir a tela como você.

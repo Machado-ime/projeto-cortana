@@ -20,7 +20,7 @@ def ponte(cortana, monkeypatch):
 
 def test_ferramentas_e_refeicoes():
     ferramentas = {t.name: t for t in asyncio.run(s.mcp.list_tools())}
-    assert {"get_food_log", "search_foods", "log_food", "add_food", "confirm_change", "get_meal_plan", "create_recipe"} <= set(ferramentas) and len(ferramentas) == 26
+    assert {"get_food_log", "search_foods", "log_food", "add_food", "confirm_change", "get_meal_plan", "create_recipe"} <= set(ferramentas) and len(ferramentas) == 22 and "generate_meal_options" not in ferramentas
     assert "colação" in str(ferramentas["create_recipe"].input_schema) and "ceia" in str(ferramentas["log_food"].input_schema)
 
 

@@ -409,13 +409,15 @@ def test_dados_antigos_sao_atualizados_com_backup(tmp_path):
         c.close()
     p = Planner(Banco(pasta), lambda: HOJE)
     assert p.despensa()[0]["nome"] == "Arroz" and [b["nome"] for b in p.db.listar_backups() if f"antes-da-versao-{VERSAO}" in b["nome"]]
+    with p.db.leitura() as c:
+        assert not c.execute("SELECT name FROM sqlite_master WHERE name IN ('propostas', 'trabalhos')").fetchall()
     n = Nutricao(p)
     anotar(n, "1 banana")
     assert Banco(pasta).fazer_backup("de-novo") and Nutricao(Planner(Banco(pasta), lambda: HOJE)).dia()["itens"] == 1  # abrir de novo não refaz nada
     p.db.restaurar("velho.sqlite")
     assert n.dia()["itens"] == 0 and p.despensa()[0]["nome"] == "Arroz"  # o backup antigo volta já na versão nova
     with p.db.leitura() as c:
-        assert c.execute("PRAGMA user_version").fetchone()[0] == VERSAO == 5
+        assert c.execute("PRAGMA user_version").fetchone()[0] == VERSAO == 6
 
 
 def test_alimentos_basicos_sao_os_mesmos_da_tabela(nut):
@@ -542,11 +544,11 @@ def test_ate_as_4h_ainda_e_o_dia_anterior(planner):
     assert (n.dia()["hoje"], n.dia()["itens"], n.dia()["agora"]) == (HOJE.isoformat(), 0, "café da manhã") and n.dia(ONTEM)["itens"] == 2
 
 
-def test_o_planejamento_segue_o_calendario(tmp_path, ia):
+def test_o_planejamento_segue_o_calendario(tmp_path):
     from fastapi.testclient import TestClient
 
     from backend.api import criar_app
-    with TestClient(criar_app(tmp_path / "d", tmp_path / "s", 5180, ia, lambda: HOJE, lambda: datetime(2026, 12, 22, 1)), base_url="http://localhost:5180") as c:
+    with TestClient(criar_app(tmp_path / "d", tmp_path / "s", 5180, lambda: HOJE, lambda: datetime(2026, 12, 22, 1)), base_url="http://localhost:5180") as c:
         c.get("/")
         e = c.get("/api/estado").json()
         assert (e["hoje"], e["dia_do_registro"]) == (HOJE.isoformat(), ONTEM)

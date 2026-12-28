@@ -12,8 +12,8 @@ Responda em português, de forma didática: o usuário conhece pouco ou nada de 
 
 ## Regras
 - O Meal Planner é independente: não pode depender do motor da Cortana, e a Cortana só entra pela API, via MCP.
-- Conta, validação, restrição e estoque são sempre código. A IA só propõe. Nunca invente preço.
-- Nada de API externa ou paga. O Ollama só em 127.0.0.1.
+- Conta, validação, restrição e estoque são sempre código. A IA só lê a frase do que ele comeu. Nunca invente preço.
+- Nada de API externa ou paga. O único modelo é o que lê as refeições, chamado pelo motor.
 - Não copie código nem textos de HaydenI/openclaw-meal-planner: não há licença.
 - Não leia nem mude os dados reais (`meal-planner/data/`) nem as chaves em `~/.config/cortana/`. Teste com `MEAL_PLANNER_DADOS`, `MEAL_PLANNER_SEGREDOS` e `MEAL_PLANNER_PORTA` apontando para outro lugar.
 - Rode `./meal-planner.sh testar` antes de entregar. Depois de mudar o backend, `./meal-planner.sh reiniciar`.

@@ -40,7 +40,7 @@ import { ACOES, ATIVIDADES_DO_ROTEIRO, ferramentasDoRoteiro, Roteiros, tituloDoP
 import { avisosDoPlano, lerPlano, type Plano } from "./plano.ts";
 import { mostrarNutricao } from "./nutricao.ts";
 import { criarFicha, criarLeitor, MODELO_DA_NUTRICAO } from "./nutricionista.ts";
-import { Anotador, iaDaNutricao, lerRefeicoes, nutricaoNoAr } from "./refeicoes.ts";
+import { Anotador, lerRefeicoes, nutricaoNoAr } from "./refeicoes.ts";
 import { arrumarSemana, Despertador, SEMANA, temFalha } from "./resumo.ts";
 import { Sistema } from "./sistema.ts";
 import type { Ligacao } from "../frontend/src/motor/sistema.ts";
@@ -237,7 +237,7 @@ export function criarMotor({
     const agenda = dia.leitura();
     return montarMapa({
       modelo: MODELO, modeloDaNutricao: MODELO_DA_NUTRICAO, gmail: temGmail(), agendaComEscrita: temAgendaGoogle(), agendaFalhou: "falha" in agenda ? agenda.falha : undefined,
-      nutricao: temMealPlanner() ? await iaDaNutricao() : undefined, openproject: projetos, saudeDeExemplo: fonte().exemplo, exames: existsSync(`${dados}exames.json`), relogioLigado: relogioDele.ver("").ligado !== null,
+      nutricao: temMealPlanner() ? await nutricaoNoAr() : undefined, openproject: projetos, saudeDeExemplo: fonte().exemplo, exames: existsSync(`${dados}exames.json`), relogioLigado: relogioDele.ver("").ligado !== null,
       aparelhos: remoto ? aparelhos.ver().aparelhos.length : undefined, ...modelosDaqui(),
     });
   }
