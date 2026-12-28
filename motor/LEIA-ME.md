@@ -73,6 +73,12 @@ Peça "me organiza" ou "o que eu faço hoje?". Ela escolhe de 1 a 3 coisas, da l
 
 Concluir uma tarefa em qualquer lugar marca o item dela no plano e tira o lembrete dela do sino.
 
+## Tela Agentes
+
+`/motor/agentes` devolve o mapa que o HUD desenha: as funções, quem faz cada uma (um agente, os modelos de voz ou código sem IA) e o cérebro de cada agente (`agentes.ts`). Os nomes dos modelos vêm das mesmas constantes que o motor usa, e a situação é conferida na hora: Gmail, agenda, Nutrição, OpenProject, relógio e arquivos dos modelos locais. Não usa IA nem leva dados pessoais.
+
+**Função nova:** ponha em `areas()`, com o nome da ferramenta em `ferramentas`. O teste falha se alguma ferramenta ficar de fora. Agente novo entra em `executores`; o lugar dele no desenho fica em `frontend/src/motor/agentes.ts`.
+
 ## Nutrição na tela
 
 Em `/nutricao/` o motor entrega a página do programa de Nutrição e passa adiante os pedidos dela, sem IA (`nutricao.ts`). A chave desse programa é lida neste computador e não chega ao navegador. Pedidos de outro site ou de um telefone sem autorização são recusados. Quem usa esse caminho é você, na tela: a Cortana continua entrando só pelas ferramentas dela, com as confirmações de sempre.

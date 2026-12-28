@@ -6,7 +6,7 @@ import type { Options, query } from "@anthropic-ai/claude-agent-sdk";
 import { Vigia } from "./falhas.ts";
 import { chaveDaNutricao, enderecoDaNutricao } from "./refeicoes.ts";
 
-const MODELO = process.env.CORTANA_MODELO_NUTRICAO || "claude-sonnet-5-5"; // para trocar por um modelo local depois
+export const MODELO_DA_NUTRICAO = process.env.CORTANA_MODELO_NUTRICAO || "claude-sonnet-5-5"; // para trocar por um modelo local depois
 const DEMORA = 60_000;
 
 export type Refeicao = { texto: string; data?: string | null; refeicao?: string | null };
@@ -30,7 +30,7 @@ async function perguntar(p: { sistema: string; pergunta: string; esquema: Record
   sinal?.addEventListener("abort", parar);
   try {
     for await (const m of motor({ prompt: p.pergunta, options: {
-      ...base, model: MODELO, abortController: controle, systemPrompt: p.sistema, persistSession: false, maxTurns: 4, effort: "low",
+      ...base, model: MODELO_DA_NUTRICAO, abortController: controle, systemPrompt: p.sistema, persistSession: false, maxTurns: 4, effort: "low",
       tools: [], outputFormat: { type: "json_schema", schema: p.esquema },
     } })) {
       vigia.ver(m);
@@ -58,7 +58,7 @@ export const criarLeitor = (base: () => Options, motor: typeof query): Leitor =>
   let resposta = "", erro = "";
   try { resposta = await perguntar(p.corpo, base(), motor, sinal); } catch (e) { erro = (e as Error).message; }
   const ms = Date.now() - comecou;
-  const r = await chamar(`agente/${p.corpo.id}/resposta`, { resposta, modelo: MODELO, ms, erro: erro.slice(0, 300) }, de);
+  const r = await chamar(`agente/${p.corpo.id}/resposta`, { resposta, modelo: MODELO_DA_NUTRICAO, ms, erro: erro.slice(0, 300) }, de);
   console.log(`nutrição: agente ${erro || r.codigo !== 200 ? "falhou" : "respondeu"} em ${(ms / 1000).toFixed(1)} s`); // nunca a frase
   if (!erro && r.codigo === 200) return { interpretacao: p.corpo.id };
   return { aviso: `O agente não leu esta: ${erro || "a resposta veio fora do formato."} Li por regras simples, então confira com mais atenção.` };

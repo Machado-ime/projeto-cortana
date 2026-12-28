@@ -7,7 +7,7 @@ test("frase curta que a própria tela obedece, escrita ou falada", () => {
   for (const [frase, esperado] of [
     ["Abre as tarefas", "abrir tarefas"], ["Cortana, abra a lista de tarefas, por favor.", "abrir tarefas"], ["Cortando, abre o painel de tarefas", "abrir tarefas"], ["vai para projetos", "abrir projetos"],
     ["abre o sistema", "abrir sistema"], ["Abrir configurações", "abrir configuracoes"], ["abre as conversas anteriores", "abrir configuracoes"], ["abre a minha agenda", "abrir agenda"],
-    ["abre a nutrição", "abrir nutricao"], ["me mostra a tela de projetos", "abrir projetos"], ["abre os avisos", "abrir avisos"],
+    ["abre a nutrição", "abrir nutricao"], ["abre os agentes", "abrir agentes"], ["me mostra o painel dos agentes", "abrir agentes"], ["fecha os agentes", "fechar"], ["me mostra a tela de projetos", "abrir projetos"], ["abre os avisos", "abrir avisos"],
     ["Fecha", "fechar"], ["fecha as tarefas", "fechar"], ["feche o painel", "fechar"], ["fechar isso", "fechar"],
     ["Desliga a voz", "voz false"], ["liga a voz", "voz true"], ["ativa a sua voz", "voz true"], ["fica muda", "voz false"], ["não fala mais", "voz false"],
     ["desligue o microfone", "escuta false"], ["liga a escuta", "escuta true"], ["para de me ouvir", "escuta false"],

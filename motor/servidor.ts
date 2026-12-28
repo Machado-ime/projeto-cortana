@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { deleteSession, query, startup, type Options, type SDKMessage, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { atender } from "../frontend/servidor/transcricao.ts";
 import { ClaudeAberto, type Aberto, type Abrir } from "./aberto.ts";
+import { modelosDaqui, montarMapa } from "./agentes.ts";
 import { Anexos, MAXIMO_BYTES, type Anexo } from "./anexos.ts";
 import { Aparelhos, chaveDoCookie, cookie, lerRemoto, veioPelaRedePrivada } from "./aparelhos.ts";
 import { Aprovacoes, recusa } from "./aprovacoes.ts";
@@ -38,8 +39,8 @@ import { pesquisar } from "./pesquisa.ts";
 import { ACOES, ATIVIDADES_DO_ROTEIRO, ferramentasDoRoteiro, Roteiros, tituloDoPedido } from "./roteiro.ts";
 import { avisosDoPlano, lerPlano, type Plano } from "./plano.ts";
 import { mostrarNutricao } from "./nutricao.ts";
-import { criarFicha, criarLeitor } from "./nutricionista.ts";
-import { Anotador, lerRefeicoes, nutricaoNoAr } from "./refeicoes.ts";
+import { criarFicha, criarLeitor, MODELO_DA_NUTRICAO } from "./nutricionista.ts";
+import { Anotador, iaDaNutricao, lerRefeicoes, nutricaoNoAr } from "./refeicoes.ts";
 import { arrumarSemana, Despertador, SEMANA, temFalha } from "./resumo.ts";
 import { Sistema } from "./sistema.ts";
 import type { Ligacao } from "../frontend/src/motor/sistema.ts";
@@ -229,6 +230,15 @@ export function criarMotor({
       { nome: "Projetos", situacao: `OpenProject ${projetos}${copia ? `, lido ${diaEHora(copia)}` : ""}` },
       { nome: "Celular", situacao: !remoto ? "o acesso de fora está desligado" : !autorizados ? "nenhum aparelho autorizado" : autorizados === 1 ? "1 aparelho autorizado" : `${autorizados} aparelhos autorizados` },
     ];
+  }
+  /** As funções, quem faz cada uma e com que cérebro, para a tela Agentes. */
+  async function mapa() {
+    const agenda = dia.leitura();
+    return montarMapa({
+      modelo: MODELO, modeloDaNutricao: MODELO_DA_NUTRICAO, gmail: temGmail(), agendaComEscrita: temAgendaGoogle(), agendaFalhou: "falha" in agenda ? agenda.falha : undefined,
+      nutricao: temMealPlanner() ? await iaDaNutricao() : undefined, openproject: projetos, saudeDeExemplo: fonte().exemplo, relogioLigado: relogioDele.ver("").ligado !== null,
+      aparelhos: remoto ? aparelhos.ver().aparelhos.length : undefined, ...modelosDaqui(),
+    });
   }
   const regras = () => `${readFileSync(`${AQUI}instrucoes.md`, "utf-8")}\n${fonte().exemplo ? AVISO_DO_EXEMPLO : AVISO_DOS_REAIS}# Perfil do usuário\n\n${memoria.emTexto()}\n`;
   const chaveDaVez = () => JSON.stringify([sessaoDaVez(), regras(), temMealPlanner(), temGmail(), temAgendaGoogle()]);
@@ -572,6 +582,7 @@ export function criarMotor({
     }
     if (req.method === "GET" && caminho === "/motor/projetos") return entregar(roteiros.projetos() ?? null);
     if (req.method === "GET" && caminho === "/motor/ligacoes") return entregar(await ligacoes());
+    if (req.method === "GET" && caminho === "/motor/agentes") return entregar(await mapa());
     if (caminho === "/nutricao/agente") { // a frase vira ficha pelo agente; o resto da Nutrição só passa adiante
       if (req.method !== "POST" || !origin || req.headers["content-type"] !== "application/json") return fim(403, "Pedido recusado.");
       const { texto, data, refeicao } = await corpo(req, 20_000);

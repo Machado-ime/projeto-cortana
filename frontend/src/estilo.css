@@ -285,17 +285,17 @@ pre code { padding: 0; background: none; }
 .discreto.aprovar { border-color: var(--ciano); background: var(--ciano); color: #03213a; }
 .discreto.aprovar:hover:not(:disabled) { background: #a5f0ff; }
 
-/* ---------- nutrição e saúde ---------- */
+/* ---------- nutrição, saúde e agentes ---------- */
 /* O que está dentro do quadro da Nutrição tem as próprias regras, em meal-planner/frontend/estilo.css, com estas mesmas cores. */
-:is(.nutricao, .saude) { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
-:is(.nutricao, .saude) header { display: flex; align-items: center; gap: 12px; }
-:is(.nutricao, .saude) header > div { flex: 1; min-width: 0; }
-:is(.nutricao, .saude) header > button { margin-right: 8px; }
-:is(.nutricao, .saude) .esfera { flex: none; width: 50px; height: 50px; }
-:is(.nutricao, .saude) h2 { font-size: 27px; font-weight: 300; line-height: 1.15; color: #fff; }
-:is(.nutricao, .saude) .estado { display: flex; align-items: center; gap: 10px; }
-:is(.nutricao, .saude) .situacao { padding: 0; font-size: 13px; text-align: left; }
-:is(.nutricao, .saude) .contar { align-self: center; margin: 0; }
+:is(.nutricao, .saude, .agentes) { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+:is(.nutricao, .saude, .agentes) header { display: flex; align-items: center; gap: 12px; }
+:is(.nutricao, .saude, .agentes) header > div { flex: 1; min-width: 0; }
+:is(.nutricao, .saude, .agentes) header > button { margin-right: 8px; }
+:is(.nutricao, .saude, .agentes) .esfera { flex: none; width: 50px; height: 50px; }
+:is(.nutricao, .saude, .agentes) h2 { font-size: 27px; font-weight: 300; line-height: 1.15; color: #fff; }
+:is(.nutricao, .saude, .agentes) .estado { display: flex; align-items: center; gap: 10px; }
+:is(.nutricao, .saude, .agentes) .situacao { padding: 0; font-size: 13px; text-align: left; }
+:is(.nutricao, .saude, .agentes) .contar { align-self: center; margin: 0; }
 .nutricao iframe { flex: 1; width: 100%; min-height: 0; border: 0; color-scheme: dark; }
 .nutricao iframe.abrindo { visibility: hidden; }
 
@@ -380,4 +380,6 @@ a.discreto.aprovar:hover { background: #a5f0ff; }
   .topo .ligacao { margin-left: 8px; font-size: 0; }
   .topo .chave { padding: 5px 6px; }
 }
+/* Oito módulos não cabem em uma linha: duas de quatro. */
+@media (max-width: 500px) { .modulo { flex: 1 0 22%; } }
 @media (max-width: 340px) { .topo h1 { display: none; } }

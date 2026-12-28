@@ -4,5 +4,6 @@ import { App } from "./App";
 import "./estilo.css";
 import "./tarefas.css";
 import "./saude.css";
+import "./agentes.css";
 
 createRoot(document.getElementById("raiz")!).render(<StrictMode><App /></StrictMode>);

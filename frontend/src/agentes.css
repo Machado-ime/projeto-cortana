@@ -1,0 +1,61 @@
+/* A TELA AGENTES. Cor e forma dizem quem faz: ciano e círculo, um agente; roxo e losango, um modelo de voz;
+   cinza e quadrado, código sem IA. Tracejado é o que existe, mas está parado. */
+.agentes { --agente: var(--ciano); --da-voz: #b592ff; --do-codigo: #8fb0cf; }
+.agentes .t-agente { --cor: var(--agente); }
+.agentes .t-voz { --cor: var(--da-voz); }
+.agentes .t-codigo { --cor: var(--do-codigo); }
+.agentes .filtros { display: flex; flex-wrap: wrap; gap: 8px; }
+.agentes header > .filtros { flex: none; margin-right: 8px; }
+.agentes .filtros .discreto { display: flex; align-items: center; gap: 7px; border-color: var(--linha); }
+.agentes .filtros [aria-pressed="true"] { border-color: var(--cor); background: rgba(20, 58, 108, 0.5); color: #fff; }
+.agentes .filtros small { color: var(--texto-fraco); font-size: 12px; }
+.agentes i { flex: none; width: 8px; height: 8px; background: var(--cor); }
+.agentes .t-agente > i { border-radius: 50%; }
+.agentes .t-voz > i { rotate: 45deg; }
+
+.quadro { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--linha) transparent; overscroll-behavior: contain; mask-image: linear-gradient(#000 calc(100% - 16px), transparent); }
+.grafo { position: relative; }
+.grafo svg { position: absolute; inset: 0; }
+.grafo path { fill: none; stroke: var(--cor); stroke-width: 1; opacity: 0.34; transition: opacity 0.2s; }
+.grafo path.t-agente { opacity: 0.6; }
+.grafo path.parado { stroke-dasharray: 3 4; }
+.grafo path.apagado { opacity: 0.06; }
+.grafo path.aceso { opacity: 1; stroke-width: 1.5; }
+.grafo h3 { position: absolute; translate: 0 -50%; margin: 0; padding: 0 4px; font-size: 13px; font-weight: 400; line-height: 1.2; color: var(--ciano); pointer-events: none; }
+.grafo h3.esquerda { text-align: right; }
+
+.no { position: absolute; display: flex; align-items: center; gap: 6px; padding: 0 5px; border: 1px solid transparent; border-radius: 4px; background: none; font-size: 13px; line-height: 1.15; cursor: pointer; transition: opacity 0.2s; }
+.no span { min-width: 0; }
+.no small { display: block; color: var(--texto-fraco); font-size: 11.5px; }
+.no.apagado { opacity: 0.3; }
+.no:hover, .no[aria-pressed="true"] { border-color: var(--linha-forte); background: #0b2242; }
+.no[aria-pressed="true"] { border-color: var(--cor, var(--ciano)); color: #fff; }
+.funcao { text-align: left; }
+.funcao span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.estreito .funcao span { white-space: normal; }
+.funcao.esquerda { flex-direction: row-reverse; text-align: right; }
+.funcao.parado { color: var(--texto-fraco); }
+.funcao.parado i { background: none; box-shadow: inset 0 0 0 1.5px var(--cor); }
+.funcao.aviso i { background: var(--aviso); }
+.quem, .cerebro { justify-content: center; text-align: center; background: #071a35; }
+.quem { border-color: var(--cor); font-size: 14px; }
+.cerebro { border-color: var(--linha-forte); border-radius: 13px; padding: 0 2px; font-size: 12px; color: var(--texto); }
+.cerebro span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.no:is(.quem, .cerebro).parado { border-style: dashed; color: var(--texto-fraco); }
+.no.bola { flex-direction: column; gap: 0; padding: 0; border-color: rgba(95, 227, 255, 0.35); border-radius: 50%; background: #051229; }
+.no.bola .esfera { position: absolute; inset: -32%; width: 164%; height: 164%; pointer-events: none; }
+.no.bola span { position: absolute; bottom: 9px; font-size: 15px; color: #fff; text-shadow: 0 0 6px var(--fundo), 0 0 3px var(--fundo); }
+.no.bola:is(:hover, [aria-pressed="true"]) { border-color: var(--ciano); }
+
+/* Altura fixa: passar o mouse pelo grafo não pode mudar o tamanho dele. */
+.ficha-do-no { flex: none; height: 116px; overflow-y: auto; margin-right: 8px; padding: 10px 14px; border: 1px solid var(--linha); border-radius: 4px; background: rgba(5, 16, 34, 0.6); font-size: 14px; line-height: 1.4; scrollbar-width: thin; scrollbar-color: var(--linha) transparent; }
+.ficha-do-no h3 { margin: 0 0 2px; font-size: 16px; font-weight: 400; color: #fff; }
+.ficha-do-no h3 small { margin-left: 6px; color: var(--texto-fraco); font-size: 13px; }
+.ficha-do-no .partes { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.ficha-do-no .partes small, .ficha-do-no .fraco { color: var(--texto-fraco); font-size: 13px; }
+@media (max-width: 760px) {
+  .agentes .filtros { flex-wrap: nowrap; gap: 6px; }
+  .agentes header > .filtros { flex: none; margin-right: 8px; }
+.agentes .filtros .discreto { padding-inline: 8px; white-space: nowrap; }
+  .ficha-do-no { height: 178px; margin: 0; padding: 8px 12px; }
+}

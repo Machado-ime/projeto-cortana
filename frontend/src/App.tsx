@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Agentes } from "./componentes/Agentes";
 import { Conversa } from "./componentes/Conversa";
 import { Entrada } from "./componentes/Entrada";
 import { Esfera } from "./componentes/Esfera";
@@ -50,7 +51,7 @@ function LinhaDoDia({ dia }: { dia?: Dia }) {
 }
 
 const PAINEL = "cortana-painel"; // o que ocupa o centro da tela continua aberto ao recarregar a página
-const grande = (m?: string | null) => (m === "tarefas" || m === "nutricao" || m === "saude" ? m : undefined);
+const grande = (m?: string | null) => (m === "tarefas" || m === "nutricao" || m === "saude" || m === "agentes" ? m : undefined);
 const VISTOS = "cortana-avisos-vistos";
 function lerVistos(): string[] {
   try {
@@ -149,6 +150,8 @@ export function App() {
           <Nutricao cortana={cortana} esfera={esfera} estado={<>{situacao}{ouvir}</>} aoFechar={() => abrir()} aoDitar={ditar} />
         ) : modulo === "saude" ? (
           <Saude cortana={cortana} esfera={esfera} estado={<>{situacao}{ouvir}</>} aoFechar={() => abrir()} />
+        ) : modulo === "agentes" ? (
+          <Agentes cortana={cortana} esfera={esfera} estado={<>{situacao}{ouvir}</>} aoFechar={() => abrir()} />
         ) : (
           <>
             <div className="palco">
