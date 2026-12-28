@@ -96,6 +96,8 @@ Em `/nutricao/` o motor entrega a página do programa de Nutrição e passa adia
 - **Repetição e atraso:** cada registro tem um código, então repetir não duplica. `sequence` diz qual envio é mais novo, e o que foi apagado no telefone sai daqui.
 - **Limites:** no app, deixe *Data resolution* em todos os registros: os resumos por período são ignorados. *Daily totals* precisa ficar ligado, porque é dele que vêm os passos.
 
+**Exames:** `/motor/exames` devolve o `exames.json` da pasta de dados, ou `null`. O formato está em `frontend/src/motor/exames.ts`: `medicoes` (uma por data), `laudos` (os itens como no papel), `meta`, `altura` e `retorno`. Arquivo com erro aparece como falha. Nunca ponha um exame de verdade no projeto, nem em teste.
+
 ## A ligação com a tela
 
 `/motor/eventos` fica aberta e manda `estado` a cada mudança e `parcial` enquanto a resposta é escrita. Com `?novas`, cada `estado` traz só as mensagens que aquela tela ainda não tem; `manter` diz qual trecho das anteriores continua valendo. `versao` são os arquivos da tela publicada: a página que não os tem se recarrega. Cada mensagem enviada leva um `id`, e repetir o mesmo `id` nunca a duplica.
@@ -167,6 +169,7 @@ Em `~/.local/share/cortana/`, fora do projeto e do GitHub:
 | `aparelhos.json` | Os aparelhos autorizados. Das chaves, só o resumo (SHA-256) |
 | `remoto.json` | O endereço do uso pelo celular. Não existe enquanto ele está desligado |
 | `saude.db` | As medidas do relógio, em SQLite. Só existe depois da primeira. Apagar: na tela Saúde |
+| `exames.json`, `exames/` | Os resultados dos exames e os arquivos originais |
 | `relogio.json` | A chave do telefone que manda as medidas, inteira: é com ela que se confere a assinatura |
 | `avisos.json` | Os últimos 200 avisos e quais foram lidos |
 
@@ -184,7 +187,7 @@ O Claude Code também guarda uma cópia das conversas em `~/.claude/projects/`, 
 | `diaRuim.ts` | Levar para amanhã, em um pedido, o que falta hoje |
 | `refeicoes.ts`, `nutricao.ts` | As refeições da Nutrição: ler as do dia e anotar uma; a página dela dentro da tela |
 | `nutricionista.ts` | O agente que lê o que você comeu e cria a ficha |
-| `saude.ts`, `recebidos.ts`, `relogio.ts` | O painel Saúde: os dados de exemplo; as medidas que chegam do telefone; a chave dele |
+| `saude.ts`, `exames.ts`, `recebidos.ts`, `relogio.ts` | O painel Saúde: os dados de exemplo; os exames; as medidas que chegam do telefone; a chave dele |
 | `dia.ts`, `roteiro.ts`, `encaixe.ts` | O dia que vai com a mensagem; o plano do dia; a conta dos horários |
 | `correio.ts`, `plano.ts` | E-mails, só de leitura; uso do plano do Claude |
 | `aberto.ts` | O Claude aberto antes da pergunta |

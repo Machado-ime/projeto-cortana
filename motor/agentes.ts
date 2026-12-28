@@ -15,7 +15,7 @@ export type Momento = {
   /** undefined: a Nutrição não está instalada. false: não respondeu. */
   nutricao: { modelo: string; instalado: boolean; liberada: boolean } | false | undefined;
   openproject: "ausente" | "desligado" | "ligando" | "ligado";
-  saudeDeExemplo: boolean; relogioLigado: boolean; aparelhos: number | undefined;
+  saudeDeExemplo: boolean; exames: boolean; relogioLigado: boolean; aparelhos: number | undefined;
   voz: { parakeet: boolean; whisper: boolean; fala: "dora" | "faber"; falaInstalada: boolean; chamado: boolean };
   qwen: boolean;
 };
@@ -107,6 +107,7 @@ export function areas(a: Momento): { id: string; nome: string; funcoes: Pronta[]
     { id: "saude", nome: "Saúde", funcoes: [
       { id: "sinais", nome: "Sinais vitais e sono", faz: "Compara cada medida com o seu costume. Estes dados não vão para nenhum modelo.", quem: ["codigo"], ...(a.saudeDeExemplo ? { situacao: "aviso" as const, como: "Mostrando números de exemplo, até chegar a primeira medida do relógio." } : {}) },
       { id: "relogio", nome: "Receber do relógio", faz: "Recebe as medidas que o telefone manda e confere a assinatura.", quem: ["codigo"], ...falta(a.relogioLigado, "Nenhum telefone foi ligado ainda.") },
+      { id: "exames", nome: "Exames", faz: "Mostra os resultados dos seus exames, com a data de cada um. A Cortana não os lê.", quem: ["codigo"], ...falta(a.exames, "Nenhum exame guardado.") },
     ] },
   ];
 }

@@ -17,7 +17,7 @@ export type FonteDeSaude = {
 };
 
 /** Vai nas regras dela enquanto a origem for de exemplo. Sem isto, ela explica um número inventado como se fosse dele. */
-export const AVISO_DO_EXEMPLO = "# Painel Saúde\n\nAinda não chegou nenhuma medida do relógio do usuário: todos os números do painel Saúde da tela são inventados, e você não os vê. Se ele citar um número de lá, diga primeiro que é inventado e não o interprete. Um número que ele mediu de verdade é outra coisa: responda normalmente. Para ligar o relógio, no computador, ele diz \"abre a saúde\" e toca em \"Ligar o relógio\"; a tela mostra os passos, e você não inventa outros.\n\n";
+export const AVISO_DO_EXEMPLO = "# Painel Saúde\n\nAinda não chegou nenhuma medida do relógio do usuário: os números do relógio no painel Saúde da tela são inventados, e você não os vê. Se ele citar um número de lá, diga primeiro que é inventado e não o interprete. Um número que ele mediu de verdade é outra coisa: responda normalmente. Para ligar o relógio, no computador, ele diz \"abre a saúde\" e toca em \"Ligar o relógio\"; a tela mostra os passos, e você não inventa outros.\n\n";
 export const AVISO_DOS_REAIS = "# Painel Saúde\n\nO painel Saúde da tela mostra o que o relógio do usuário mediu, e você não vê nada disso. Se ele perguntar por uma medida, diga que ela está no painel (a frase \"abre a saúde\" o abre) e não invente número. Se ele contar um valor, converse normalmente, sem dar diagnóstico. Se as medidas pararem de chegar, o painel diz o que fazer no telefone. Trocar de telefone, desligar e apagar as medidas ficam em \"Relógio e telefone\", no fim do painel, no computador.\n\n";
 
 /** 30 dias na tela, e mais 28 antes deles para saber o costume. */

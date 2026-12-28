@@ -45,6 +45,7 @@ import { arrumarSemana, Despertador, SEMANA, temFalha } from "./resumo.ts";
 import { Sistema } from "./sistema.ts";
 import type { Ligacao } from "../frontend/src/motor/sistema.ts";
 import { diaEHora, REFEICOES } from "../frontend/src/motor/tarefas.ts";
+import { AVISO_DOS_EXAMES, lerExames } from "./exames.ts";
 import { Recebidos } from "./recebidos.ts";
 import { MAXIMO_DO_ENVIO, Relogio, ROTA } from "./relogio.ts";
 import { AVISO_DO_EXEMPLO, AVISO_DOS_REAIS, EXEMPLO, lerSaude, type FonteDeSaude } from "./saude.ts";
@@ -236,11 +237,11 @@ export function criarMotor({
     const agenda = dia.leitura();
     return montarMapa({
       modelo: MODELO, modeloDaNutricao: MODELO_DA_NUTRICAO, gmail: temGmail(), agendaComEscrita: temAgendaGoogle(), agendaFalhou: "falha" in agenda ? agenda.falha : undefined,
-      nutricao: temMealPlanner() ? await iaDaNutricao() : undefined, openproject: projetos, saudeDeExemplo: fonte().exemplo, relogioLigado: relogioDele.ver("").ligado !== null,
+      nutricao: temMealPlanner() ? await iaDaNutricao() : undefined, openproject: projetos, saudeDeExemplo: fonte().exemplo, exames: existsSync(`${dados}exames.json`), relogioLigado: relogioDele.ver("").ligado !== null,
       aparelhos: remoto ? aparelhos.ver().aparelhos.length : undefined, ...modelosDaqui(),
     });
   }
-  const regras = () => `${readFileSync(`${AQUI}instrucoes.md`, "utf-8")}\n${fonte().exemplo ? AVISO_DO_EXEMPLO : AVISO_DOS_REAIS}# Perfil do usuário\n\n${memoria.emTexto()}\n`;
+  const regras = () => `${readFileSync(`${AQUI}instrucoes.md`, "utf-8")}\n${fonte().exemplo ? AVISO_DO_EXEMPLO : AVISO_DOS_REAIS}${existsSync(`${dados}exames.json`) ? AVISO_DOS_EXAMES : ""}# Perfil do usuário\n\n${memoria.emTexto()}\n`;
   const chaveDaVez = () => JSON.stringify([sessaoDaVez(), regras(), temMealPlanner(), temGmail(), temAgendaGoogle()]);
 
   /** Abre o Claude antes da mensagem, para a primeira palavra sair em menos de 1 s. */
@@ -579,6 +580,9 @@ export function criarMotor({
     if (req.method === "GET" && caminho === "/motor/dia") return entregar(await lerDia());
     if (req.method === "GET" && caminho === "/motor/saude") {
       try { return entregar(await lerSaude(fonte())); } catch (erro) { console.warn(`Saúde: ${semMedida(erro)}`); return fim(502, "Não consegui ler os dados de saúde."); }
+    }
+    if (req.method === "GET" && caminho === "/motor/exames") {
+      try { return entregar(lerExames(`${dados}exames.json`)); } catch (erro) { console.warn(`Saúde: ${(erro as Error).message}`); return fim(502, "Não consegui ler os exames."); }
     }
     if (req.method === "GET" && caminho === "/motor/projetos") return entregar(roteiros.projetos() ?? null);
     if (req.method === "GET" && caminho === "/motor/ligacoes") return entregar(await ligacoes());

@@ -19,17 +19,20 @@ function usarLargura() {
   return { caixa, largura };
 }
 
-type Desenho = { x: (i: number) => number; y: (v: number) => number; vao: number; direita: number; visto?: number };
+type Desenho = { x: (i: number) => number; y: (v: number) => number; vao: number; /** Um lugar de 0 a 1, em pontos da tela. */ em: (lugar: number) => number; pe: number; direita: number; visto?: number };
 /** Eixos, linhas de fundo e a leitura do ponto mais perto do mouse ou do dedo. */
-function Quadro({ rotulo, quantos, marcas, marca = String, embaixo, dica, aoEscolher, children }: {
-  rotulo: string; quantos: number; marcas: number[]; marca?: (v: number) => string; embaixo: (i: number) => string | undefined;
+export function Quadro({ rotulo, quantos, lugares, marcas, marca = String, embaixo, dica, aoEscolher, children }: {
+  rotulo: string; quantos: number; /** De 0 a 1. Sem isto, os pontos ficam a distâncias iguais. */ lugares?: number[]; marcas: number[]; marca?: (v: number) => string; embaixo: (i: number) => string | undefined;
   dica: (i: number) => ReactNode; aoEscolher?: (i: number) => void; children: (d: Desenho) => ReactNode;
 }) {
   const { caixa, largura } = usarLargura();
   const [visto, setVisto] = useState<number>();
-  const vao = Math.max(0, largura - LADO - 8) / quantos, x = (i: number) => LADO + vao * (i + 0.5);
+  const vao = Math.max(0, largura - LADO - 8) / quantos, em = (l: number) => LADO + 10 + l * Math.max(0, largura - LADO - 28), x = (i: number) => (lugares ? em(lugares[i]) : LADO + vao * (i + 0.5));
   const [menor, maior] = [marcas[0], marcas.at(-1)!], y = (v: number) => TOPO + (1 - (v - menor) / (maior - menor)) * (ALTO - TOPO - PE);
-  const perto = (e: React.PointerEvent) => Math.max(0, Math.min(quantos - 1, Math.floor((e.clientX - caixa.current!.getBoundingClientRect().left - LADO) / vao)));
+  const perto = (e: React.PointerEvent) => {
+    const aqui = e.clientX - caixa.current!.getBoundingClientRect().left;
+    return lugares ? lugares.reduce((m, _, i) => (Math.abs(x(i) - aqui) < Math.abs(x(m) - aqui) ? i : m), 0) : Math.max(0, Math.min(quantos - 1, Math.floor((aqui - LADO) / vao)));
+  };
   const lido = visto !== undefined && visto < quantos ? dica(visto) : undefined;
   return (
     <div className="quadro" ref={caixa}>
@@ -38,7 +41,7 @@ function Quadro({ rotulo, quantos, marcas, marca = String, embaixo, dica, aoEsco
           onPointerMove={(e) => setVisto(perto(e))} onPointerLeave={() => setVisto(undefined)} onClick={(e) => aoEscolher?.(perto(e as unknown as React.PointerEvent))}>
           {marcas.map((m) => <g key={m}><line className="grade" x1={LADO} x2={largura - 8} y1={y(m)} y2={y(m)} /><text x={LADO - 8} y={y(m)} className="lado">{marca(m)}</text></g>)}
           {Array.from({ length: quantos }, (_, i) => embaixo(i) && <text key={i} x={x(i)} y={ALTO - 7}>{embaixo(i)}</text>)}
-          {children({ x, y, vao, direita: largura - 8, visto })}
+          {children({ x, y, vao, em, pe: ALTO - 7, direita: largura - 8, visto })}
         </svg>
       )}
       {lido && <div className="dica" style={{ left: Math.max(80, Math.min(largura - 80, x(visto!))) }}>{lido}</div>}

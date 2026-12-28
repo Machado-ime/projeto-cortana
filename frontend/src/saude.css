@@ -13,9 +13,9 @@
 .quando h3 { flex: 1; margin: 0 0 0 6px; font-size: 18px; font-weight: 400; line-height: 1.25; color: #fff; }
 .quando h3 small { display: block; color: var(--texto-fraco); font-size: 13px; }
 .quando .discreto { align-self: center; }
-.quando [role="group"] { display: flex; gap: 6px; }
-.quando [aria-pressed="true"] { background: rgba(20, 58, 108, 0.5); color: #fff; }
-.quando [aria-pressed="false"] { border-color: var(--linha); color: var(--texto-fraco); }
+.saude .abas, .quando [role="group"] { display: flex; gap: 6px; }
+.saude .abas [aria-pressed="true"], .quando [aria-pressed="true"] { background: rgba(20, 58, 108, 0.5); color: #fff; }
+.saude .abas [aria-pressed="false"], .quando [aria-pressed="false"] { border-color: var(--linha); color: var(--texto-fraco); }
 .mudou h4 { color: var(--aviso); }
 
 .medidas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
@@ -70,3 +70,4 @@
 .saude .relogio .qr { width: 290px; }
 .saude .relogio code { user-select: all; }
 .saude .botoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.saude .tabela.laudo { max-height: none; }

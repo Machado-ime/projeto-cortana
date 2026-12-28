@@ -93,7 +93,7 @@ tela  <->  conversa  <-- HTTP -->  motor  ->  Claude
 | `src/motor/conversa.ts` | Regras da conversa, sem tela e sem rede: não duplicar, saber o que está em andamento |
 | `src/motor/comandos.ts` | As frases que a própria tela obedece |
 | `src/motor/tarefas.ts`, `src/usarDia.ts` | O painel Tarefas: as regras que montam o dia e entendem a frase; ler o dia do motor e levar os cliques |
-| `src/motor/saude.ts`, `src/saude.css` | O painel Saúde: o formato dos dados e a conta do costume; as cores e a disposição |
+| `src/motor/saude.ts`, `src/motor/exames.ts`, `src/saude.css` | O painel Saúde: o formato dos dados, a conta do costume e os exames; as cores e a disposição |
 | `src/motor/novidades.ts` | O que merece notificação, e o texto da linha do dia |
 | `src/motor/anexo.ts` | Recusar cedo o arquivo que não serve; regravar a imagem, para reduzir e tirar a localização |
 | `src/voz/` | Gravar o microfone, perceber o nome, pedir a transcrição e tocar a fala |
@@ -109,6 +109,7 @@ tela  <->  conversa  <-- HTTP -->  motor  ->  Claude
 - **Seu costume:** a faixa cinza é onde a medida ficou em 9 de cada 10 dias, nas 4 semanas anteriores. O que sai dela aparece no alto. É comparação com você, não diagnóstico, e só existe a partir de 7 medidas.
 - **O dia:** batimentos por hora, a noite por fases e os treinos. Mude de dia pelas setas ou tocando no gráfico. Dia sem medida fica vazio, nunca zero.
 - **Privacidade:** não usa IA, e a Cortana não tem ferramenta para ler estes dados.
+- **Exames:** a aba aparece quando há resultados guardados e não se mistura com o relógio. Mostra o último exame, a mudança desde o anterior, o gráfico no tempo, o laudo com as referências dele e a tabela. Para guardar outro, mande o arquivo no chat do projeto; a tela ainda não recebe exames.
 
 ### Ligar o relógio
 

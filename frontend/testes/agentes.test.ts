@@ -4,7 +4,7 @@ import { acesos, acesosDoTipo, cerebrosDa, desenhar, fios, funcoesDe, type Mapa 
 
 const MAPA: Mapa = montarMapa({
   modelo: "claude-sonnet-5-5", modeloDaNutricao: "claude-sonnet-5-5", gmail: true, agendaComEscrita: true, nutricao: { modelo: "gemma4:e2b", instalado: true, liberada: false }, openproject: "ligado",
-  saudeDeExemplo: false, relogioLigado: true, aparelhos: 1, voz: { parakeet: true, whisper: true, fala: "dora", falaInstalada: true, chamado: true }, qwen: true,
+  saudeDeExemplo: false, exames: true, relogioLigado: true, aparelhos: 1, voz: { parakeet: true, whisper: true, fala: "dora", falaInstalada: true, chamado: true }, qwen: true,
 });
 
 test("em qualquer largura, tudo tem lugar, cabe na tela e nada fica em cima de nada", () => {
