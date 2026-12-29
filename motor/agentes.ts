@@ -87,7 +87,7 @@ export function areas(a: Momento): { id: string; nome: string; funcoes: Pronta[]
       { id: "avisoEmail", nome: "Avisar de e-mail novo", faz: "Põe no sino o remetente e o assunto do que o Gmail marcou como importante.", quem: ["codigo"], ...email },
     ] },
     { id: "nutricao", nome: "Nutrição", funcoes: [
-      { id: "fichas", nome: "Ler o que você comeu", faz: "Lê a frase, escolhe os alimentos e as quantidades e monta a ficha que você aprova. Se o agente falhar, o código lê por regras.", quem: ["nutricao"], pede: true, aprova: true, ferramentas: ["log_food"], ...nutri },
+      { id: "fichas", nome: "Ler o que você comeu", faz: "Lê a frase, escolhe os alimentos e as quantidades e monta a ficha que você confirma. Se o agente falhar, o código lê por regras.", quem: ["nutricao"], pede: true, aprova: true, ferramentas: ["log_food"], ...nutri },
       { id: "contas", nome: "Consultar o registro", faz: "Mostra o que você comeu em cada dia, o que espera aprovação e se um alimento está cadastrado.", quem: ["codigo"], pede: true, ferramentas: ["get_food_log", "search_foods", "get_meal_history"], ...nutri },
       { id: "alimentos", nome: "Alimentos e receitas", faz: "O cadastro dos alimentos, das fotos e das receitas.", quem: ["codigo"], pede: true, aprova: true, ferramentas: ["add_food", "search_recipes", "get_recipe", "create_recipe", "update_recipe"], ...nutri },
       { id: "cardapio", nome: "Refeições da semana", faz: "Guarda o planejado e o que já foi cozinhado.", quem: ["codigo"], pede: true, aprova: true, ferramentas: ["get_meal_plan", "save_meal_plan", "register_cooked_meal", "get_meal_preferences"], ...nutri },

@@ -1,8 +1,8 @@
 // A aba Receitas: a ficha de cada receita, que pode ter só o começo, e os alimentos prontos cadastrados.
-import { CAMPOS, abrir, acao, api, atualizar, botao, cabeca, campo, dia, entrada, fechar, h, ler, lerFaixa, lerNum, maiuscula, num, recado, seletor } from "./base.js";
+import { CAMPOS, DIA, abrir, acao, api, atualizar, botao, cabeca, campo, dia, entrada, fechar, h, ler, lerFaixa, lerNum, maiuscula, num, recado, seletor, somar } from "./base.js";
 import { buscador, medir, nomeInteiro, opcoesDeMedida, quantia, verAlimento } from "./alimentos.js";
 import { campoFoto, foto } from "./fotos.js";
-import { feito, refeicaoAgora } from "./registro.js";
+import { adicionada, refeicaoAgora } from "./registro.js";
 
 const A_GOSTO = "a gosto", PRONTOS = "Prontos";
 let filtro = "", busca = ""; // continuam ao voltar para a aba
@@ -36,7 +36,15 @@ export async function areaReceitas(verReceita) {
 
 /** O botão de mais: em que refeição de hoje entra, e quanto. */
 export function adicionar(a) {
-  let refeicao = refeicaoAgora();
+  let refeicao = refeicaoAgora(), data = DIA;
+  const outroDia = entrada("data", DIA, { type: "date", required: true, className: "auto", ariaLabel: "Dia", onchange: () => outroDia.value && escolherDia(outroDia.value) });
+  const dias = h("div", { className: "refeicoes", role: "group", ariaLabel: "Dia" }), aviso = h("p", { className: "pequeno", role: "status" });
+  const escolherDia = (d) => {
+    data = outroDia.value = d;
+    for (const b of dias.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.value === d));
+    aviso.replaceChildren(h("span", { className: `ponto ${d < DIA ? "laranja" : "amarela"}` }), d < DIA ? "Esse dia já passou: fica laranja no Registro até você confirmar." : "Fica amarela no Registro até você confirmar.");
+  };
+  dias.append(...[["Ontem", -1], ["Hoje", 0], ["Amanhã", 1]].map(([nome, n]) => botao(nome, () => escolherDia(somar(DIA, n)), "", { value: somar(DIA, n) })), outroDia);
   const primeira = uma(a), quanto = entrada("quantidade", num(primeira.quantidade), { inputMode: "decimal", ariaLabel: "Quantidade" }), medida = h("select", { name: "medida", ariaLabel: "Medida" }, opcoesDeMedida(a, primeira.medida));
   const refeicoes = h("div", { className: "refeicoes", role: "group", ariaLabel: "Refeição" }), previa = h("p", { className: "aviso pequeno", role: "status" }), enviar = h("button", { className: "principal" });
   const mudar = () => {
@@ -48,11 +56,11 @@ export function adicionar(a) {
   refeicoes.append(...CAMPOS.tipos.map((r) => botao(maiuscula(r), () => escolher(r))));
   quanto.oninput = mudar;
   medida.onchange = () => { quanto.value = ["g", "ml"].includes(medida.value) ? "100" : "1"; mudar(); };
-  escolher(refeicao); mudar();
+  escolher(refeicao); escolherDia(data); mudar();
   abrir(h("h2", {}, `Adicionar ${a.nome}`), h("form", { onsubmit: acao(async () => {
-    const r = await api("POST", "registro", { itens: [{ codigo: a.codigo, quantidade: lerNum(quanto.value), medida: medida.value, refeicao }] });
-    fechar(); await feito(r, true);
-  }) }, h("div", { className: "campo" }, "Em que refeição de hoje?", refeicoes), h("div", { className: "campo" }, "Quanto?", h("div", { className: "acoes" }, passos(quanto, () => ["g", "ml"].includes(medida.value) ? 10 : 0.5), medida)), previa,
+    const r = await api("POST", "fichas/adicionar", { codigo: a.codigo, quantidade: lerNum(quanto.value), medida: medida.value, refeicao, data: data === DIA ? null : data });
+    fechar(); await adicionada(r, true);
+  }) }, h("div", { className: "campo" }, "Em que dia?", dias), h("div", { className: "campo" }, "Em que refeição?", refeicoes), h("div", { className: "campo" }, "Quanto?", h("div", { className: "acoes" }, passos(quanto, () => ["g", "ml"].includes(medida.value) ? 10 : 0.5), medida)), previa, aviso,
     h("div", { className: "acoes" }, enviar, botao("Cancelar", fechar))));
 }
 

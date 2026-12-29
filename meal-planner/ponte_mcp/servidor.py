@@ -17,7 +17,7 @@ from backend.unidades import n_texto
 
 INSTRUCOES = """Meal Planner, que na tela se chama Nutrição: registro do que o usuário comeu, alimentos, preferências, despensa, receitas, planejamento e lista de mercado. Ele é a única fonte desses dados: consulte sempre as ferramentas, não guarde cópia na memória e não refaça as contas.
 Regras:
-- O que o usuário já comeu vai para log_food, com a frase dele. Isso cria uma ficha, que só conta depois que ele a aprova na tela, em Nutrição. Planejar é outra coisa: save_meal_plan.
+- O que o usuário já comeu vai para log_food, com a frase dele. Isso cria uma ficha, que só conta depois que ele a confirma na tela, em Nutrição. Planejar é outra coisa: save_meal_plan.
 - O programa não conta calorias nem nutrientes e não tem metas: o usuário pediu para tirar. Não fale disso por conta própria nem estime o que ele comeu; se ele perguntar, diga em uma linha que a contagem foi tirada.
 - Alterações importantes devolvem "precisa_confirmar", um código e o efeito previsto, e NADA foi gravado. Mostre o efeito ao usuário, espere a resposta dele em outra mensagem e só então chame confirm_change. Nunca confirme por conta própria nem na mesma resposta.
 - Preços (ao editar um item em Compras), correções do registro e exclusões só mudam na tela (http://localhost:5180).
@@ -105,7 +105,7 @@ def _comido(i: dict) -> str:
 
 
 def _ficha(f: dict) -> dict:
-    """Uma ficha à espera. Laranja: falta aprovar. Vermelha: um alimento não está cadastrado."""
+    """Uma ficha à espera. Amarela: falta confirmar. Laranja: falta confirmar e o dia já passou. Vermelha: um alimento não está cadastrado."""
     itens = [f'{i["alimento"]["nome"]}, {i["quanto"]}' if i["valores"] else i["pergunta"] for i in f["itens"]]
     return _sem({"nome": f["nome"], "refeicao": f["refeicao"], "dia": f["data"], "cor": f["cor"], "itens": itens, "nao_cadastrados": f["faltando"],
                  "confira": [i["pergunta"] for i in f["itens"] if i["valores"] and i["pergunta"]]})
@@ -185,7 +185,7 @@ def get_shopping_list(so_pendentes: bool = False) -> dict:
 
 @mcp.tool(annotations=LEITURA)
 def get_food_log(data: Annotated[Data | None, Field(description="Vazio é hoje")] = None) -> dict:
-    """O que o usuário comeu em um dia, por refeição, e o que ainda espera a aprovação dele."""
+    """O que o usuário comeu em um dia, por refeição, e o que ainda espera a confirmação dele: ficha amarela é de um dia que não passou; laranja, de um dia que já passou; vermelha tem alimento sem cadastro."""
     d = api("GET", "registro", data=data)
     refeicoes = {r["refeicao"]: [_comido(i) for i in r["itens"]] for r in d["refeicoes"] if r["itens"]}
     return _sem({"data": d["data"], "refeicoes": refeicoes or "nada anotado",
@@ -203,9 +203,9 @@ def search_foods(busca: Annotated[str, Field(min_length=1, max_length=120, descr
 def log_food(texto: Annotated[str, Field(min_length=1, max_length=2000, description='O que ele comeu, nas palavras dele, sem resumir nem completar: "2 ovos e 1 pão francês com manteiga"')],
              refeicao: Annotated[Tipo | None, Field(description="Só se ele disser; vazio usa a hora de agora")] = None, data: Annotated[Data | None, Field(description="Vazio é hoje")] = None,
              interpretacao: Annotated[int | None, Field(description="Deixe vazio: o programa preenche")] = None) -> dict:
-    """Cria uma ficha com o que o usuário comeu ou bebeu. Ela ainda NÃO conta: espera a aprovação dele na tela, em Nutrição, onde ele também corrige e completa. Não precisa de confirm_change. Diga em uma linha o que entrou e o que falta (quantidade, ou alimento sem cadastro). Se ele corrigir por aqui, a correção é na tela: não chame de novo, para não repetir a ficha. Entende "o mesmo de ontem no almoço": passe assim, sem listar os alimentos. Até as 4h, hoje ainda é o dia anterior."""
+    """Cria uma ficha com o que o usuário comeu ou bebeu. Ela ainda NÃO conta: espera a confirmação dele na tela, em Nutrição, onde ele também corrige e completa. Não precisa de confirm_change. Diga em uma linha o que entrou e o que falta (quantidade, ou alimento sem cadastro). Se ele corrigir por aqui, a correção é na tela: não chame de novo, para não repetir a ficha. Entende "o mesmo de ontem no almoço": passe assim, sem listar os alimentos. Até as 4h, hoje ainda é o dia anterior."""
     d = api("POST", "fichas", {"interpretacao": interpretacao} if interpretacao else {"texto": texto, "refeicao": refeicao, "data": data})
-    return _sem({"contou": False, "fichas": [_ficha(f) for f in d["fichas"]], "notas": d["notas"], "falta": "ele aprovar na tela, em Nutrição"})
+    return _sem({"contou": False, "fichas": [_ficha(f) for f in d["fichas"]], "notas": d["notas"], "falta": "ele confirmar na tela, em Nutrição"})
 
 
 @mcp.tool(annotations=ESCRITA)

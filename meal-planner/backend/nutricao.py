@@ -223,11 +223,14 @@ class Nutricao:
         with self.db.leitura() as c:
             return Cadastro(c, self.hoje(), self._prontas)
 
-    def _dia(self, valor: str | None) -> date:
+    def _dia(self, valor: str | None, futuro: bool = False) -> date:
+        """futuro: as fichas podem ser de um dia que ainda vem; o que foi comido, não."""
         try:
             dia = date.fromisoformat(valor) if valor else self.hoje()
         except ValueError:
             raise ErroRegra("Data inválida. Use o formato AAAA-MM-DD.") from None
+        if futuro:
+            return dia
         if dia > self.p.hoje():
             raise ErroRegra("Esse dia ainda não chegou. O registro é do que você já comeu; para o que vai comer, use o planejamento.")
         return min(dia, self.hoje())  # antes das 4h, a data do calendário ainda é o dia anterior
@@ -237,12 +240,12 @@ class Nutricao:
         return next((r for ate, r in HORARIOS if h < ate), "ceia")
 
     # --- ler o que foi escrito -------------------------------------------------
-    def ler(self, texto: str, data: str | None = None, refeicao: str | None = None, completar: bool = False, escolhas: dict[str, str] | None = None) -> dict:
+    def ler(self, texto: str, data: str | None = None, refeicao: str | None = None, completar: bool = False, escolhas: dict[str, str] | None = None, futuro: bool = False) -> dict:
         """Entende a frase sem gravar nada. Cada item diz o que ficou em dúvida. escolhas: o alimento que a pessoa apontou para cada termo."""
         cad = self._cadastro()
         cad.apelidos |= {"registro " + " ".join(raizes(t)): c for t, c in (escolhas or {}).items()}
         lido = cad.leitor().ler(texto, completar)
-        dia = self._dia(data) if lido["dia"] is None else self.hoje() + timedelta(days=lido["dia"])
+        dia = self._dia(data, futuro) if lido["dia"] is None else self.hoje() + timedelta(days=lido["dia"])
         # "o mesmo de ontem no almoço e 1 banana": sem outra refeição dita, a banana também é do almoço
         dita = next((r for c in lido["copias"] if (r := c["refeicao"] or c["depois"])), None)
         sugerida = next((c["fonte"] for c in lido["copias"] if c["quando"] is not None and c["fonte"]), None)
@@ -427,9 +430,9 @@ class Nutricao:
             self.p._registrar(c, origem, "registro", f"Repetiu {len(ids)} item(ns) em {dia:%d/%m/%Y}")
             return self._resumo(c, dia, ids)
 
-    def dia(self, data: str | None = None) -> dict:
+    def dia(self, data: str | None = None, futuro: bool = False) -> dict:
         """O dia por refeição, com totais e metas, e a semana em volta dele."""
-        dia = self._dia(data)
+        dia = self._dia(data, futuro)
         inicio = self.p.inicio_da_semana(dia)
         with self.db.leitura() as c:
             itens = [self._entrada(r) for r in c.execute("SELECT * FROM registros WHERE data = ? ORDER BY id", (dia.isoformat(),))]

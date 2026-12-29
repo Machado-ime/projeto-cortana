@@ -44,7 +44,7 @@ Os backups ficam no mesmo disco. Para se proteger de um defeito no computador, u
 | Quem | Consulta | Altera |
 |---|---|---|
 | Tela | Tudo | Tudo |
-| Cortana (`cortana.token`) | Tudo, menos backups e exportação | Criar a ficha do que você comeu, sem confirmação, porque ela não conta antes de você aprovar na tela. Cadastrar alimento, despensa, receitas, planejamento e "refeição feita", com confirmação em dois passos. Gerar a lista de mercado e marcar comprado não pedem confirmação. Metas, medidas, favoritos, fotos, correções do registro e aprovar ou mudar fichas, não |
+| Cortana (`cortana.token`) | Tudo, menos backups e exportação | Criar a ficha do que você comeu, sem confirmação, porque ela não conta antes de você confirmar na tela. Cadastrar alimento, despensa, receitas, planejamento e "refeição feita", com confirmação em dois passos. Gerar a lista de mercado e marcar comprado não pedem confirmação. Metas, medidas, favoritos, fotos, correções do registro e confirmar ou mudar fichas, não |
 | Leitura (`leitura.token`) | O mesmo que a Cortana | Nada |
 
 A API só atende em `127.0.0.1` e recusa outros endereços e outros sites. Isso protege contra a rede e contra páginas da internet, mas não contra um programa malicioso já rodando no seu computador: ele poderia abrir a tela como você.

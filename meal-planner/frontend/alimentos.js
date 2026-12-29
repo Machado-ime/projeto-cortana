@@ -1,7 +1,7 @@
 // A tabela e os seus alimentos: procurar, ver, cadastrar e guardar medidas.
 import { CAMPOS, DIA, abrir, acao, api, atualizar, botao, cabeca, campo, dia, entrada, fechar, h, ler, lerNum, maiuscula, num, plural, recado, seletor } from "./base.js";
 import { campoFoto, foto } from "./fotos.js";
-import { feito, refeicaoAgora } from "./registro.js";
+import { adicionada, refeicaoAgora } from "./registro.js";
 
 /** "2 fatias (40 g)", como o servidor escreve. */
 export function quantia(a, quantidade, medida) {
@@ -64,7 +64,7 @@ export function escolherAlimento(titulo, termo, f) {
   busca.querySelector("input").select();
 }
 
-/** Janela com tudo de um alimento. data e refeicao: onde "Registrar" anota (hoje e a refeição desta hora, se não vierem). */
+/** Janela com tudo de um alimento. data e refeicao: onde "Adicionar" cria a ficha (hoje e a refeição desta hora, se não vierem). */
 export async function verAlimento(codigo, data = DIA, refeicao = refeicaoAgora()) {
   const rever = () => verAlimento(codigo, data, refeicao);
   const a = await ler(caminho(codigo)), un = nomeDaUnidade(a), caseira = a.medidas[0];
@@ -73,10 +73,10 @@ export async function verAlimento(codigo, data = DIA, refeicao = refeicaoAgora()
   const medidas = a.medidas.filter((m) => !["g", "ml", un].includes(m.nome));
   abrir(h("h2", {}, nomeInteiro(a)), a.foto && h("div", { className: "foto grande" }, foto(a)), h("p", { className: "fraco" }, [a.grupo, a.usos ? `anotado ${plural(a.usos, "vez", "vezes")}` : "ainda não anotado"].join(", ") + "."),
     !a.arquivado && h("form", { className: "painel", onsubmit: acao(async (e) => {
-      const f = e.target.elements, r = await api("POST", "registro", { data: data === DIA ? null : data, itens: [{ codigo, quantidade: lerNum(f.quantidade.value) || 0, medida: f.medida.value, refeicao: f.refeicao.value }] });
-      fechar(); await feito(r);
+      const f = e.target.elements, r = await api("POST", "fichas/adicionar", { data: data === DIA ? null : data, codigo, quantidade: lerNum(f.quantidade.value) || 0, medida: f.medida.value, refeicao: f.refeicao.value });
+      fechar(); await adicionada(r);
     }) }, h("div", { className: "campos" }, campo("Quantidade", quanto), campo("Medida", medida), campo("Refeição", seletor("refeicao", CAMPOS.tipos, refeicao))),
-      h("div", { className: "acoes" }, h("button", { className: "principal" }, data === DIA ? "Registrar hoje" : `Registrar em ${dia(data)}`))),
+      h("div", { className: "acoes" }, h("button", { className: "principal" }, data === DIA ? "Adicionar a hoje" : `Adicionar a ${dia(data)}`))),
     h("div", {}, h("h3", {}, "Medidas"), medidas.length ? h("ul", { className: "linhas" }, medidas.map((m) => h("li", {}, h("span", { className: "cresce" }, maiuscula(m.nome), m.sua && h("span", { className: "fraco pequeno" }, " (sua)")), h("span", { className: "qtd" }, `${num(m.quantidade)} ${un}`),
       m.sua && botao("Tirar", async () => { await api("DELETE", `${caminho(codigo)}/medidas?` + new URLSearchParams({ nome: m.nome })); await rever(); }, "leve")))) : h("p", { className: "fraco" }, "Nenhuma medida caseira ainda."),
       h("form", { onsubmit: acao(async (e) => {

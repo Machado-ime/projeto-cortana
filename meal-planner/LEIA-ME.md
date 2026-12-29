@@ -10,16 +10,18 @@ Registro do que você come, alimentos, planejamento, receitas, despensa e lista 
 
 > no café comi 2 ovos e 1 pão francês com manteiga
 
-Cada refeição vira uma **ficha**, com um nome, os alimentos e as quantidades. Ela só entra no dia depois que você aprova:
+Cada refeição vira uma **ficha**, com um nome, os alimentos e as quantidades. Uma receita adicionada a um dia também vira ficha. Ela só conta depois que você confirma, no **Registro**:
 
 | Cor | O que quer dizer |
 |---|---|
-| Laranja | Espera a sua aprovação. Ainda não está no dia |
-| Verde | Aprovada. Está no dia |
-| Vermelho | Falta cadastrar um alimento, e a ficha diz qual. Cadastre e toque em **Recarregar**: se ele achar, a ficha fica laranja; se não, continua vermelha |
+| Amarela | Falta confirmar, e o dia ainda não passou |
+| Laranja | Falta confirmar, e o dia já passou. A amarela fica laranja sozinha, às 4h da manhã seguinte |
+| Verde | Confirmada. Está no dia |
+| Vermelho | Falta cadastrar um alimento, e a ficha diz qual. Cadastre e toque em **Recarregar**: se ele achar, a ficha volta a esperar você confirmar; se não, continua vermelha |
 
-- **Antes de aprovar,** toque em um alimento para mudar a quantidade ou trocar por outro. Também dá para juntar ou tirar um alimento. Tirar o que falta cadastrar também resolve a ficha vermelha.
-- **Depois de aprovar,** **Reabrir** volta a ficha para laranja e tira do dia.
+- **Antes de confirmar,** toque em um alimento para mudar a quantidade ou trocar por outro. Também dá para juntar ou tirar um alimento. Tirar o que falta cadastrar também resolve a ficha vermelha.
+- **Depois de confirmar,** **Reabrir** faz a ficha voltar a esperar e tira do dia.
+- **Dias que ainda vêm** também aceitam fichas: escolha o dia na semana ou no **+** da receita. Só dá para confirmar quando o dia chegar.
 - **Quem lê a frase** é um agente de IA, o Claude, quando a tela está dentro da Cortana. Ele só escolhe o alimento e a quantidade. Se ele falhar, ou fora da Cortana, a frase é lida por regras mais simples, e **Ditar** não aparece.
 
 - **Só o nome** ("banana") também serve: a ficha sugere a quantidade e você confere.
@@ -29,7 +31,7 @@ Cada refeição vira uma **ficha**, com um nome, os alimentos e as quantidades. 
 - **Alimento errado?** Toque nele na ficha e escolha outro. O programa aprende a sua escolha.
 - **Medida sua** ("1 concha" que pesa 90 g na sua casa): abra o alimento, em **Alimentos**, e guarde a medida. Ela vale no lugar da medida da tabela.
 - **Repetir almoço** e **Repetir jantar**, logo abaixo do campo, copiam o último almoço ou jantar anotado para o dia que está na tela. O botão mostra de que dia é e o que vai entrar, e some quando aquela refeição já tem algo. As outras refeições têm **Repetir** na lista do dia.
-- **Um toque** nos alimentos de costume também registra. Esses e os de repetir entram na hora, sem ficha.
+- **Um toque** nos alimentos de costume também registra. Esses e os de repetir entram na hora, sem ficha. Se for uma receita, o toque cria a ficha.
 - Clique em um item já anotado para corrigir ou tirar. Todo registro tem **Desfazer**.
 
 ## Seus alimentos
@@ -62,7 +64,7 @@ As receitas também entram na busca, por porção. Se quiser anotar uma receita 
 
 No HUD, por exemplo: "comi 2 ovos e 1 pão francês no café", "o que eu já comi hoje?", "o que está para vencer?".
 
-- O que você diz que comeu vira ficha, e você aprova na tela da Nutrição.
+- O que você diz que comeu vira ficha, e você confirma na tela da Nutrição.
 - As outras mudanças importantes aparecem na conversa, e só são gravadas quando você clica em **Aprovar**.
 - Metas, preços, correções do registro e exclusões só mudam na tela da Nutrição.
 

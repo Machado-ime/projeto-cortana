@@ -4,7 +4,7 @@
   color-scheme: dark;
   --fundo: #02060f; --fundo-alto: #071327; --painel: rgba(13, 35, 68, .42); --painel-alto: rgba(20, 58, 108, .5); --campo: rgba(6, 20, 42, .85); --janela: #040f21;
   --linha: rgba(86, 180, 255, .2); --linha-fina: rgba(86, 180, 255, .11); --linha-forte: rgba(96, 206, 255, .55);
-  --texto: #d9edff; --fraco: #8fb0cf; --forte: #fff; --realce: #5fe3ff; --sobre-realce: #03213a; --aviso: #ffc98a; --erro: #ff9b96; --laranja: #ffa347; --vermelho: #ff6b63; --verde: #6fdc97;
+  --texto: #d9edff; --fraco: #8fb0cf; --forte: #fff; --realce: #5fe3ff; --sobre-realce: #03213a; --aviso: #ffc98a; --erro: #ff9b96; --amarelo: #ffe45c; --laranja: #ff9838; --vermelho: #ff6b63; --verde: #6fdc97;
   font: 15px/1.5 Bahnschrift, "DIN Alternate", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   color: var(--texto); background: var(--fundo); scrollbar-color: var(--linha) transparent;
 }
@@ -129,7 +129,8 @@ dialog h2 { font-size: 21px; }
 /* A cor da ficha diz em que pé ela está; o selo diz o mesmo em palavras. */
 .fichas { display: grid; gap: 12px; }
 .fichas:empty { display: none; }
-.ficha { --cor: var(--laranja); display: grid; gap: 10px; min-width: 0; padding: 12px 14px; border: 1px solid var(--cor); border-left-width: 5px; border-radius: 5px; background: var(--painel); outline: 0; }
+.ficha { --cor: var(--amarelo); display: grid; gap: 10px; min-width: 0; padding: 12px 14px; border: 1px solid var(--cor); border-left-width: 5px; border-radius: 5px; background: var(--painel); outline: 0; }
+.ficha.laranja { --cor: var(--laranja); }
 .ficha.vermelha { --cor: var(--vermelho); }
 .ficha.lendo { --cor: var(--linha-forte); border-style: dashed; }
 .ficha header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
@@ -172,6 +173,9 @@ dialog h2 { font-size: 21px; }
 .semana li [aria-current] strong { color: var(--forte); }
 .semana li button::after { content: ""; width: 5px; height: 5px; margin-top: 3px; border-radius: 50%; }
 .semana li .tem::after { background: var(--realce); }
+.semana li .amarela::after, .ponto.amarela { background: var(--amarelo); }
+.semana li .laranja::after, .ponto.laranja { background: var(--laranja); }
+.ponto { display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; }
 
 /* A linha separa refeições, não alimentos. */
 .dia-inteiro > section { margin: 0; padding: 10px 2px 11px; border-top: 1px solid var(--linha); }
@@ -228,6 +232,7 @@ dialog textarea { min-height: 36px; field-sizing: content; resize: none; }
 .corpo .nome { justify-self: start; justify-content: start; max-width: calc(100% - 50px); font-size: 17px; color: var(--forte); overflow-wrap: anywhere; }
 .oque { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .refeicoes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.refeicoes input { grid-column: 1 / -1; }
 .refeicoes button { min-height: 46px; color: var(--texto); }
 .refeicoes [aria-pressed=true] { border-color: var(--realce); background: var(--realce); color: var(--sobre-realce); }
 .com-foto { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 14px; align-items: start; }

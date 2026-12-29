@@ -217,6 +217,15 @@ class NovaFicha(Entrada):
     interpretacao: int | None = None
 
 
+class NaFicha(Entrada):
+    """Uma receita ou um alimento escolhido na tela, para qualquer dia."""
+    codigo: Codigo
+    quantidade: Qtd
+    medida: Medida
+    refeicao: Tipo | None = None
+    data: Data | None = None
+
+
 class MudaFicha(Entrada):
     nome: Annotated[str, Field(min_length=1, max_length=60)] | None = None
     refeicao: Tipo | None = None
@@ -492,8 +501,8 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
 
     # --- registro de alimentos
     @app.get("/api/registro")
-    def ver_dia(_: Le, data: str | None = None):
-        return n.dia(data)
+    def ver_dia(q: Le, data: str | None = None):
+        return n.dia(data, futuro=q.origem == "navegador")
 
     @app.post("/api/registro/ler")
     def ler_frase(d: Frase, _: Le):
@@ -526,7 +535,7 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
     def historico_do_agente(_: Dono):
         return Response(agente.historico(), media_type="application/x-ndjson", headers={"Content-Disposition": 'attachment; filename="agente.jsonl"'})
 
-    # --- fichas: criar pode vir da Cortana, porque nada conta antes da aprovação; aprovar e mudar é só na tela
+    # --- fichas: criar pode vir da Cortana, porque nada conta antes da confirmação; confirmar e mudar é só na tela
     @app.post("/api/fichas")
     def nova_ficha(d: NovaFicha, q: Escreve):
         if d.interpretacao:
@@ -534,6 +543,10 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
         if not d.texto:
             raise ErroRegra("Escreva o que você comeu.")
         return fichas.por_regras(d.texto, d.data, d.refeicao, q.origem)
+
+    @app.post("/api/fichas/adicionar")
+    def adiciona_ficha(d: NaFicha, q: Dono):
+        return fichas.adicionar(d.codigo, d.quantidade, d.medida, d.refeicao, d.data, q.origem)
 
     @app.patch("/api/fichas/{fid}")
     def muda_ficha(fid: int, d: MudaFicha, _: Dono):
