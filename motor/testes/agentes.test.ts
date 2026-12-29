@@ -11,7 +11,7 @@ import { criarMotor } from "../servidor.ts";
 
 const TUDO: Momento = {
   modelo: "claude-sonnet-5-5", modeloDaNutricao: "claude-sonnet-5-5", gmail: true, agendaComEscrita: true, nutricao: true, openproject: "ligado",
-  saudeDeExemplo: false, exames: true, relogioLigado: true, aparelhos: 1, voz: { parakeet: true, whisper: true, fala: "dora", falaInstalada: true, chamado: true }, qwen: true,
+  saudeDeExemplo: false, exames: true, relogioLigado: true, relogioPausado: false, aparelhos: 1, voz: { parakeet: true, whisper: true, fala: "dora", falaInstalada: true, chamado: true }, qwen: true,
 };
 const NADA: Momento = { ...TUDO, gmail: false, agendaComEscrita: false, agendaFalhou: "não lida", nutricao: undefined, openproject: "ausente", saudeDeExemplo: true, exames: false, relogioLigado: false, aparelhos: undefined,
   voz: { parakeet: false, whisper: false, fala: "faber", falaInstalada: false, chamado: false }, qwen: false };

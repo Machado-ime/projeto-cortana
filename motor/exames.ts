@@ -1,11 +1,11 @@
-// OS EXAMES DELE, para o painel Saúde: lê exames.json, na pasta de dados. Os papéis originais ficam em exames/, ao lado.
+// OS EXAMES DELE, para a aba Medidas da Nutrição: lê exames.json, na pasta de dados. Os papéis originais ficam em exames/, ao lado.
 // Nenhuma ferramenta da Cortana lê isto, e nada daqui entra no projeto.
 
 import { existsSync, readFileSync } from "node:fs";
 import { MEDIDAS_DE_EXAME, type Exames } from "../frontend/src/motor/exames.ts";
 
 /** Vai nas regras dela quando há exames guardados. */
-export const AVISO_DOS_EXAMES = "Na aba Exames do painel Saúde ficam os resultados de exames do usuário. São reais, e você não os vê: diga que estão lá e não invente número. Se ele contar um resultado, converse normalmente, sem dar diagnóstico.\n\n";
+export const AVISO_DOS_EXAMES = "Na aba Medidas da Nutrição ficam os resultados de exames do usuário, como peso e gordura corporal. São reais, e você não os vê: diga que estão lá e não invente número. Se ele contar um resultado, converse normalmente, sem dar diagnóstico.\n\n";
 
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const texto = (x: unknown) => typeof x === "string" && !!x;

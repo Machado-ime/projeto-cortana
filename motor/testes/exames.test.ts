@@ -1,4 +1,4 @@
-// A aba Exames, com resultados inventados. Nunca ponha aqui um exame de verdade.
+// A aba Medidas da Nutrição, com resultados inventados. Nunca ponha aqui um exame de verdade.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

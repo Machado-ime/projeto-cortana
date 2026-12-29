@@ -4,21 +4,16 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { DE_FORA } from "../configuracao";
 import { comUnidade, escrever, MEDIDAS, mudancas, nuncaVieram, ORDEM, parou, resumir, type Medida, type Resumo, type SaudeNaTela } from "../motor/saude";
-import type { Exames as DadosDosExames } from "../motor/exames";
 import { diaEHora, duracao, maiuscula, nomeDoDia, porExtenso } from "../motor/tarefas";
-import { buscar, type Cortana } from "../usarCortana";
-import { Exames } from "./Exames";
+import { buscar, pedir, type Cortana } from "../usarCortana";
 import { Relogio } from "./Relogio";
 import { Batimentos, Fio, Historia, Noite, Tabela, TabelaDasHoras } from "./Grafico";
 
 function usarSaude({ conexao }: Cortana) {
   const [lida, setLida] = useState<SaudeNaTela>();
   const [falha, setFalha] = useState<string>();
-  const [exames, setExames] = useState<DadosDosExames | null>();
-  const [falhaDosExames, setFalhaDosExames] = useState<string>();
   const ler = useCallback(() => {
     void buscar<SaudeNaTela>("saude").then((s) => { setLida(s); setFalha(undefined); }, (e: Error) => setFalha(e.message));
-    void buscar<DadosDosExames | null>("exames").then((x) => { setExames(x); setFalhaDosExames(undefined); }, (e: Error) => setFalhaDosExames(e.message));
   }, []);
   const exemplo = !!lida?.origem.exemplo;
   useEffect(() => {
@@ -27,7 +22,7 @@ function usarSaude({ conexao }: Cortana) {
     const relogio = setInterval(() => { if (!document.hidden) ler(); }, (exemplo ? 1 : 10) * 60_000); // os inventados saem logo que chega a primeira medida
     return () => clearInterval(relogio);
   }, [conexao, ler, exemplo]);
-  return { lida, falha, ler, exames, falhaDosExames };
+  return { lida, falha, setFalha, ler };
 }
 
 function lugarEmTexto(r: Resumo, nunca: boolean): string {
@@ -39,17 +34,16 @@ function lugarEmTexto(r: Resumo, nunca: boolean): string {
 }
 
 export function Saude({ cortana, esfera, estado, aoFechar }: { cortana: Cortana; esfera: ReactNode; estado: ReactNode; aoFechar: () => void }) {
-  const { lida, falha, ler, exames, falhaDosExames } = usarSaude(cortana);
+  const { lida, falha, setFalha, ler } = usarSaude(cortana);
   const [quantos, setQuantos] = useState(30);
   const [escolhida, setEscolhida] = useState<string>(); // sem escolha, é hoje, também depois da meia-noite
   const [medida, setMedida] = useState<Medida>("repouso");
-  const [aba, setAba] = useState<"relogio" | "exames">(); // sem escolha, os exames, que são reais, vêm antes dos números de exemplo
   const [ligando, setLigando] = useState(false);
   const dias = lida?.dias ?? [], janela = dias.slice(-quantos), hoje = dias.at(-1)?.data ?? "";
   const n = janela.findIndex((d) => d.data === escolhida), i = n < 0 ? janela.length - 1 : n, dia = janela[i];
   const escolher = (data?: string) => setEscolhida(data === hoje ? undefined : data);
   const resumos = dia ? ORDEM.map((m) => resumir(dias, m, dia.data)) : [], mudou = mudancas(resumos), nunca = nuncaVieram(dias);
-  const temExames = !!exames || !!falhaDosExames, nosExames = temExames && (aba ?? (lida?.origem.exemplo ? "exames" : "relogio")) === "exames";
+  const voltar = () => void pedir("aparelhos/relogio", { acao: "voltar" }).then(ler, (e: Error) => setFalha(e.message));
   const ligar = !DE_FORA && <button type="button" className="discreto" aria-expanded={ligando} onClick={() => setLigando(!ligando)}>{ligando ? "Esconder" : lida?.origem.exemplo ? "Ligar o relógio" : "Relógio e telefone"}</button>;
   return (
     <section className="saude" aria-label="Saúde">
@@ -59,14 +53,12 @@ export function Saude({ cortana, esfera, estado, aoFechar }: { cortana: Cortana;
         <button type="button" className="discreto" onClick={aoFechar}>Fechar</button>
       </header>
       {cortana.conversa.pedidos.length > 0 && <p className="espera">Há um pedido esperando a sua aprovação na conversa. <button type="button" className="discreto" onClick={aoFechar}>Ver</button></p>}
-      {temExames && <div className="abas" role="group" aria-label="O que ver">{([["relogio", "Relógio"], ["exames", "Exames"]] as const).map(([a, nome]) => <button key={a} type="button" className="discreto" aria-pressed={(a === "exames") === nosExames} onClick={() => setAba(a)}>{nome}</button>)}</div>}
-      {nosExames && falhaDosExames && <p className="alerta" role="alert">{falhaDosExames} <button type="button" className="discreto" onClick={ler}>Tentar de novo</button></p>}
-      {nosExames && exames && <div className="corpo" tabIndex={0}><Exames exames={exames} /></div>}
-      {!nosExames && falha && <p className="alerta" role="alert">{falha} <button type="button" className="discreto" onClick={ler}>Tentar de novo</button></p>}
-      {!nosExames && !lida && !falha && <p role="status">Lendo os dados.</p>}
-      {!nosExames && lida?.origem.exemplo && <p className="exemplo"><strong>Dados de exemplo.</strong> Números inventados: ainda não chegou nenhuma medida do seu relógio. {DE_FORA ? "Para ligá-lo, use a tela do computador." : ligar}</p>}
-      {!nosExames && lida && parou(lida.origem) && <p className="alerta" role="alert">O telefone não manda nada desde {diaEHora(lida.origem.recebido!)}. Nele, veja se o Tailscale está ligado, abra o Life Dashboard e toque em Sync Now.</p>}
-      {!nosExames && lida && dia && (
+      {falha && <p className="alerta" role="alert">{falha} <button type="button" className="discreto" onClick={ler}>Tentar de novo</button></p>}
+      {!lida && !falha && <p role="status">Lendo os dados.</p>}
+      {lida?.origem.exemplo && <p className="exemplo"><strong>Dados de exemplo.</strong> Números inventados: ainda não chegou nenhuma medida do seu relógio. {DE_FORA ? "Para ligá-lo, use a tela do computador." : ligar}</p>}
+      {lida?.origem.pausado && <p className="exemplo"><strong>Recebimento do relógio desligado.</strong> O que já chegou continua guardado. {DE_FORA ? "Para ligar de novo, use a tela do computador." : <button type="button" className="discreto" onClick={voltar}>Ligar de novo</button>}</p>}
+      {lida && parou(lida.origem) && <p className="alerta" role="alert">O telefone não manda nada desde {diaEHora(lida.origem.recebido!)}. Nele, veja se o Tailscale está ligado, abra o Life Dashboard e toque em Sync Now.</p>}
+      {lida && dia && (
         <div className="corpo" tabIndex={0}>
           {ligando && !DE_FORA && <Relogio aoMudar={ler} />}
           <div className="quando">

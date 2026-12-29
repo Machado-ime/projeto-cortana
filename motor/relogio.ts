@@ -9,7 +9,7 @@ export const ROTA = "/motor/saude/receber";
 export const MAXIMO_DO_ENVIO = 16 * 1024 * 1024; // o app pede ao menos 10 MB
 const VALIDADE = 15 * 60_000; // dá tempo de abrir o app e achar o leitor
 
-type Chave = { segredo: string; criado: number };
+type Chave = { segredo: string; criado: number; /** Ele mandou parar de guardar, sem desligar o telefone. */ pausado?: true };
 export type Codigo = { link: string; endereco: string; segredo: string; expira: number };
 
 export class Relogio {
@@ -23,9 +23,9 @@ export class Relogio {
     this.arquivo = arquivo;
     this.agora = agora;
     try {
-      const { segredo, criado } = JSON.parse(readFileSync(arquivo, "utf-8"));
+      const { segredo, criado, pausado } = JSON.parse(readFileSync(arquivo, "utf-8"));
       if (typeof segredo !== "string" || segredo.length < 40) throw new Error();
-      this.chave = { segredo, criado };
+      this.chave = { segredo, criado, ...(pausado === true && { pausado }) };
     } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") console.error("Relógio: não consegui ler a chave do telefone. Ligue-o de novo."); } // o texto do erro traria um pedaço dela
   }
 
@@ -37,11 +37,22 @@ export class Relogio {
   /** Há alguma chave que valha? Sem isto, o envio nem é lido. */
   get aceita(): boolean { return !!(this.chave || this.pendente()); }
 
-  ver(endereco: string): { ligado: number | null; codigo: Codigo | null } {
+  ver(endereco: string): { ligado: number | null; pausado: boolean; codigo: Codigo | null } {
     const n = this.pendente(), url = `https://${endereco}${ROTA}`;
     // O formato é o do app (docs/pairing.md). O endereço próprio dele, e não o https, para a chave não passar por site nenhum.
     const campos = n && [["v", "1"], ["url", url], ["secret", n.segredo], ["name", "Cortana"], ["sources", "health_connect"]].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
-    return { ligado: this.chave?.criado ?? null, codigo: n ? { link: `lifedashboard://pair#${campos}`, endereco: url, segredo: n.segredo, expira: n.expira } : null };
+    return { ligado: this.chave?.criado ?? null, pausado: this.pausado, codigo: n ? { link: `lifedashboard://pair#${campos}`, endereco: url, segredo: n.segredo, expira: n.expira } : null };
+  }
+
+  get pausado(): boolean { return !!this.chave?.pausado; }
+  /** Fica no disco: um reinício não volta a receber sozinho. Ligar um telefone pelo QR code volta. */
+  pausar(sim: boolean): void {
+    if (this.chave && this.pausado !== sim) this.guardar({ segredo: this.chave.segredo, criado: this.chave.criado, ...(sim && { pausado: true }) });
+  }
+  private guardar(chave: Chave): void {
+    writeFileSync(`${this.arquivo}.tmp`, JSON.stringify(chave), { mode: 0o600 });
+    renameSync(`${this.arquivo}.tmp`, this.arquivo);
+    this.chave = chave;
   }
 
   novoCodigo(): void { this.nova = { segredo: randomBytes(32).toString("base64url"), expira: this.agora() + VALIDADE }; }
@@ -54,10 +65,7 @@ export class Relogio {
     if (this.chave && assina(this.chave.segredo)) return "atual";
     const n = this.pendente();
     if (!n || !assina(n.segredo)) return undefined;
-    const chave = { segredo: n.segredo, criado: this.agora() };
-    writeFileSync(`${this.arquivo}.tmp`, JSON.stringify(chave), { mode: 0o600 });
-    renameSync(`${this.arquivo}.tmp`, this.arquivo);
-    this.chave = chave;
+    this.guardar({ segredo: n.segredo, criado: this.agora() });
     this.nova = undefined;
     return "nova";
   }

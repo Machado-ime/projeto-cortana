@@ -94,9 +94,10 @@ Em `/nutricao/` o motor entrega a página do programa de Nutrição e passa adia
 - **Quem pode mandar:** só pela porta de fora, com o endereço e o usuário do Tailscale certos e o corpo assinado (`X-Signature`, HMAC-SHA256) com a chave do QR code. A chave só entrega medidas; não lê nada. O QR code só aparece na tela deste computador, vale 15 minutos, e a chave anterior continua até a nova ser usada.
 - **O que é guardado:** batimentos, repouso, variabilidade, oxigênio, respiração, pressão, peso, sono, treinos e o total de passos, por 400 dias. O resto é ignorado. Valor impossível também.
 - **Repetição e atraso:** cada registro tem um código, então repetir não duplica. `sequence` diz qual envio é mais novo, e o que foi apagado no telefone sai daqui.
+- **Pausa:** "Parar de receber" fica em `relogio.json` e vale depois de um reinício. O envio assinado recebe 403 e nada é guardado; o app o mantém na fila e entrega quando a pausa acaba.
 - **Limites:** no app, deixe *Data resolution* em todos os registros: os resumos por período são ignorados. *Daily totals* precisa ficar ligado, porque é dele que vêm os passos.
 
-**Exames:** `/motor/exames` devolve o `exames.json` da pasta de dados, ou `null`. O formato está em `frontend/src/motor/exames.ts`: `medicoes` (uma por data), `laudos` (os itens como no papel), `meta`, `altura` e `retorno`. Arquivo com erro aparece como falha. Nunca ponha um exame de verdade no projeto, nem em teste.
+**Exames** (na tela, a aba Medidas da Nutrição)**:** `/motor/exames` devolve o `exames.json` da pasta de dados, ou `null`. O formato está em `frontend/src/motor/exames.ts`: `medicoes` (uma por data), `laudos` (os itens como no papel), `meta`, `altura` e `retorno`. Arquivo com erro aparece como falha. Nunca ponha um exame de verdade no projeto, nem em teste.
 
 ## A ligação com a tela
 
@@ -187,7 +188,7 @@ O Claude Code também guarda uma cópia das conversas em `~/.claude/projects/`, 
 | `diaRuim.ts` | Levar para amanhã, em um pedido, o que falta hoje |
 | `refeicoes.ts`, `nutricao.ts` | As refeições da Nutrição: ler as do dia e anotar uma; a página dela dentro da tela |
 | `nutricionista.ts` | O agente que lê o que você comeu e cria a ficha |
-| `saude.ts`, `exames.ts`, `recebidos.ts`, `relogio.ts` | O painel Saúde: os dados de exemplo; os exames; as medidas que chegam do telefone; a chave dele |
+| `saude.ts`, `exames.ts`, `recebidos.ts`, `relogio.ts` | O painel Saúde: os dados de exemplo; os exames, que aparecem na Nutrição; as medidas que chegam do telefone; a chave dele |
 | `dia.ts`, `roteiro.ts`, `encaixe.ts` | O dia que vai com a mensagem; o plano do dia; a conta dos horários |
 | `correio.ts`, `plano.ts` | E-mails, só de leitura; uso do plano do Claude |
 | `aberto.ts` | O Claude aberto antes da pergunta |

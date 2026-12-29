@@ -3,7 +3,7 @@ import { diaEHora } from "../motor/tarefas";
 import { pedir } from "../usarCortana";
 import { Qr } from "./Aparelhos";
 
-type Situacao = { endereco: string | null; ligado: number | null; recebido: number | null; codigo: { link: string; endereco: string; segredo: string; expira: number } | null };
+type Situacao = { endereco: string | null; ligado: number | null; pausado: boolean; recebido: number | null; codigo: { link: string; endereco: string; segredo: string; expira: number } | null };
 
 // O botão que abre fica no rodapé, e isto, no alto.
 const mostrar = (bloco: HTMLElement | null) => bloco?.scrollIntoView({ block: "nearest" });
@@ -21,12 +21,12 @@ export function Relogio({ aoMudar }: { aoMudar: () => void }) {
   const recebido = situacao?.recebido;
   useEffect(() => { if (recebido !== undefined) aoMudar(); }, [recebido, aoMudar]);
 
-  const fazer = (acao: string) => { setFalha(undefined); setCerteza(undefined); void pedir("aparelhos/relogio", { acao }).catch((e: Error) => setFalha(e.message)).finally(() => void ler()); };
+  const fazer = (acao: string) => { setFalha(undefined); setCerteza(undefined); void pedir("aparelhos/relogio", { acao }).catch((e: Error) => setFalha(e.message)).finally(() => { void ler(); aoMudar(); }); };
   const botao = (acao: "desligar" | "apagar", nome: string) => (
     <button type="button" className="discreto" onClick={() => (certeza === acao ? fazer(acao) : setCerteza(acao))}>{certeza === acao ? `Sim, ${nome.toLowerCase()}` : nome}</button>
   );
   if (!situacao) return falha ? <p role="alert">{falha}</p> : null;
-  const { endereco, ligado, codigo } = situacao;
+  const { endereco, ligado, pausado, codigo } = situacao;
   return (
     <section ref={mostrar} className="guardados relogio" aria-label="Ligar o relógio">
       <h3>Relógio</h3>
@@ -40,11 +40,12 @@ export function Relogio({ aoMudar }: { aoMudar: () => void }) {
           <button type="button" className="discreto" onClick={() => fazer("cancelar")}>Cancelar código</button>
         </>
       )}
-      {!codigo && <p>{!ligado ? "Nenhum telefone ligado." : `Telefone ligado ${diaEHora(ligado)}. ${recebido ? `Última chegada ${diaEHora(recebido)}.` : "Ainda não chegou nenhuma medida: no app, toque em Sync Now."}`}</p>}
+      {!codigo && <p>{!ligado ? "Nenhum telefone ligado." : `Telefone ligado ${diaEHora(ligado)}. ${pausado ? "O recebimento está desligado. O telefone guarda o que mandaria e entrega quando você ligar de novo." : recebido ? `Última chegada ${diaEHora(recebido)}.` : "Ainda não chegou nenhuma medida: no app, toque em Sync Now."}`}</p>}
       {!codigo && (
         <p className="botoes">
           {endereco && <button type="button" className="discreto" onClick={() => fazer("ligar")}>{ligado ? "Trocar de telefone" : "Mostrar o QR code"}</button>}
-          {ligado && botao("desligar", "Desligar")}
+          {ligado && <button type="button" className="discreto" onClick={() => fazer(pausado ? "voltar" : "pausar")}>{pausado ? "Ligar de novo" : "Parar de receber"}</button>}
+          {ligado && botao("desligar", "Desligar o telefone")}
           {recebido && botao("apagar", "Apagar as medidas")}
         </p>
       )}

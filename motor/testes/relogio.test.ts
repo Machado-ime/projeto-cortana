@@ -10,7 +10,7 @@ import { chave } from "../../frontend/src/motor/tarefas.ts";
 import { OpenProject } from "../openproject.ts";
 import { Recebidos } from "../recebidos.ts";
 import { Relogio, ROTA } from "../relogio.ts";
-import { AVISO_DO_EXEMPLO, AVISO_DOS_REAIS } from "../saude.ts";
+import { AVISO_DA_PAUSA, AVISO_DO_EXEMPLO, AVISO_DOS_REAIS } from "../saude.ts";
 import { criarMotor } from "../servidor.ts";
 
 const pasta = mkdtempSync(`${tmpdir()}/relogio-`);
@@ -194,6 +194,29 @@ test("no motor: do QR code à medida na tela", async () => {
   assert.equal((await aqui("apagar")).codigo, 200);
   assert.equal((await chamar(AQUI, "/motor/saude")).dados.origem.exemplo, true);
   assert.equal((await aqui("outra")).codigo, 400);
+});
+
+test("parar de receber: nada é guardado, nada se perde, e um reinício não volta sozinho", async () => {
+  const dia = chave(new Date()), envio = (steps: number, sequence: number) => ({ source: "health_connect", sequence, daily_totals: [{ date: dia, steps }] });
+  const passos = async () => { const { origem, dias } = (await chamar(AQUI, "/motor/saude")).dados; return [origem.pausado, dias.at(-1).valores.passos]; };
+  await aqui("pausar"); // sem telefone ligado, não há o que parar
+  await aqui("ligar");
+  const { segredo } = (await chamar(AQUI, "/motor/aparelhos/relogio")).dados.codigo;
+  assert.equal((await enviar(segredo, envio(100, 1))).codigo, 200);
+  assert.equal((await aqui("pausar")).codigo, 200);
+  assert.equal((await enviar(segredo, envio(200, 2))).codigo, 403); // o app guarda o que recebe 403 (docs/webhook.md dele)
+  assert.equal((await enviar("outra", envio(200, 2))).codigo, 401); // quem não tem a chave não fica sabendo
+  assert.deepEqual(await passos(), [true, 100]);
+  assert.equal(new Relogio(`${pasta}/dados/relogio.json`).pausado, true);
+  await m.receber("pergunta-3", "oi");
+  assert.equal(regras.includes(AVISO_DA_PAUSA), true);
+  assert.equal((await aqui("voltar")).codigo, 200);
+  assert.equal((await enviar(segredo, envio(200, 2))).codigo, 200);
+  assert.deepEqual(await passos(), [undefined, 200]);
+  await aqui("pausar"); await aqui("ligar"); // ligar outro telefone também volta a receber
+  assert.equal((await enviar((await chamar(AQUI, "/motor/aparelhos/relogio")).dados.codigo.segredo, envio(300, 1))).codigo, 200);
+  assert.deepEqual(await passos(), [undefined, 300]);
+  await aqui("desligar"); await aqui("apagar");
 });
 
 test("vários envios gigantes de uma vez não enchem a memória, e o seguinte entra", { timeout: 10_000 }, async () => {

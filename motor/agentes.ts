@@ -15,7 +15,7 @@ export type Momento = {
   /** undefined: a Nutrição não está instalada. false: não respondeu. */
   nutricao: boolean | undefined;
   openproject: "ausente" | "desligado" | "ligando" | "ligado";
-  saudeDeExemplo: boolean; exames: boolean; relogioLigado: boolean; aparelhos: number | undefined;
+  saudeDeExemplo: boolean; exames: boolean; relogioLigado: boolean; relogioPausado: boolean; aparelhos: number | undefined;
   voz: { parakeet: boolean; whisper: boolean; fala: "dora" | "faber"; falaInstalada: boolean; chamado: boolean };
   qwen: boolean;
 };
@@ -93,6 +93,7 @@ export function areas(a: Momento): { id: string; nome: string; funcoes: Pronta[]
       { id: "cardapio", nome: "Refeições da semana", faz: "Guarda o planejado e o que já foi cozinhado.", quem: ["codigo"], pede: true, aprova: true, ferramentas: ["get_meal_plan", "save_meal_plan", "register_cooked_meal", "get_meal_preferences"], ...nutri },
       { id: "despensa", nome: "Despensa e mercado", faz: "O que há em casa, o que está vencendo e a lista de compras.", quem: ["codigo"], pede: true, aprova: true,
         ferramentas: ["get_pantry", "get_expiring_items", "add_pantry_item", "update_pantry_item", "get_shopping_list", "generate_shopping_list", "mark_shopping_item_purchased", "store_purchases"], ...nutri },
+      { id: "exames", nome: "Medidas do corpo", faz: "Mostra os resultados dos seus exames, com a data de cada um. A Cortana não os lê.", quem: ["codigo"], ...falta(a.exames, "Nenhum exame guardado."), ...nutri },
       { id: "anotar", nome: "Anotar em Tarefas", faz: "Na tela Tarefas, a frase é lida por regras simples, sem o agente, e você confere antes de gravar.", quem: ["codigo"], ...nutri },
     ] },
     { id: "projetos", nome: "Projetos", funcoes: [
@@ -103,8 +104,7 @@ export function areas(a: Momento): { id: string; nome: string; funcoes: Pronta[]
     ] },
     { id: "saude", nome: "Saúde", funcoes: [
       { id: "sinais", nome: "Sinais vitais e sono", faz: "Compara cada medida com o seu costume. Estes dados não vão para nenhum modelo.", quem: ["codigo"], ...(a.saudeDeExemplo ? { situacao: "aviso" as const, como: "Mostrando números de exemplo, até chegar a primeira medida do relógio." } : {}) },
-      { id: "relogio", nome: "Receber do relógio", faz: "Recebe as medidas que o telefone manda e confere a assinatura.", quem: ["codigo"], ...falta(a.relogioLigado, "Nenhum telefone foi ligado ainda.") },
-      { id: "exames", nome: "Exames", faz: "Mostra os resultados dos seus exames, com a data de cada um. A Cortana não os lê.", quem: ["codigo"], ...falta(a.exames, "Nenhum exame guardado.") },
+      { id: "relogio", nome: "Receber do relógio", faz: "Recebe as medidas que o telefone manda e confere a assinatura.", quem: ["codigo"], ...falta(a.relogioLigado && !a.relogioPausado, a.relogioPausado ? "Você desligou o recebimento. Dá para ligar de novo no painel Saúde." : "Nenhum telefone foi ligado ainda.") },
     ] },
   ];
 }

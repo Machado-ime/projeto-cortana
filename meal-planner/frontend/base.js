@@ -117,11 +117,24 @@ export async function rever() {
   await mostrar(naTela, livre);
   if (foco) tela.querySelector(`[name="${foco}"]`)?.focus({ preventScroll: true });
 }
-addEventListener("message", (e) => { if (e.origin === location.origin && e.data === "mudou") rever(); }); // a Cortana respondeu: pode ter anotado algo
-export function navegar() {
+addEventListener("message", (e) => {
+  if (e.origin !== location.origin) return;
+  if (e.data === "mudou") rever(); // a Cortana respondeu: pode ter anotado algo
+  if (DENTRO && e.data?.medidas && !ABAS.medidas) { ABAS.medidas = ["Medidas", async () => []]; desenharAbas(); } // há exames: o conteúdo desta aba é ela quem desenha, embaixo das abas
+});
+/** A Cortana precisa saber quando mostrar as Medidas e quanto as abas ocupam. */
+const contarAba = () => { if (DENTRO) parent.postMessage({ aba: abaAtual(), altura: Math.ceil(document.querySelector(".topo").getBoundingClientRect().height) }, location.origin); };
+addEventListener("resize", contarAba);
+function desenharAbas() {
   const atual = abaAtual();
   $("abas").replaceChildren(...Object.entries(ABAS).map(([id, [nome]]) => h("a", { href: "#" + id, "aria-current": id === atual ? "page" : null }, nome)));
   $("abas").querySelector("[aria-current]").scrollIntoView({ block: "nearest", inline: "center" }); // no celular a faixa corre com o dedo
+}
+export function navegar() {
+  const atual = abaAtual();
+  desenharAbas();
+  tela.hidden = atual === "medidas";
+  contarAba();
   document.title = `${ABAS[atual][0]} | Nutrição`;
   if (janela.open) fechar();
   scrollTo(0, 0); tela.scrollTop = 0; // dentro da Cortana, quem corre é a tela, e as abas ficam

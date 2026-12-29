@@ -48,7 +48,7 @@ import { diaEHora, REFEICOES } from "../frontend/src/motor/tarefas.ts";
 import { AVISO_DOS_EXAMES, lerExames } from "./exames.ts";
 import { Recebidos } from "./recebidos.ts";
 import { MAXIMO_DO_ENVIO, Relogio, ROTA } from "./relogio.ts";
-import { AVISO_DO_EXEMPLO, AVISO_DOS_REAIS, EXEMPLO, lerSaude, type FonteDeSaude } from "./saude.ts";
+import { AVISO_DA_PAUSA, AVISO_DO_EXEMPLO, AVISO_DOS_REAIS, EXEMPLO, lerSaude, type FonteDeSaude } from "./saude.ts";
 import { diaEmTexto, lerODia } from "./telaDoDia.ts";
 
 const ATIVIDADES: Record<string, string> = { ...ATIVIDADES_DA_LISTA, ...ATIVIDADES_DO_DIA_RUIM, ...DOS_LEMBRETES, ...ATIVIDADES_DO_OPENPROJECT, ...ATIVIDADES_DO_ENCAIXE, ...ATIVIDADES_DO_CORREIO, ...ATIVIDADES_DA_AGENDA, ...ATIVIDADES_DO_ROTEIRO };
@@ -237,11 +237,11 @@ export function criarMotor({
     const agenda = dia.leitura();
     return montarMapa({
       modelo: MODELO, modeloDaNutricao: MODELO_DA_NUTRICAO, gmail: temGmail(), agendaComEscrita: temAgendaGoogle(), agendaFalhou: "falha" in agenda ? agenda.falha : undefined,
-      nutricao: temMealPlanner() ? await nutricaoNoAr() : undefined, openproject: projetos, saudeDeExemplo: fonte().exemplo, exames: existsSync(`${dados}exames.json`), relogioLigado: relogioDele.ver("").ligado !== null,
+      nutricao: temMealPlanner() ? await nutricaoNoAr() : undefined, openproject: projetos, saudeDeExemplo: fonte().exemplo, exames: existsSync(`${dados}exames.json`), relogioLigado: relogioDele.ver("").ligado !== null, relogioPausado: relogioDele.pausado,
       aparelhos: remoto ? aparelhos.ver().aparelhos.length : undefined, ...modelosDaqui(),
     });
   }
-  const regras = () => `${readFileSync(`${AQUI}instrucoes.md`, "utf-8")}\n${fonte().exemplo ? AVISO_DO_EXEMPLO : AVISO_DOS_REAIS}${existsSync(`${dados}exames.json`) ? AVISO_DOS_EXAMES : ""}# Perfil do usuário\n\n${memoria.emTexto()}\n`;
+  const regras = () => `${readFileSync(`${AQUI}instrucoes.md`, "utf-8")}\n${fonte().exemplo ? AVISO_DO_EXEMPLO : AVISO_DOS_REAIS}${relogioDele.pausado ? AVISO_DA_PAUSA : ""}${existsSync(`${dados}exames.json`) ? AVISO_DOS_EXAMES : ""}# Perfil do usuário\n\n${memoria.emTexto()}\n`;
   const chaveDaVez = () => JSON.stringify([sessaoDaVez(), regras(), temMealPlanner(), temGmail(), temAgendaGoogle()]);
 
   /** Abre o Claude antes da mensagem, para a primeira palavra sair em menos de 1 s. */
@@ -532,6 +532,7 @@ export function criarMotor({
       const chave = relogioDele.conferir(bruto, req.headers["x-signature"]);
       if (!chave) return fim(401, "A assinatura não confere. Ligue o telefone de novo pelo QR code.");
       if (chave === "nova") recebidos.recomecar();
+      if (relogioDele.pausado) return fim(403, "O recebimento está desligado na Cortana."); // com 403 o app guarda o envio, sem insistir, e entrega quando voltar
       try { envio = JSON.parse(bruto.toString("utf-8")); } catch { return fim(400, "Pedido inválido."); }
       if (!envio || typeof envio !== "object" || Array.isArray(envio)) return fim(400, "Pedido inválido.");
       if (envio.test === true || envio.source !== "health_connect") return fim(200); // o teste da ligação, ou o tempo de tela, que não interessa
@@ -579,7 +580,7 @@ export function criarMotor({
     if (req.method === "GET" && caminho === "/motor/conversas") return entregar(conversas.lista(new URLSearchParams(req.url!.split("?")[1]).get("busca")?.slice(0, 200)));
     if (req.method === "GET" && caminho === "/motor/dia") return entregar(await lerDia());
     if (req.method === "GET" && caminho === "/motor/saude") {
-      try { return entregar(await lerSaude(fonte())); } catch (erro) { console.warn(`Saúde: ${semMedida(erro)}`); return fim(502, "Não consegui ler os dados de saúde."); }
+      try { return entregar(await lerSaude(fonte(), new Date(), relogioDele.pausado)); } catch (erro) { console.warn(`Saúde: ${semMedida(erro)}`); return fim(502, "Não consegui ler os dados de saúde."); }
     }
     if (req.method === "GET" && caminho === "/motor/exames") {
       try { return entregar(lerExames(`${dados}exames.json`)); } catch (erro) { console.warn(`Saúde: ${(erro as Error).message}`); return fim(502, "Não consegui ler os exames."); }
@@ -750,6 +751,7 @@ export function criarMotor({
       case "/motor/aparelhos/relogio": // a chave do telefone que manda as medidas; também só daqui
         if (d.acao === "ligar") { if (!remoto) return fim(409, "O acesso de fora ainda não foi ligado."); relogioDele.novoCodigo(); }
         else if (d.acao === "cancelar") relogioDele.cancelarCodigo();
+        else if (d.acao === "pausar" || d.acao === "voltar") relogioDele.pausar(d.acao === "pausar");
         else if (d.acao === "desligar") relogioDele.desligar();
         else if (d.acao === "apagar") recebidos.apagar();
         else return fim(400, "Pedido inválido.");

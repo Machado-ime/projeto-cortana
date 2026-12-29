@@ -1,4 +1,4 @@
-// A ABA EXAMES DO PAINEL SAÚDE: os resultados que vieram no papel, com a data de cada um. São reais e não se misturam com os do relógio.
+// A ABA MEDIDAS DA NUTRIÇÃO: os resultados que vieram no papel, com a data de cada um. As outras abas são da página da Nutrição; esta é da Cortana, que guarda os exames.
 
 import { useState } from "react";
 import { dataCurta, escreverExame, MEDIDAS_DE_EXAME, mudanca, noTempo, ORDEM_DOS_EXAMES, pontosDe, type Exames as Dados, type MedidaDeExame, type Ponto } from "../motor/exames";

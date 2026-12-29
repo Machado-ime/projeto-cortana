@@ -43,6 +43,8 @@ Em cima, os próximos 7 dias. O que não pôde ser lido aparece como falha, nunc
 
 O programa de Nutrição inteiro no centro da tela, no computador e no telefone: registro do que comeu, alimentos, semana, receitas, despensa, compras e histórico. O guia dele está em [meal-planner/LEIA-ME.md](../meal-planner/LEIA-ME.md).
 
+**Medidas** é a única aba que vem da Cortana, e não do programa: os resultados dos seus exames. Aparece quando há algum guardado. Mostra o último, a mudança desde o anterior, o gráfico no tempo, o laudo com as referências dele e a tabela. A Cortana não os lê. Para guardar outro, mande o arquivo no chat do projeto.
+
 - Continua aberto ao recarregar a página. **Fechar**, "fecha" ou o Voltar do telefone voltam para a esfera.
 - Depois de cada resposta da Cortana, ele lê os dados de novo e mostra o que ela anotou, sem apagar o que você estiver escrevendo.
 - **Ditar**, no Registro, usa o mesmo microfone e a mesma transcrição da conversa: a página pede, e `Nutricao.tsx` grava e devolve o texto. Enquanto você dita, a Cortana para de falar e não escuta o próprio nome.
@@ -110,11 +112,11 @@ tela  <->  conversa  <-- HTTP -->  motor  ->  Claude
 - **Seu costume:** a faixa cinza é onde a medida ficou em 9 de cada 10 dias, nas 4 semanas anteriores. O que sai dela aparece no alto. É comparação com você, não diagnóstico, e só existe a partir de 7 medidas.
 - **O dia:** batimentos por hora, a noite por fases e os treinos. Mude de dia pelas setas ou tocando no gráfico. Dia sem medida fica vazio, nunca zero.
 - **Privacidade:** não usa IA, e a Cortana não tem ferramenta para ler estes dados.
-- **Exames:** a aba aparece quando há resultados guardados e não se mistura com o relógio. Mostra o último exame, a mudança desde o anterior, o gráfico no tempo, o laudo com as referências dele e a tabela. Para guardar outro, mande o arquivo no chat do projeto; a tela ainda não recebe exames.
+- **Exames:** ficam na Nutrição, na aba [Medidas](#nutrição).
 
 ### Ligar o relógio
 
-Feito para um Amazfit com o app Zepp, em um telefone Android que já usa o Tailscale. Outro relógio serve, se o app dele escrever no Health Connect. **Ainda não foi testado com um relógio de verdade.**
+Feito para um Amazfit com o app Zepp, em um telefone Android que já usa o Tailscale. Outro relógio serve, se o app dele escrever no Health Connect.
 
 1. No **Zepp**, em Perfil, Vincular contas de terceiros, **Health Connect**, permita as medidas que quiser. Os nomes podem mudar com a versão.
 2. Instale o **Life Dashboard**, grátis no [F-Droid](https://f-droid.org/packages/com.owen282000.lifedashboard/) ou no [GitHub](https://github.com/owen282000/life-dashboard-companion-app/releases/latest), pago no Google Play. Escolha só Health Connect. O acesso ao uso do telefone não é necessário.
@@ -122,7 +124,13 @@ Feito para um Amazfit com o app Zepp, em um telefone Android que já usa o Tails
 4. No app, dê a permissão de leitura do Health Connect e ligue: passos, sono, batimentos, repouso, variabilidade, oxigênio, respiração, pressão, peso e exercícios. A opção *The essentials* deixa de fora parte delas.
 5. Toque em **Sync Now**. O primeiro envio traz os últimos 7 dias; **Send history** traz os anteriores.
 
-As medidas não são ao vivo: dependem de o relógio passar ao Zepp, e o Zepp, ao Health Connect. Se o computador estiver desligado, o app guarda e manda depois. Para desligar ou apagar tudo: Saúde, **Relógio e telefone**, no fim da tela.
+As medidas não são ao vivo: dependem de o relógio passar ao Zepp, e o Zepp, ao Health Connect. Se o computador estiver desligado, o app guarda e manda depois.
+
+Em Saúde, **Relógio e telefone**, no fim da tela do computador:
+
+- **Parar de receber:** nada mais é guardado, e o que já chegou fica. O telefone guarda o que mandaria e entrega quando você tocar em **Ligar de novo**.
+- **Desligar o telefone:** a chave dele deixa de valer. Para voltar, só com outro QR code.
+- **Apagar as medidas:** apaga deste computador tudo o que chegou.
 
 O que mostrar segue ideias do [Open Wearables](https://github.com/the-momentum/open-wearables) (MIT), do [HealthQuery](https://github.com/nikira-studio/healthquery) (MIT) e do [OpenVitals](https://github.com/Hale-MTU/OpenVitals) (AGPL-3.0), sem código copiado.
 

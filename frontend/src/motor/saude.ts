@@ -18,7 +18,7 @@ export type DiaDeSaude = {
   sono?: Sono; batimentos: { hora: number; menor: number; maior: number }[]; treinos: Treino[];
 };
 /** O que /motor/saude devolve. Dias em ordem, sem pular nenhum; o último é hoje. */
-export type SaudeNaTela = { origem: { nome: string; exemplo: boolean; em: number; recebido?: number }; dias: DiaDeSaude[] };
+export type SaudeNaTela = { origem: { nome: string; exemplo: boolean; em: number; recebido?: number; /** Ele desligou o recebimento. */ pausado?: true }; dias: DiaDeSaude[] };
 
 type Descricao = { nome: string; unidade: string; casas?: number; barras?: true; /** Não se mede todo dia. */ avulsa?: true; explica: string };
 export const MEDIDAS: Record<Medida, Descricao> = {
@@ -69,7 +69,7 @@ export function resumir(dias: DiaDeSaude[], medida: Medida, data: string): Resum
 export const faixaEscrita = (m: Medida, { de, ate }: Costume) => (escrever(m, de) === escrever(m, ate) ? escrever(m, de) : `${escrever(m, de)} a ${escrever(m, ate)}`);
 const PARADO = 36 * 3_600_000;
 /** O telefone parou de mandar? Uma noite sem envio é normal; mais que isso, algo desligou. */
-export const parou = ({ exemplo, em, recebido }: SaudeNaTela["origem"]) => !exemplo && recebido !== undefined && em - recebido > PARADO;
+export const parou = ({ exemplo, em, recebido, pausado }: SaudeNaTela["origem"]) => !exemplo && !pausado && recebido !== undefined && em - recebido > PARADO;
 /** O que não apareceu em nenhum dos dias: o relógio não mede, ou o app não manda. */
 export const nuncaVieram = (dias: DiaDeSaude[]) => ORDEM.filter((m) => dias.every((d) => d.valores[m] === undefined));
 
