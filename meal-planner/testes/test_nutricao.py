@@ -417,7 +417,7 @@ def test_dados_antigos_sao_atualizados_com_backup(tmp_path):
     p.db.restaurar("velho.sqlite")
     assert n.dia()["itens"] == 0 and p.despensa()[0]["nome"] == "Arroz"  # o backup antigo volta já na versão nova
     with p.db.leitura() as c:
-        assert c.execute("PRAGMA user_version").fetchone()[0] == VERSAO == 7
+        assert c.execute("PRAGMA user_version").fetchone()[0] == VERSAO == 8
 
 
 def test_alimentos_basicos_sao_os_mesmos_da_tabela(nut):

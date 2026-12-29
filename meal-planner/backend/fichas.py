@@ -121,7 +121,7 @@ class Fichas:
                 raise ErroRegra("Não há nada sem ficha nessa refeição.", 404)
             itens = [self._anotado(x) for x in linhas]
             fid, = self.criar([{"refeicao": refeicao, "nome": self._nome(itens), "itens": itens}], data, origem, "", por="tela")
-            c.execute("DELETE FROM registros WHERE data = ? AND refeicao = ? AND ficha IS NULL", (data, refeicao))
+            self.n._apagar(c, linhas)
         return self.ver(fid)
 
     def do_agente(self, leitura: dict, origem: str) -> dict:
@@ -203,9 +203,10 @@ class Fichas:
         with self.db.leitura() as c:
             cad, cartoes = self.n._cadastro(), []
             foto = lambda codigo: cad.fotos.get(codigo)
+            comprar = self.n.estoque.faltam() if self.n.estoque else {}
             for r in c.execute("SELECT * FROM fichas WHERE estado = 'aguardando' AND data BETWEEN ? AND ? ORDER BY id", (dias[0], dias[-1])):
                 v = self._vista(cad, r)
-                cartoes.append({**{k: v[k] for k in ("id", "data", "refeicao", "nome", "cor", "pronta", "faltando")}, "itens": [
+                cartoes.append({"comprar": comprar.get(r["id"], []), **{k: v[k] for k in ("id", "data", "refeicao", "nome", "cor", "pronta", "faltando")}, "itens": [
                     {"codigo": i["codigo"], "nome": i["alimento"]["nome"] if i["alimento"] else i["termo"], "quanto": i["quanto"] or i["pergunta"], "foto": foto(i["codigo"])} for i in v["itens"]]})
             nomes, grupos = {r["id"]: r["nome"] for r in c.execute("SELECT id, nome FROM fichas")}, {}
             for r in c.execute("SELECT * FROM registros WHERE data BETWEEN ? AND ? ORDER BY id", (dias[0], dias[-1])):
@@ -334,7 +335,7 @@ class Fichas:
                         antes.remove(i)
                     itens.append({**self._anotado(x, i), "n": k})
                 self._salvar(c, fid, itens)
-                c.execute("DELETE FROM registros WHERE ficha = ?", (fid,))
+                self.n._apagar(c, linhas)
             c.execute("UPDATE fichas SET estado = 'aguardando', aprovada_em = NULL WHERE id = ?", (fid,))
             self.n.p._registrar(c, origem, "ficha", "Reabriu uma ficha")
         return self.ver(fid)

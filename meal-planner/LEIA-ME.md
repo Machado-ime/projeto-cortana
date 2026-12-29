@@ -1,6 +1,6 @@
 # Nutrição (Meal Planner)
 
-Registro do que você come, alimentos, planejamento, receitas, despensa e lista de mercado. Tem tela, API e dados próprios e funciona sem a Cortana. Não conta calorias nem nutrientes. As regras do planejamento vêm do projeto [openclaw-meal-planner](https://github.com/HaydenI/openclaw-meal-planner), reescritas do zero, porque ele não declara licença.
+Registro do que você come, receitas, despensa e compras. Tem tela, API e dados próprios e funciona sem a Cortana. Não conta calorias nem nutrientes. Parte das regras vem do projeto [openclaw-meal-planner](https://github.com/HaydenI/openclaw-meal-planner), reescritas do zero, porque ele não declara licença.
 
 **Onde abre:** em **Nutrição**, no menu da Cortana, neste computador ou no telefone autorizado. Sem a Cortana, em <http://localhost:5180>, só neste computador.
 
@@ -37,12 +37,16 @@ Cada refeição vira uma **ficha**, com um nome, os alimentos e as quantidades. 
 
 ## Seus alimentos
 
-Já vêm 750 alimentos comuns no Brasil, da tabela TACO e do IBGE. O que faltar, como um whey ou um iogurte de marca, você cadastra na própria ficha vermelha, em **Cadastrar**. Basta o nome; se quiser, diga também a marca e a medida que você usa (1 pote = 170 g).
+Um alimento é só um nome e uma imagem. Ele nasce sozinho quando você o escreve em uma receita, na despensa ou nas compras. A imagem começa em branco: toque nela, na **Despensa** ou em **Compras**, para escolher uma. Quando o alimento existe na lista antiga, aparece uma **setinha**: toque nela para ver as informações de lá. É o único lugar da tela com calorias e nutrientes.
+
+Uma receita da categoria **Prontos**, como um iogurte, é também um alimento: vai para a despensa e para as compras com o próprio nome.
+
+Para entender o que você escreve ou dita, o programa usa 750 alimentos comuns no Brasil, da tabela TACO e do IBGE. O que faltar no Registro, como um whey ou um iogurte de marca, você cadastra na própria ficha vermelha, em **Cadastrar**. Basta o nome; se quiser, diga também a marca e a medida que você usa (1 pote = 170 g).
 
 Em **Receitas**, cada receita é uma **ficha** com número próprio (REC-0001), em uma de cinco categorias: Proteínas, Legumes, Folhas, Frutas ou Prontos. Em **Nova receita**, só o nome e a categoria são obrigatórios. A ficha pode ter:
 
 - **Só o começo:** nome, categoria, rendimento, tempo e foto. Serve para um produto pronto, como um iogurte.
-- **Ingredientes:** escolhidos na lista de alimentos ou escritos do seu jeito, com **Usar como escrevi**. A quantidade pode ser um número, uma faixa (2 a 3) ou "a gosto", e cada um aceita um detalhe, como "picado". As setas mudam a ordem.
+- **Ingredientes:** escolhidos entre os seus alimentos ou criados na hora, só com o nome. A quantidade pode ser um número, uma faixa (2 a 3) ou "a gosto", e cada um aceita um detalhe, como "picado". As setas mudam a ordem.
 - **Modo de preparo:** um campo por passo. Enter abre o próximo, e colar um texto de várias linhas cria um passo para cada.
 - **Dicas,** uma por linha.
 - **Comentários:** cada um entra com a data e nunca apaga os anteriores.
@@ -53,21 +57,27 @@ Dá para buscar pelo nome e filtrar pela categoria. **Excluir** tira a ficha da 
 
 O botão **+** de cada cartão cria uma ficha no dia e na refeição que você escolher, na quantidade que você disser. Dá para desfazer.
 
-A lista de alimentos não aparece em nenhuma tela desde 29/12/2026. Ela continua guardada e é usada por trás, para entender o que você escreve e dita.
+A lista antiga de alimentos não tem mais tela própria. Ela continua guardada, atrás da setinha.
 
 As receitas também entram na busca, por porção. Se quiser anotar uma receita em gramas, abra-a e diga quanto ela pesa pronta.
 
 ## Ver a semana
 
-A aba **Semana** é um calendário de sete colunas: ontem, hoje e os cinco dias seguintes. Cada ficha do Registro aparece resumida, com a cor dela. Toque para ampliar: aparecem a foto, os ingredientes, o modo de preparo e, se já der, **Confirmar**. O nome do dia abre aquele dia no Registro. No celular, arraste para o lado.
+A aba **Semana** é um calendário de sete colunas: ontem, hoje e os cinco dias seguintes. Cada ficha do Registro aparece resumida, com a cor dela. Toque para ampliar: aparecem a foto, os ingredientes, o modo de preparo e, se já der, **Confirmar**. Quando falta algum alimento, a ficha avisa **Falta comprar** e leva a Compras. O nome do dia abre aquele dia no Registro. No celular, arraste para o lado.
 
-## Planejar e comprar
+## Despensa e compras
 
-O planejamento de onde sai a lista de mercado fica no fim da aba **Semana**, recolhido.
+1. Em **Despensa**, diga o que você tem em casa, com a quantidade e, se quiser, a validade. **Não tenho em casa** lista os outros alimentos das suas receitas: **Tenho** põe um deles na despensa.
+2. Ponha uma receita em hoje ou em um dos próximos dias. Enquanto a ficha espera você confirmar, os alimentos dela ficam em **Reservado**, com a receita e o dia. A ficha mais próxima reserva primeiro.
+3. O que faltar aparece em **Compras**, só na quantidade que falta. Marque o que comprou: vai para a despensa, já reservado. Em **Editar** você diz quanto comprou de verdade e o preço. **Acrescentar** põe outra coisa na lista.
+4. Quando você confirma a ficha, os alimentos saem da despensa. **Reabrir** ou **Excluir** devolve.
 
-1. Em **Despensa**, cadastre o que já tem, com a validade.
-2. Em **Semana**, acrescente as receitas de cada dia e gere a lista de mercado. Em **Compras**, marque o que comprou e guarde na despensa.
-3. Ao cozinhar, use **Já fiz**: os ingredientes saem da despensa.
+- **Mudar o dia ou excluir** uma ficha solta a reserva.
+- **Ficha que passou do dia** sem confirmar não reserva mais. Se você confirmar depois, os alimentos saem da despensa.
+- **"A gosto"** só vai para Compras se não houver nada em casa. Medidas pequenas, como colher, pitada, dente e folha, também, quando o programa não sabe converter.
+- **Medidas que não se comparam** (1 xícara na receita e 1 pacote na despensa): vai para Compras com um aviso para você conferir.
+- **Pronto com ingredientes:** se houver um pronto em casa, usa ele. Se não, reserva ou manda comprar os ingredientes.
+- **Validade:** o que vence antes do dia da receita não conta para ela.
 
 ## Pela Cortana
 
@@ -95,8 +105,8 @@ O serviço `meal-planner` liga sozinho quando o Ubuntu do WSL abre. Se o WSL est
 | Pasta | O que tem |
 |---|---|
 | `agente/instrucoes.md` | O que o agente que lê as refeições recebe |
-| `backend/` | Registro e alimentos (`nutricao.py`), fichas (`fichas.py`), pedido e histórico do agente (`agente.py`), busca por nome (`alimentos.py`), leitura da frase (`frase.py`), tabela de alimentos (`dados/alimentos.json`), regras do planejamento (`servico.py`), contas (`unidades.py`), restrições (`restricoes.py`), dados (`banco.py`, `formatos.py`) e rotas (`api.py`) |
-| `frontend/` | A tela, a mesma dentro e fora da Cortana, em HTML, CSS e JavaScript simples, sem etapa de compilação: `registro.js`, `fichas.js`, `alimentos.js`, o resto em `app.js` e o que é comum em `base.js` |
+| `backend/` | Registro e alimentos (`nutricao.py`), fichas (`fichas.py`), pedido e histórico do agente (`agente.py`), busca por nome (`alimentos.py`), leitura da frase (`frase.py`), tabela de alimentos (`dados/alimentos.json`), reservas, despensa e compras (`estoque.py`), receitas e planejamento antigo (`servico.py`), contas (`unidades.py`), restrições (`restricoes.py`), dados (`banco.py`, `formatos.py`) e rotas (`api.py`) |
+| `frontend/` | A tela, a mesma dentro e fora da Cortana, em HTML, CSS e JavaScript simples, sem etapa de compilação: `registro.js`, `fichas.js`, `alimentos.js`, `despensa.js`, `calendario.js`, `cartoes.js`, o resto em `app.js` e o que é comum em `base.js` |
 | `ponte_mcp/` | Servidor MCP: a porta da Cortana. Só fala com a API |
 | `servicos/`, `meal-planner.sh` | Serviços do sistema e o comando de ligar e desligar |
 | `data/` | Seus dados. Fora do Git |

@@ -1,6 +1,7 @@
 // A aba Receitas: a ficha de cada receita, que pode ter só o começo, e os alimentos prontos cadastrados.
 import { CAMPOS, DIA, abrir, acao, api, atualizar, botao, cabeca, campo, dia, entrada, fechar, h, ler, lerFaixa, lerNum, maiuscula, num, recado, seletor, somar } from "./base.js";
-import { buscador, medir, nomeInteiro, opcoesDeMedida, quantia, verAlimento } from "./alimentos.js";
+import { medir, nomeInteiro, opcoesDeMedida, quantia, verAlimento } from "./alimentos.js";
+import { escolherComida } from "./despensa.js";
 import { campoFoto, foto } from "./fotos.js";
 import { adicionada, refeicaoAgora } from "./registro.js";
 
@@ -132,7 +133,7 @@ export function comentarios(r, enviar = true) {
   return { guardar, no: h("div", { className: "grupo" }, h("h3", {}, "Comentários"), lista, campo("Novo comentário", novo), enviar && h("div", {}, botao("Comentar", async () => { if (!novo.value.trim()) throw new Error("Escreva o comentário."); await guardar(r.id); }))) };
 }
 
-/** Criar ou editar uma ficha. Só nome e categoria são obrigatórios. Ingrediente escrito não precisa estar na lista de alimentos. */
+/** Criar ou editar uma ficha. Só nome e categoria são obrigatórios. Os ingredientes são os alimentos dele; um nome novo cria o alimento. */
 export async function montar(id) {
   const [r, contas, item] = await Promise.all(id ? [ler(`receitas/${id}`), ler(`receitas/${id}/nutrientes`), ler(`alimentos/receita:${id}`)] : []);
   const texto = (de, ate) => num(de) + (ate ? ` a ${num(ate)}` : "");
@@ -157,12 +158,9 @@ export async function montar(id) {
         botao("Tirar", () => { partes.splice(k, 1); desenhar(); }, "leve", { ariaLabel: `Tirar ${nome}` })));
   };
   const desenhar = () => { lista.replaceChildren(...partes.map(linha)); };
-  const juntar = (p) => { partes.push(p); desenhar(); const campoDeBusca = achar.querySelector("input"); campoDeBusca.value = ""; campoDeBusca.dispatchEvent(new Event("input")); lista.lastChild.querySelector("input").select(); };
-  const escolhido = (a) => { const { quantidade, medida } = uma(a); juntar({ a, quanto: num(quantidade), medida }); };
-  const [achar, achados] = buscador("", escolhido, async () => h("p", { className: "fraco pequeno" }, "Escreva o nome do ingrediente."), "Adicionar ingrediente",
-    { filtrar: (a) => a.tipo !== "receita", cadastrar: false, escrito: (t) => juntar({ nome: maiuscula(t), quanto: "1", medida: "un" }) });
+  const achar = await escolherComida((nome) => { partes.push({ nome, quanto: "1", medida: "un" }); desenhar(); lista.lastChild.querySelector("input").select(); });
   // Enter na quantidade ou na busca vai para o próximo ingrediente, em vez de salvar a receita pela metade.
-  const proximo = achar.querySelector("input");
+  const proximo = achar.busca;
   lista.onkeydown = proximo.onkeydown = (e) => { if (e.key === "Enter" && e.target.matches("input")) { e.preventDefault(); proximo.focus(); } };
   const [preparo, lerPassos] = modoDePreparo(r?.passos ?? []), conversa = comentarios(r, false);
   desenhar();
@@ -181,7 +179,7 @@ export async function montar(id) {
     fechar(); atualizar(); recado(`${salva.nome} está em Receitas.`);
   }) }, h("div", { className: "campos" }, campo("Nome", entrada("nome", r?.nome, { required: true, maxLength: 120, placeholder: "Omelete de queijo" })), campo("Categoria", h("select", { name: "categoria", required: true }, !r && h("option", { value: "" }, "Escolha"), CAMPOS.categorias_receita.map((c) => h("option", { selected: c === (r?.categoria ?? filtro) }, c))))),
     h("div", { className: "campos" }, campo("Rendimento (opcional)", entrada("rendimento", r?.rendimento, { maxLength: 80, placeholder: "2 a 3 porções" })), campo("Tempo de preparo (opcional)", entrada("tempo", r?.tempo, { maxLength: 80, placeholder: "20 a 25 minutos" }))),
-    h("div", { className: "grupo" }, h("h3", {}, "Ingredientes (opcional)"), lista, achar, achados),
+    h("div", { className: "grupo" }, h("h3", {}, "Ingredientes (opcional)"), lista, achar.no),
     h("div", { className: "grupo" }, h("h3", {}, "Modo de preparo (opcional)"), preparo),
     campo("Dicas, uma por linha (opcional)", h("textarea", { name: "dicas", rows: 2, value: (r?.dicas ?? []).join("\n") })),
     conversa.no, imagem.no, campo("O que a foto mostra (opcional)", entrada("foto_alt", r?.foto_alt, { maxLength: 200, placeholder: "Omelete dobrada em um prato branco" })),

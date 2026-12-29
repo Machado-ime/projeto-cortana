@@ -86,6 +86,9 @@ def exportar_zip(p: Planner, n: Nutricao, agente: str = "") -> bytes:
         z.writestr("pantry-fridge.csv", despensa_csv(p))
         z.writestr("registro.csv", registro_csv(n))
         z.writestr("alimentos.json", json.dumps(n.alimentos(), ensure_ascii=False, indent=2))
+        if n.estoque:
+            z.writestr("comidas.json", json.dumps(n.estoque.alimentos(), ensure_ascii=False, indent=2))
+            z.writestr("compras.json", json.dumps(n.estoque.compras(), ensure_ascii=False, indent=2))
         z.writestr("metas.json", json.dumps(n.planos_alimentares(), ensure_ascii=False, indent=2))
         z.writestr("agente.jsonl", agente)  # pedidos, respostas e correções do agente de Nutrição
         for f in n.fotos():

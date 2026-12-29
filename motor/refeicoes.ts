@@ -17,7 +17,6 @@ async function api(rota: string, corpo?: object): Promise<any> {
   const r = await fetch(`${enderecoDaNutricao()}/api/${rota}`, {
     headers: { authorization: `Bearer ${await chaveDaNutricao("cortana")}`, "content-type": "application/json" }, redirect: "error", signal: AbortSignal.timeout(4_000), ...(corpo && { method: "POST", body: JSON.stringify(corpo) }),
   });
-  if (r.status === 404 && rota.startsWith("plano?")) return { refeicoes: [] }; // semana sem planejamento
   const d: any = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(typeof d.erro === "string" ? limpar(d.erro) : `erro ${r.status}`), { recusou: true });
   return d;
@@ -28,12 +27,12 @@ const explicar = (erro: unknown) => (erro as { recusou?: true }).recusou ? (erro
 /** O que foi comido hoje e o que está planejado. */
 export async function lerRefeicoes(dias: string[]): Promise<Refeicoes> {
   try {
-    // Os 7 dias podem cair em duas semanas do planejamento.
-    const [d, ...semanas] = await Promise.all([api(`registro?data=${dias[0]}`), api(`plano?semana=${dias[0]}`), api(`plano?semana=${dias.at(-1)}`)]);
-    const planejadas = new Map(semanas.flatMap((s) => s.refeicoes).filter((m) => dias.includes(m.data)).map((m) => [m.id, { dia: m.data, nome: m.tipo, prato: limpar(m.nome) }]));
+    // As fichas do calendário que ainda esperam.
+    const [d, { refeicoes: fichas }] = await Promise.all([api(`registro?data=${dias[0]}`), api(`programadas?de=${dias[0]}&ate=${dias.at(-1)}`)]);
+    const planejadas = fichas.filter((m: any) => dias.includes(m.data)).map((m: any) => ({ dia: m.data, nome: m.tipo, prato: limpar(m.nome) }));
     const anteriores = d.refeicoes.filter((r: any) => r.anterior).map(({ refeicao, anterior: a }: any) => ({ nome: refeicao, dia: a.data, itens: a.itens.map(limpar), codigo: `igual:${a.data}:${refeicao}` }));
     return {
-      ...(anteriores.length && { anteriores }), agora: d.agora, hoje: d.refeicoes.map((r: any) => ({ nome: r.refeicao, itens: r.itens.map((i: any) => limpar(i.nome)) })), planejadas: [...planejadas.values()],
+      ...(anteriores.length && { anteriores }), agora: d.agora, hoje: d.refeicoes.map((r: any) => ({ nome: r.refeicao, itens: r.itens.map((i: any) => limpar(i.nome)) })), planejadas,
     };
   } catch (erro) {
     console.warn(`Refeições: ${(erro as Error).message}`);

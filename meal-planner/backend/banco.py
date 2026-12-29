@@ -1,12 +1,15 @@
 """Armazenamento: um arquivo SQLite, com transações e backups."""
 import contextlib
+import json
 import os
 import sqlite3
 import threading
 from datetime import date, datetime
 from pathlib import Path
 
-VERSAO = 7
+from .unidades import AGUA, chave, limpar
+
+VERSAO = 8
 ESQUEMA = """
 CREATE TABLE preferencias (id INTEGER PRIMARY KEY CHECK (id = 1), valor TEXT NOT NULL);
 CREATE TABLE despensa (
@@ -101,7 +104,20 @@ ALTER TABLE receitas DROP COLUMN preparo_min;
 ALTER TABLE receitas DROP COLUMN cozimento_min;
 CREATE TABLE comentarios (id INTEGER PRIMARY KEY, receita_id INTEGER NOT NULL REFERENCES receitas (id), data TEXT NOT NULL, texto TEXT NOT NULL);
 CREATE INDEX comentario_receita ON comentarios (receita_id);
+""", 8: """
+CREATE TABLE comidas (id INTEGER PRIMARY KEY, nome TEXT NOT NULL, chave TEXT NOT NULL UNIQUE, criada_em TEXT NOT NULL);
+CREATE TABLE compras (
+  id INTEGER PRIMARY KEY, nome TEXT NOT NULL, quantidade REAL CHECK (quantidade > 0), unidade TEXT, criado_em TEXT NOT NULL,
+  comprado_em TEXT, despensa_id INTEGER, da_ficha INTEGER NOT NULL DEFAULT 0);
+ALTER TABLE registros ADD COLUMN baixa TEXT;
 """}
+
+
+def garantir_comidas(c, nomes) -> None:
+    """Todo nome de ingrediente, da despensa ou das compras é um alimento da pessoa. Água não conta."""
+    for nome in nomes:
+        if (k := chave(nome)) and k not in AGUA:
+            c.execute("INSERT OR IGNORE INTO comidas (nome, chave, criada_em) VALUES (?,?,?)", (limpar(nome), k, agora()))
 
 
 class ErroRegra(Exception):
@@ -154,6 +170,9 @@ class Banco:
         with contextlib.closing(self._abrir()) as c:
             for v in range(c.execute("PRAGMA user_version").fetchone()[0] + 1, VERSAO + 1):
                 c.executescript(f"BEGIN; {MIGRACOES[v]} PRAGMA user_version = {v}; COMMIT;")
+                if v == 8:  # os ingredientes e a despensa que já existiam viram alimentos
+                    nomes = [i["nome"] for r in c.execute("SELECT ingredientes FROM receitas WHERE arquivada = 0 ORDER BY id") for i in json.loads(r[0])]
+                    garantir_comidas(c, nomes + [r[0] for r in c.execute("SELECT nome FROM despensa")])
 
     @contextlib.contextmanager
     def leitura(self):

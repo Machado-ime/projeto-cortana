@@ -31,7 +31,6 @@ export async function api(metodo, rota, corpo) {
   return d;
 }
 export const ler = (rota) => api("GET", rota);
-export const talvez = (rota) => ler(rota).catch((e) => { if (e.status === 404) return null; throw e; });
 
 let apagar;
 /** desfazer: função que volta atrás; aparece como botão no próprio aviso. */
@@ -68,13 +67,12 @@ export const lerNum = (t) => { const s = String(t).trim(); return s === "" ? nul
 /** "2 a 3" vira { quantidade: 2, ate: 3 }; "2", só { quantidade: 2 }. */
 export const lerFaixa = (t) => { const [de, ate] = String(t).split(/\s*(?:a|até|ou|-|–)\s*/).map(lerNum); return { quantidade: de, ...(ate != null && { ate }) }; };
 
-/** HOJE é o do calendário, para o planejamento. DIA é o do registro, que só vira às 4h; o servidor confirma os dois. */
-export let CAMPOS, HOJE = new Date().toLocaleDateString("sv-SE"), DIA = new Date(Date.now() - 4 * 3_600_000).toLocaleDateString("sv-SE");
+/** DIA é o dia do registro, que só vira às 4h; o servidor confirma. */
+export let CAMPOS, DIA = new Date(Date.now() - 4 * 3_600_000).toLocaleDateString("sv-SE");
 export const opcoesDe = (lista, atual) => lista.map((x) => h("option", { value: x, selected: x === atual }, CAMPOS.unidades.includes(x) ? x : maiuscula(x)));
 export const seletor = (nome, lista, atual, extra = {}) => h("select", { name: nome, ...extra }, opcoesDe(lista, atual));
 export const campo = (rotulo, entrada, classe = "") => h("label", { className: classe }, rotulo, entrada);
 export const entrada = (nome, valor = "", extra = {}) => h("input", { name: nome, value: valor ?? "", autocomplete: "off", ...extra });
-export const marca = (rotulo, props) => h("label", { className: "marca" }, h("input", { type: "checkbox", ...props }), h("span", {}, rotulo));
 export const cabeca = (titulo, ...lado) => h("div", { className: "cabeca" }, h("h2", {}, titulo), h("div", { className: "acoes" }, lado));
 
 export function abrir(...conteudo) {
@@ -102,7 +100,7 @@ export const assentar = () => { intactos = campos(); };
 export async function mostrar(vista, ainda = () => true) {
   const meu = ++pedidoAtual;
   naTela = vista;
-  const estado = ler("estado").then((e) => { HOJE = e.hoje; DIA = e.dia_do_registro; }).catch(() => {});
+  const estado = ler("estado").then((e) => { DIA = e.dia_do_registro; }).catch(() => {});
   try {
     CAMPOS ??= await ler("opcoes-de-campos");
     if (abaAtual() !== "registro") await estado;

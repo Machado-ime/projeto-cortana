@@ -19,6 +19,7 @@ from . import config, formatos
 from .agente import Agente
 from .alimentos import NUTRIENTES
 from .banco import Banco, ErroRegra
+from .estoque import Estoque
 from .fichas import Fichas
 from .nutricao import FOTO_MAXIMA, HORARIOS, Nutricao, conferir_rotulo
 from .servico import CATEGORIAS_RECEITA, DIAS, TIPOS, Planner
@@ -184,6 +185,7 @@ class Linhas(Entrada):
 
 # --- registro de alimentos
 Codigo = Annotated[str, Field(pattern=r"^(agua|(taco|ibge|meu|receita):[0-9-]{1,20})$")]
+ComFoto = Annotated[str, Field(pattern=r"^(meu|receita|comida|taco|ibge):[0-9-]{1,20}$")]
 Medida = Annotated[str, Field(min_length=1, max_length=40)]
 Valor = Annotated[float, Field(ge=0, le=20_000, allow_inf_nan=False)]
 
@@ -260,6 +262,30 @@ class MudaRegistro(Entrada):
     refeicao: Tipo | None = None
     quantidade: Qtd | None = None
     medida: Medida | None = None
+
+
+class NovaCompra(Entrada):
+    nome: Nome
+    quantidade: Qtd | None = None
+    unidade: Annotated[str, Field(max_length=30)] | None = None
+
+
+class Comprado(Entrada):
+    id: Annotated[str, Field(pattern=r"^(mao:\d{1,9}|falta:[a-z0-9 ]{1,200})$")]
+    quantidade: Qtd | None = None
+    unidade: Annotated[str, Field(max_length=30)] | None = None
+    validade: Data | None = None
+
+
+class Programada(Entrada):
+    receita_id: int
+    porcoes: Porcoes | None = None
+    refeicao: Tipo | None = None
+    data: Data | None = None
+
+
+class Programadas(Entrada):
+    receitas: list[Programada] = Field(min_length=1, max_length=40)
 
 
 class Soltos(Entrada):
@@ -360,7 +386,7 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
     banco = Banco(dados)
     p = Planner(banco, hoje) if hoje else Planner(banco)
     n = Nutricao(p, relogio)
-    fichas, agente = Fichas(n), Agente(n)
+    fichas, agente, estoque = Fichas(n), Agente(n), Estoque(n)
     chaves = {_segredo(segredos, "cortana.token"): Quem(origem="Cortana", escreve=True, confirma=True),
               _segredo(segredos, "leitura.token"): Quem(origem="leitura", escreve=False, confirma=False)}
     sessao = _segredo(segredos, "navegador.token")
@@ -446,6 +472,8 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
         "refeicao.cozida": lambda d, o: p.registrar_cozida(d["id"], o),
         "lista.guardar": lambda d, o: p.guardar_compras(d["id"], d["itens"], o),
         "registro.criar": lambda d, o: n.registrar(d["data"], d["itens"], o),
+        "compra.comprar": lambda d, o: estoque.comprar(d["id"], d["quantidade"], d["unidade"], d["validade"], o),
+        "fichas.programar": lambda d, o: estoque.programar(d["receitas"], o),
         "alimento.criar": lambda d, o: n.salvar_alimento(d, origem=o),
     }
 
@@ -503,6 +531,43 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
     def muda_despensa(item: int, d: MudaDespensa, q: Escreve):
         m = {k: v for k, v in mudou(d).items() if v is not None or k == "validade"}
         return executar(q, "despensa.atualizar", {"id": item, "mudancas": m})
+
+    # --- despensa com reservas, compras e os alimentos simples
+    @app.get("/api/estoque")
+    def ver_estoque(_: Le):
+        return estoque.despensa()
+
+    @app.get("/api/comidas")
+    def ver_comidas(_: Le):
+        return estoque.alimentos()
+
+    @app.get("/api/compras")
+    def ver_compras(_: Le):
+        return estoque.compras()
+
+    @app.post("/api/compras")
+    def nova_compra(d: NovaCompra, q: Escreve):
+        return estoque.acrescentar(d.nome, d.quantidade, d.unidade, q.origem)
+
+    @app.post("/api/compras/comprar")
+    def comprar(d: Comprado, q: Escreve):
+        return executar(q, "compra.comprar", d.model_dump())
+
+    @app.post("/api/compras/{cid}/desfazer")
+    def desfazer_compra(cid: int, q: Dono):
+        return estoque.descomprar(cid, q.origem)
+
+    @app.delete("/api/compras/{iid}")
+    def tira_compra(iid: str, q: Dono):
+        return estoque.tirar(iid, q.origem)
+
+    @app.get("/api/programadas")
+    def ver_programadas(_: Le, de: Data, ate: Data):
+        return estoque.programadas(de, ate)
+
+    @app.post("/api/programadas")
+    def programar(d: Programadas, q: Escreve):
+        return executar(q, "fichas.programar", d.model_dump())
 
     # --- registro de alimentos
     @app.get("/api/registro")
@@ -655,12 +720,12 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
         return n.cartoes()
 
     @app.get("/api/fotos/{codigo}")
-    def ver_foto(codigo: Codigo, _: Le):
+    def ver_foto(codigo: ComFoto, _: Le):
         imagem, tipo = n.foto(codigo)
         return Response(imagem, media_type=tipo)
 
     @app.put("/api/fotos/{codigo}")
-    async def poe_foto(codigo: Codigo, req: Request, q: Dono):
+    async def poe_foto(codigo: ComFoto, req: Request, q: Dono):
         imagem = b""
         async for parte in req.stream():
             imagem += parte
@@ -669,7 +734,7 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
         return await asyncio.to_thread(n.salvar_foto, codigo, imagem, q.origem)
 
     @app.delete("/api/fotos/{codigo}")
-    def tira_foto(codigo: Codigo, q: Dono):
+    def tira_foto(codigo: ComFoto, q: Dono):
         return n.remover_foto(codigo, q.origem)
 
     @app.put("/api/alimentos/{codigo}/medidas")
@@ -711,7 +776,7 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
 
     @app.get("/api/receitas/{rid}")
     def ver_receita(rid: int, _: Le, porcoes: Porcoes | None = None):
-        return p.receita(rid, porcoes)
+        return estoque.ligar(p.receita(rid, porcoes))
 
     @app.post("/api/receitas")
     def nova_receita(d: NovaReceita, q: Escreve):
