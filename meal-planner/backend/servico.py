@@ -1,6 +1,7 @@
 """As regras do Meal Planner. Contas, datas, repetição, compras e gravação: tudo por código, sem IA."""
 import json
 import math
+import re
 import secrets
 from datetime import date, datetime, timedelta
 
@@ -9,6 +10,8 @@ from .banco import Banco, ErroRegra, agora
 from .unidades import categoria, chave, de_base, limpar, para_base
 
 TIPOS = ["café da manhã", "colação", "almoço", "lanche", "jantar", "ceia"]
+CATEGORIAS_RECEITA = ["Proteínas", "Legumes", "Folhas", "Frutas", "Prontos"]
+A_GOSTO = "a gosto"  # ingrediente sem quantidade
 DIAS = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
 ESSENCIAIS = ["ovos", "pão", "leite", "manteiga", "sal", "pimenta-do-reino", "óleo"]
 DIAS_VENCENDO = 5
@@ -27,6 +30,19 @@ def qtd_texto(quantidade: float | None, un: str | None) -> str:
     if quantidade is None:
         return "a definir"
     return f"{quantidade:g} {un}".replace(".", ",")
+
+
+def porcoes_texto(n: float) -> str:
+    return f"{n:g} {'porção' if n < 2 else 'porções'}".replace(".", ",")
+
+
+def ler_rendimento(texto: str) -> tuple[str, float]:
+    """"2 a 3 porções" fica como foi escrito e vale 2 nas contas. Sem falar em porções ("1 pote"), a receita inteira é uma porção."""
+    texto = limpar(texto)
+    if re.fullmatch(r"\d+(?:[.,]\d+)?", texto) and (n := float(texto.replace(",", "."))):
+        return porcoes_texto(n), n
+    m = re.search(r"(\d+(?:[.,]\d+)?)(?:\s*(?:a|à|e|ou|até|-|–)\s*\d+(?:[.,]\d+)?)?\s*(?:por[çc]|pessoa)", texto, re.I)
+    return texto, (float(m[1].replace(",", ".")) if m else 0) or 1
 
 
 class Planner:
@@ -157,6 +173,9 @@ class Planner:
         """Baixa do que vence antes. Nunca passa de zero e nunca mistura unidades sem conversão."""
         usados, faltou = [], []
         for ing in ingredientes:
+            if ing["quantidade"] is None:
+                faltou.append({"nome": ing["nome"], "texto": A_GOSTO, "motivo": "sem quantidade na receita"})
+                continue
             falta, dim = para_base(ing["quantidade"], ing["unidade"])
             pedido = falta
             linhas = c.execute("SELECT * FROM despensa WHERE chave = ? ORDER BY validade IS NULL, validade, incluido_em, id",
@@ -182,13 +201,13 @@ class Planner:
 
     # --- receitas ----------------------------------------------------------
     def _receita(self, r, porcoes: float | None = None) -> dict:
-        d = {k: r[k] for k in ("id", "nome", "tipo", "porcoes", "preparo_min", "cozimento_min", "armazenamento", "obs", "origem",
-                               "criada_em", "atualizada_em")}
-        d.update(ingredientes=json.loads(r["ingredientes"]), passos=json.loads(r["passos"]), tags=json.loads(r["tags"]),
-                 arquivada=bool(r["arquivada"]))
+        d = {k: r[k] for k in ("id", "nome", "categoria", "tipo", "rendimento", "porcoes", "tempo", "armazenamento", "obs", "foto_alt",
+                               "origem", "criada_em", "atualizada_em")}
+        d.update(ingredientes=json.loads(r["ingredientes"]), passos=json.loads(r["passos"]), dicas=json.loads(r["dicas"]), tags=json.loads(r["tags"]),
+                 arquivada=bool(r["arquivada"]), ficha=f'REC-{r["id"]:04d}')
         if porcoes and porcoes != d["porcoes"]:
             d["ingredientes"] = escalar(d["ingredientes"], porcoes / d["porcoes"])
-            d["porcoes_originais"], d["porcoes"] = d["porcoes"], porcoes
+            d["porcoes_originais"], d["porcoes"], d["rendimento"] = d["porcoes"], porcoes, porcoes_texto(porcoes)
         d["avisos"] = restricoes.violacoes([d["nome"], *(i["nome"] for i in d["ingredientes"])], self.preferencias()["restricoes"])
         d["custo"] = self.custo(d["ingredientes"], d["porcoes"])
         return d
@@ -201,9 +220,10 @@ class Planner:
             d = self._receita(r, porcoes)
             d["usos"] = [dict(x) for x in c.execute(
                 "SELECT data, porcoes, cozida_em FROM refeicoes WHERE receita_id = ? ORDER BY data DESC", (receita_id,))]
+            d["comentarios"] = [dict(x) for x in c.execute("SELECT id, data, texto FROM comentarios WHERE receita_id = ? ORDER BY id DESC", (receita_id,))]
         return d
 
-    def receitas(self, busca: str = "", tipo: str = "", arquivadas: bool = False) -> list[dict]:
+    def receitas(self, busca: str = "", tipo: str = "", arquivadas: bool = False, categoria: str = "") -> list[dict]:
         alvo = unidades.normalizar(busca).split()
         with self.db.leitura() as c:
             linhas = c.execute("SELECT * FROM receitas WHERE arquivada = ? ORDER BY nome COLLATE NOCASE", (int(arquivadas),)).fetchall()
@@ -213,7 +233,7 @@ class Planner:
         for r in linhas:
             d = self._receita(r)
             texto = unidades.normalizar(" ".join([d["nome"], *(i["nome"] for i in d["ingredientes"]), *d["tags"]]))
-            if all(p in texto for p in alvo) and (not tipo or tipo == d["tipo"]):
+            if all(p in texto for p in alvo) and (not tipo or tipo == d["tipo"]) and (not categoria or categoria == d["categoria"]):
                 d["vezes_usada"], d["ultimo_uso"] = usos.get(d["id"], (0, None))
                 saida.append(d)
         return saida
@@ -222,21 +242,35 @@ class Planner:
         nome = limpar(d["nome"])
         if not chave(nome):
             raise ErroRegra("A receita precisa de um nome.")
-        if d["tipo"] not in TIPOS:
+        if d.get("categoria") not in CATEGORIAS_RECEITA:
+            raise ErroRegra(f'Escolha a categoria da receita: {", ".join(CATEGORIAS_RECEITA)}.')
+        tipo = d.get("tipo") or "almoço"
+        if tipo not in TIPOS:
             raise ErroRegra(f'Tipo de refeição inválido. Use: {", ".join(TIPOS)}.')
-        limpos = [{"nome": limpar(i["nome"]), "quantidade": i["quantidade"], "unidade": unidades.unidade(i["unidade"]),
-                   **({k: i[k] for k in ("codigo", "medida", "vezes")} if i.get("codigo") else {})} for i in d["ingredientes"]]
-        # O que foi escolhido na lista de alimentos fica como a pessoa montou: "2 fatias" e "30 g" de queijo não se juntam.
-        ings = [i for i in limpos if "codigo" in i] + consolidar_iguais([i for i in limpos if "codigo" not in i])
-        if not ings:
-            raise ErroRegra("A receita precisa de pelo menos um ingrediente.")
-        if any(i["quantidade"] <= 0 or not chave(i["nome"]) for i in ings):
+        rendimento, porcoes = ler_rendimento(d.get("rendimento") or "")
+        if d.get("porcoes"):  # dita em número, pela Cortana
+            rendimento, porcoes = rendimento or porcoes_texto(d["porcoes"]), d["porcoes"]
+        tempo = limpar(d.get("tempo") or "")
+        # Na ordem e do jeito que a pessoa escreveu; os iguais só se juntam na lista de mercado.
+        ings = [self._campos_ingrediente(i) for i in d.get("ingredientes") or []]
+        return {"nome": nome, "chave": chave(nome), "categoria": d["categoria"], "tipo": tipo, "rendimento": rendimento, "porcoes": porcoes,
+                "tempo": f"{tempo} min" if tempo.isdecimal() else tempo, "ingredientes": json.dumps(ings, ensure_ascii=False),
+                **{k: json.dumps([limpar(p) for p in d.get(k) or [] if limpar(p)], ensure_ascii=False) for k in ("passos", "dicas")},
+                "armazenamento": limpar(d.get("armazenamento") or ""), "obs": limpar(d.get("obs") or ""), "foto_alt": limpar(d.get("foto_alt") or ""),
+                "tags": json.dumps(sorted({limpar(t) for t in d.get("tags") or [] if limpar(t)}), ensure_ascii=False)}
+
+    @staticmethod
+    def _campos_ingrediente(i: dict) -> dict:
+        """Sem quantidade é "a gosto". "ate" fecha uma faixa, como em 2 a 3 colheres, e conta na medida em que foi escrito."""
+        nome, q, ate, obs = limpar(i["nome"]), i.get("quantidade"), i.get("ate"), limpar(i.get("obs") or "")
+        if not chave(nome) or q is not None and q <= 0:
             raise ErroRegra("Cada ingrediente precisa de nome e de quantidade maior que zero.")
-        return {"nome": nome, "chave": chave(nome), "tipo": d["tipo"], "porcoes": d["porcoes"], "preparo_min": d.get("preparo_min"),
-                "cozimento_min": d.get("cozimento_min"), "ingredientes": json.dumps(ings, ensure_ascii=False),
-                "passos": json.dumps([limpar(p) for p in d.get("passos", []) if limpar(p)], ensure_ascii=False),
-                "armazenamento": limpar(d.get("armazenamento") or ""), "obs": limpar(d.get("obs") or ""),
-                "tags": json.dumps(sorted({limpar(t) for t in d.get("tags", []) if limpar(t)}), ensure_ascii=False)}
+        if ate is not None and (q is None or ate <= i.get("vezes", q)):
+            raise ErroRegra(f"Em {nome}, o segundo número precisa ser maior que o primeiro.")
+        d = {"nome": nome, "quantidade": q, "unidade": A_GOSTO if q is None else unidades.unidade(i.get("unidade") or "un")}
+        if q is not None and i.get("codigo"):
+            d.update({k: i[k] for k in ("codigo", "medida", "vezes")})
+        return {**d, **({"ate": ate} if ate is not None else {}), **({"obs": obs} if obs else {})}
 
     def criar_receita(self, dados: dict, origem: str = "navegador", feita_por: str = "usuário") -> dict:
         campos = self._campos_receita(dados)
@@ -251,6 +285,7 @@ class Planner:
     def atualizar_receita(self, receita_id: int, mudancas: dict, origem: str = "navegador") -> dict:
         with self.db.escrita() as c:
             atual = self.receita(receita_id)
+            atual.pop("porcoes" if "rendimento" in mudancas else "rendimento" if "porcoes" in mudancas else "", None)
             campos = self._campos_receita({**atual, **mudancas})
             if c.execute("SELECT 1 FROM receitas WHERE chave = ? AND arquivada = 0 AND id <> ?", (campos["chave"], receita_id)).fetchone():
                 raise ErroRegra(f'Já existe outra receita chamada "{campos["nome"]}".', 409)
@@ -268,6 +303,26 @@ class Planner:
             c.execute("UPDATE receitas SET arquivada = ? WHERE id = ?", (int(arquivar), receita_id))
             self._registrar(c, origem, "receitas", f'{"Arquivou" if arquivar else "Recuperou"} "{r["nome"]}"')
             return self.receita(receita_id)
+
+    def comentar(self, receita_id: int, texto: str, origem: str = "navegador") -> dict:
+        """Cada comentário é uma linha nova no histórico; editar a receita não mexe nele."""
+        if not (texto := limpar(texto)):
+            raise ErroRegra("Escreva o comentário.")
+        with self.db.escrita() as c:
+            r = self.receita(receita_id)
+            novo = c.execute("INSERT INTO comentarios (receita_id, data, texto) VALUES (?,?,?)", (receita_id, self.hoje().isoformat(), texto)).lastrowid
+            self._registrar(c, origem, "receitas", f'Comentou "{r["nome"]}"')
+            return {"id": novo, "comentarios": self.receita(receita_id)["comentarios"]}
+
+    def tirar_comentario(self, comentario_id: int, origem: str = "navegador") -> dict:
+        with self.db.escrita() as c:
+            r = c.execute("SELECT * FROM comentarios WHERE id = ?", (comentario_id,)).fetchone()
+            if not r:
+                raise ErroRegra("Comentário não encontrado.", 404)
+            c.execute("DELETE FROM comentarios WHERE id = ?", (comentario_id,))
+            x = self.receita(r["receita_id"])
+            self._registrar(c, origem, "receitas", f'Tirou um comentário de "{x["nome"]}"')
+            return {"comentarios": x["comentarios"]}
 
     # --- preços ------------------------------------------------------------
     def precos(self) -> list[dict]:
@@ -383,11 +438,15 @@ class Planner:
                 "lote": self._em_lote(refeicoes), "prepara_em_lote": pref["prepara_em_lote"]}
 
     def _ingredientes(self, refeicoes: list[dict]) -> list[dict]:
+        """Junta os iguais. De uma faixa, vale o maior. O que é "a gosto" vem no fim, uma vez, sem quantidade."""
         todos = []
         for m in refeicoes:
             if m["receita_id"]:
                 todos += self.receita(m["receita_id"], m["porcoes"])["ingredientes"]
-        return consolidar_iguais(todos)
+        contados = [{**i, "quantidade": i["quantidade"] * i["ate"] / i.get("vezes", i["quantidade"])} if i.get("ate") else i for i in todos if i["quantidade"] is not None]
+        ja = {chave(i["nome"]) for i in contados}
+        soltos = {k: {"nome": i["nome"], "quantidade": None, "unidade": None} for i in reversed(todos) if (k := chave(i["nome"])) not in ja}
+        return consolidar_iguais(contados) + list(soltos.values())[::-1]
 
     def _em_lote(self, refeicoes: list[dict]) -> list[dict]:
         """Grãos, proteínas e vegetais que aparecem em duas refeições ou mais: vale preparar de uma vez."""
@@ -396,7 +455,7 @@ class Planner:
             if not m["receita_id"] or m["cozida_em"]:
                 continue
             for i in self.receita(m["receita_id"], m["porcoes"])["ingredientes"]:
-                if categoria(i["nome"]) in {"Mercearia", "Açougue e peixaria", "Hortifrúti"} and not unidades.alimentos_citados(i["nome"]) & {"alho", "cebola", "limao", "salsinha", "coentro", "cebolinha", "farinha"}:
+                if i["quantidade"] is not None and categoria(i["nome"]) in {"Mercearia", "Açougue e peixaria", "Hortifrúti"} and not unidades.alimentos_citados(i["nome"]) & {"alho", "cebola", "limao", "salsinha", "coentro", "cebolinha", "farinha"}:
                     u = usos.setdefault(chave(i["nome"]), {"nome": i["nome"], "refeicoes": [], "itens": []})
                     if m["nome"] not in u["refeicoes"]:
                         u["refeicoes"].append(m["nome"])
@@ -442,6 +501,10 @@ class Planner:
             estoque = self.despensa()
             for ing in self._ingredientes(faltam):
                 if chave(ing["nome"]) in unidades.AGUA:
+                    continue
+                if ing["quantidade"] is None:
+                    if not any(chave(d["nome"]) == chave(ing["nome"]) for d in estoque):
+                        itens[chave(ing["nome"]), None] = {**ing, "essencial": 0, "obs": "a gosto; confira se tem em casa"}
                     continue
                 precisa, dim = para_base(ing["quantidade"], ing["unidade"])
                 notas, tem = [], 0.0
@@ -616,7 +679,7 @@ class Planner:
 
 
 def escalar(ingredientes: list[dict], fator: float) -> list[dict]:
-    return [{**i, "quantidade": round(i["quantidade"] * fator, 3), **({"vezes": round(i["vezes"] * fator, 3)} if "vezes" in i else {})} for i in ingredientes]
+    return [{**i, **{k: round(i[k] * fator, 3) for k in ("quantidade", "vezes", "ate") if i.get(k) is not None}} for i in ingredientes]
 
 
 def consolidar_iguais(ingredientes: list[dict]) -> list[dict]:

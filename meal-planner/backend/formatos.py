@@ -94,7 +94,7 @@ def exportar_zip(p: Planner, n: Nutricao, agente: str = "") -> bytes:
             z.writestr(f"meal-history/{nome}", texto)
         for r in p.receitas() + p.receitas(arquivadas=True):
             z.writestr(f'recipes/{r["id"]}-{chave(r["nome"]).replace(" ", "-")[:50]}.json', json.dumps(
-                {k: v for k, v in r.items() if k not in ("custo", "avisos")}, ensure_ascii=False, indent=2))
+                {k: v for k, v in p.receita(r["id"]).items() if k not in ("custo", "avisos")}, ensure_ascii=False, indent=2))
         for plano in p.planos():
             x = p.plano(plano["id"])
             z.writestr(f'meal-plans/{x["semana_inicio"]}.json', json.dumps(x, ensure_ascii=False, indent=2))

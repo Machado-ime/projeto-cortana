@@ -21,12 +21,13 @@ from .alimentos import NUTRIENTES
 from .banco import Banco, ErroRegra
 from .fichas import Fichas
 from .nutricao import FOTO_MAXIMA, HORARIOS, Nutricao, conferir_rotulo
-from .servico import DIAS, TIPOS, Planner
+from .servico import CATEGORIAS_RECEITA, DIAS, TIPOS, Planner
 from .unidades import CATEGORIAS, UNIDADES, UnidadeInvalida, ler_ingrediente
 
 # --- formatos de entrada -----------------------------------------------------
 Tipo = Literal[tuple(TIPOS)]
 Categoria = Literal[tuple(CATEGORIAS)]
+CategoriaDaReceita = Literal[tuple(CATEGORIAS_RECEITA)]
 Dia = Literal[tuple(DIAS)]
 Nome = Annotated[str, Field(min_length=1, max_length=120)]
 Texto = Annotated[str, Field(max_length=500)]
@@ -77,20 +78,30 @@ class MudaDespensa(Entrada):
 
 class Ingrediente(Entrada):
     nome: Nome
-    quantidade: Qtd
+    quantidade: Qtd | None = None  # sem quantidade é "a gosto"
+    ate: Qtd | None = None  # "2 a 3 colheres": quantidade 2, ate 3
+    obs: Annotated[str, Field(max_length=120)] = ""
     unidade: Annotated[str, Field(max_length=30)] = "un"
     codigo: Annotated[str, Field(pattern=r"^(agua|(taco|ibge|meu):[0-9-]{1,20})$")] | None = None  # escolhido na lista: a quantidade é na medida dele
     medida: Annotated[str, Field(min_length=1, max_length=40)] | None = None
 
 
+Curto = Annotated[str, Field(max_length=80)]
+Textos = list[Annotated[str, Field(max_length=1000)]]
+
+
 class NovaReceita(Entrada):
+    """A ficha: nome e categoria bastam."""
     nome: Nome
-    tipo: Tipo
-    porcoes: Porcoes
-    preparo_min: int | None = Field(None, ge=0, le=2880)
-    cozimento_min: int | None = Field(None, ge=0, le=2880)
-    ingredientes: list[Ingrediente] = Field(min_length=1, max_length=60)
-    passos: list[Annotated[str, Field(max_length=1000)]] = Field(default_factory=list, max_length=40)
+    categoria: CategoriaDaReceita
+    tipo: Tipo | None = None
+    rendimento: Curto = ""
+    porcoes: Porcoes | None = None
+    tempo: Curto = ""
+    ingredientes: list[Ingrediente] = Field(default_factory=list, max_length=60)
+    passos: Textos = Field(default_factory=list, max_length=40)
+    dicas: Textos = Field(default_factory=list, max_length=20)
+    foto_alt: Annotated[str, Field(max_length=200)] = ""
     armazenamento: Texto = ""
     obs: Annotated[str, Field(max_length=1000)] = ""
     tags: list[Annotated[str, Field(max_length=40)]] = Field(default_factory=list, max_length=20)
@@ -98,15 +109,22 @@ class NovaReceita(Entrada):
 
 class MudaReceita(Entrada):
     nome: Nome | None = None
+    categoria: CategoriaDaReceita | None = None
     tipo: Tipo | None = None
+    rendimento: Curto | None = None
     porcoes: Porcoes | None = None
-    preparo_min: int | None = Field(None, ge=0, le=2880)
-    cozimento_min: int | None = Field(None, ge=0, le=2880)
-    ingredientes: list[Ingrediente] | None = Field(None, min_length=1, max_length=60)
-    passos: list[Annotated[str, Field(max_length=1000)]] | None = Field(None, max_length=40)
+    tempo: Curto | None = None
+    ingredientes: list[Ingrediente] | None = Field(None, max_length=60)
+    passos: Textos | None = Field(None, max_length=40)
+    dicas: Textos | None = Field(None, max_length=20)
+    foto_alt: Annotated[str, Field(max_length=200)] | None = None
     armazenamento: Texto | None = None
     obs: Annotated[str, Field(max_length=1000)] | None = None
     tags: list[Annotated[str, Field(max_length=40)]] | None = Field(None, max_length=20)
+
+
+class NovoComentario(Entrada):
+    texto: Annotated[str, Field(min_length=1, max_length=1000)]
 
 
 class Refeicao(Entrada):
@@ -432,7 +450,7 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
 
     @app.get("/api/opcoes-de-campos")
     def campos(_: Le):
-        return {"tipos": TIPOS, "horarios": [(f"{ate:%H:%M}", r) for ate, r in HORARIOS], "dias": DIAS, "unidades": list(UNIDADES), "categorias": CATEGORIAS, "nutrientes": NUTRIENTES}
+        return {"tipos": TIPOS, "horarios": [(f"{ate:%H:%M}", r) for ate, r in HORARIOS], "dias": DIAS, "unidades": list(UNIDADES), "categorias": CATEGORIAS, "categorias_receita": CATEGORIAS_RECEITA, "nutrientes": NUTRIENTES}
 
     @app.post("/api/ler-ingredientes")
     def ler(d: Linhas, _: Le):
@@ -662,8 +680,8 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
 
     # --- receitas
     @app.get("/api/receitas")
-    def ver_receitas(_: Le, busca: str = "", tipo: str = "", arquivadas: bool = False):
-        return p.receitas(busca, tipo, arquivadas)
+    def ver_receitas(_: Le, busca: str = "", tipo: str = "", arquivadas: bool = False, categoria: str = ""):
+        return p.receitas(busca, tipo, arquivadas, categoria)
 
     @app.get("/api/receitas/{rid}")
     def ver_receita(rid: int, _: Le, porcoes: Porcoes | None = None):
@@ -675,12 +693,20 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
 
     @app.patch("/api/receitas/{rid}")
     def muda_receita(rid: int, d: MudaReceita, q: Escreve):
-        m = {k: v for k, v in mudou(d).items() if v is not None or k in ("preparo_min", "cozimento_min")}
+        m = {k: v for k, v in mudou(d).items() if v is not None}
         return executar(q, "receita.atualizar", {"id": rid, "mudancas": m})
 
     @app.post("/api/receitas/{rid}/arquivar")
     def arquivar(rid: int, q: Dono, arquivar: bool = True):
         return p.arquivar_receita(rid, arquivar, q.origem)
+
+    @app.post("/api/receitas/{rid}/comentarios")
+    def novo_comentario(rid: int, d: NovoComentario, q: Dono):
+        return p.comentar(rid, d.texto, q.origem)
+
+    @app.delete("/api/comentarios/{cid}")
+    def tira_comentario(cid: int, q: Dono):
+        return p.tirar_comentario(cid, q.origem)
 
     @app.get("/api/historico")
     def ver_historico(_: Le, dias: int | None = None):

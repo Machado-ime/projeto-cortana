@@ -37,6 +37,7 @@ def test_cria_ficha_que_so_conta_aprovada(ponte, web):
 
 def test_a_cortana_nao_ve_nutrientes(ponte):
     visto = f'{ponte.search_foods("ovo cozido")} {ponte.search_foods("arroz")} {asyncio.run(s.mcp.list_tools())}'.lower()
+    visto = visto.replace("proteínas", "")  # é o nome de uma categoria de receita
     assert "ovo cozido" in visto and not any(p in visto for p in ("kcal", "caloria", "proteina", "proteína", "gordura", "carboidrato", "nutriente", "metas"))
 
 
@@ -59,3 +60,15 @@ def test_cadastra_sem_inventar(ponte):
     assert "nada parecido" in ponte.search_foods("xyzxyz")["alimentos"]
     with pytest.raises(ToolError, match="Você já tem"):
         ponte.add_food("Whey", marca="X")
+
+
+def test_a_cortana_salva_a_ficha_da_receita(ponte, web):
+    r = ponte.create_recipe("Couve", "Legumes", [s.Ingrediente(nome="Leite", quantidade=2, ate=3, unidade="colher de sopa", obs="morno"), s.Ingrediente(nome="Sal")], ["Asse."], "2 a 3 porções", "20 minutos")
+    assert r["gravado"] is False and r["efeito_previsto"]["ingredientes"] == ["Leite: 2 a 3 colher de sopa (morno)", "Sal: a gosto"]
+    ponte.confirm_change(r["codigo"])
+    ponte.confirm_change(ponte.create_recipe("Iogurte", "Prontos")["codigo"])
+    web.post("/api/receitas/1/comentarios", json={"texto": "Mais sal."})
+    assert ponte.get_recipe(1)["comentarios"] == ["2026-12-22: Mais sal."] and "ingredientes" not in ponte.get_recipe(2)
+    assert [x["ficha"] for x in ponte.search_recipes(categoria="Prontos")["receitas"]] == ["REC-0002"]
+    ponte.confirm_change(ponte.update_recipe(1, tempo="25")["codigo"])
+    assert ponte.get_recipe(1)["tempo"] == "25 min" and ponte.get_recipe(1)["comentarios"]

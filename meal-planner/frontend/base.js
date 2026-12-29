@@ -65,6 +65,9 @@ export const plural = (n, um, varios) => `${num(n)} ${n === 1 ? um : varios}`;
 /** Lê "12,5" e "12.5". "2.200" são dois mil e duzentos, como a própria tela escreve. */
 export const lerNum = (t) => { const s = String(t).trim(); return s === "" ? null : Number(s.includes(",") || /^[1-9]\d{0,2}(\.\d{3})+$/.test(s) ? s.replaceAll(".", "").replace(",", ".") : s); };
 
+/** "2 a 3" vira { quantidade: 2, ate: 3 }; "2", só { quantidade: 2 }. */
+export const lerFaixa = (t) => { const [de, ate] = String(t).split(/\s*(?:a|até|ou|-|–)\s*/).map(lerNum); return { quantidade: de, ...(ate != null && { ate }) }; };
+
 /** HOJE é o do calendário, para o planejamento. DIA é o do registro, que só vira às 4h; o servidor confirma os dois. */
 export let CAMPOS, HOJE = new Date().toLocaleDateString("sv-SE"), DIA = new Date(Date.now() - 4 * 3_600_000).toLocaleDateString("sv-SE");
 export const opcoesDe = (lista, atual) => lista.map((x) => h("option", { value: x, selected: x === atual }, CAMPOS.unidades.includes(x) ? x : maiuscula(x)));

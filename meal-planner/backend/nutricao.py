@@ -9,7 +9,7 @@ from . import unidades
 from .alimentos import NUTRIENTES, TABELA, Busca, raizes
 from .banco import ErroRegra, agora
 from .frase import ABSOLUTAS, Leitor
-from .servico import TIPOS, Planner, qtd_texto
+from .servico import A_GOSTO, TIPOS, Planner, qtd_texto
 from .unidades import arredondar, limpar, n_texto, normalizar, para_base
 
 ROTULOS = {"kcal": "calorias", "proteina": "proteína", "gordura": "gordura", "carboidrato": "carboidrato", "fibra": "fibra"}
@@ -152,12 +152,12 @@ class Cadastro:
         linhas = [self._ingrediente(i) for i in json.loads(r["ingredientes"])]
         contam = [i for i in linhas if not i["tempero"]]
         total = somar(contam)
-        porcao = {**total, **{n: None if contam and all(i[n] is None for i in contam) else round(sum(i[n] or 0 for i in contam) / r["porcoes"], 2) for n in NUTRIENTES}}
+        porcao = {**total, **{n: None if all(i[n] is None for i in contam) else round(sum(i[n] or 0 for i in contam) / r["porcoes"], 2) for n in NUTRIENTES}}
         return {"codigo": codigo, "nome": r["nome"], "porcoes": r["porcoes"], "rende_g": r["rende_g"], "ingredientes": linhas, "total": total, "por_porcao": porcao}
 
     def _ingrediente(self, i: dict) -> dict:
         achados = self.busca(True).buscar(i["nome"], 1, receita=True)
-        d = {"nome": i["nome"], "texto": qtd_texto(i["quantidade"], i["unidade"]), "codigo": None, "alimento": None, "base": None, "unidade": None,
+        d = {"nome": i["nome"], "texto": A_GOSTO if i["quantidade"] is None else qtd_texto(i["quantidade"], i["unidade"]), "codigo": None, "alimento": None, "base": None, "unidade": None,
              "problema": None, "nota": "", "medida": None, "tempero": False, "escolhido": bool(i.get("codigo")), **dict.fromkeys(NUTRIENTES)}
         if i.get("codigo"):  # escolhido na lista de alimentos: não há nome para interpretar
             d["texto"] = quantidade_texto(i["vezes"], i["medida"], i["quantidade"], i["unidade"])
@@ -175,6 +175,8 @@ class Cadastro:
         d.update(codigo=a["codigo"], alimento=a["nome"], unidade=a["unidade"])
         if all(a[n] == 0 for n in NUTRIENTES):  # água e sal: a medida não importa
             return {**d, **dict.fromkeys(NUTRIENTES, 0.0)}
+        if i["quantidade"] is None:
+            return {**d, "problema": "sem quantidade na receita"}
         fator, emprestado = self._fator(a["codigo"], i["nome"], i["unidade"])
         if fator is None:
             d["medida"] = "unidade" if i["unidade"] == "un" else i["unidade"]
@@ -584,14 +586,14 @@ class Nutricao:
                 c.execute("DELETE FROM basicos WHERE codigo = ?", (codigo,))
             return self.alimento(codigo)
 
-    # --- a área Alimentos: o que já vem pronto e as receitas montadas ----------------
+    # --- a aba Receitas: as fichas e os alimentos que já vêm prontos ----------------
     def cartoes(self) -> dict:
-        """Prontos são os alimentos cadastrados pelo rótulo, menos os que estão nos básicos. Montadas são as receitas."""
+        """Receitas são as fichas. Prontos são os alimentos cadastrados, menos os que estão nos básicos."""
         cad, por_nome = self._cadastro(), lambda a: unidades.sem_acento(a["nome"]).lower()
         prontos = [cad.item(c) for c, a in cad.alimentos.items() if not a["arquivado"] and c not in cad.basicos]
-        montadas = [{**cad.item(f'receita:{r["id"]}'), "id": r["id"], "obs": r["obs"], "refeicao": r["tipo"], "ingredientes": [i["nome"] for i in r["ingredientes"]], "avisos": r["avisos"]}
+        receitas = [{**cad.item(f'receita:{r["id"]}'), **{k: r[k] for k in ("id", "ficha", "categoria", "rendimento", "tempo", "obs", "foto_alt")}, "ingredientes": [i["nome"] for i in r["ingredientes"]], "avisos": r["avisos"]}
                     for r in self.p.receitas()]
-        return {"prontos": sorted(prontos, key=por_nome), "montadas": sorted(montadas, key=por_nome)}
+        return {"prontos": sorted(prontos, key=por_nome), "receitas": sorted(receitas, key=por_nome)}
 
     def pesar_ingredientes(self, dados: dict) -> dict:
         """"2 fatias de queijo", escolhido na lista, vira 40 g para as contas e para as compras, e guarda como foi montado."""
@@ -603,8 +605,11 @@ class Nutricao:
                 a = cad.item(i["codigo"])
                 if a["tipo"] == "receita":
                     raise ErroRegra("Uma receita não entra dentro de outra. Escolha um alimento.")
+                if i.get("quantidade") is None:  # a gosto: não há peso para guardar
+                    saida.append({"nome": a["nome"], "quantidade": None, "obs": i.get("obs")})
+                    continue
                 medida = i.get("medida") or a["medidas"][0]["nome"]
-                i = {"nome": a["nome"], "quantidade": medir(a, i["quantidade"], medida)["base"], "unidade": a["unidade"], "codigo": a["codigo"], "medida": medida, "vezes": i["quantidade"]}
+                i = {"ate": i.get("ate"), "obs": i.get("obs"), "nome": a["nome"], "quantidade": medir(a, i["quantidade"], medida)["base"], "unidade": a["unidade"], "codigo": a["codigo"], "medida": medida, "vezes": i["quantidade"]}
             saida.append({k: v for k, v in i.items() if v is not None})
         return {**dados, "ingredientes": saida}
 

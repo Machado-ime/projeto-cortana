@@ -1,38 +1,37 @@
-// A área Alimentos, na aba Receitas: os prontos e as receitas montadas com quantidades de outros alimentos.
-import { CAMPOS, abrir, acao, api, atualizar, botao, cabeca, campo, entrada, fechar, h, ler, lerNum, maiuscula, num, recado, seletor } from "./base.js";
-import { buscador, formAlimento, medir, nomeInteiro, opcoesDeMedida, quantia, verAlimento } from "./alimentos.js";
+// A aba Receitas: a ficha de cada receita, que pode ter só o começo, e os alimentos prontos cadastrados.
+import { CAMPOS, abrir, acao, api, atualizar, botao, cabeca, campo, dia, entrada, fechar, h, ler, lerFaixa, lerNum, maiuscula, num, recado, seletor } from "./base.js";
+import { buscador, medir, nomeInteiro, opcoesDeMedida, quantia, verAlimento } from "./alimentos.js";
 import { campoFoto, foto } from "./fotos.js";
 import { feito, refeicaoAgora } from "./registro.js";
 
-const FILTROS = [["", "Todos"], ["prontos", "Prontos"], ["montadas", "Montadas"]];
+const A_GOSTO = "a gosto", PRONTOS = "Prontos";
 let filtro = "", busca = ""; // continuam ao voltar para a aba
 const simples = (t) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 /** A quantidade de um cartão: 1 pote, 1 porção, ou 100 g quando não há medida caseira. */
 const uma = (a) => { const m = a.medidas[0].nome; return { medida: m, quantidade: ["g", "ml"].includes(m) ? 100 : 1 }; };
-const etiqueta = (a) => h("span", { className: "etiqueta " + (a.tipo === "receita" ? "montada" : "pronto") }, a.tipo === "receita" ? "Montada" : "Pronto");
+const categoria = (a) => a.categoria ?? PRONTOS; // alimento cadastrado não tem ficha: é sempre um pronto
 
-/** verReceita: abre a receita inteira; fica em app.js. */
-export async function areaAlimentos(verReceita) {
-  const { prontos, montadas } = await ler("cartoes"), todos = [...prontos, ...montadas].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
-  const lista = h("div"), filtros = h("div", { className: "filtros", role: "group", ariaLabel: "Mostrar" });
+/** verReceita: abre a ficha inteira; fica em app.js. */
+export async function areaReceitas(verReceita) {
+  const { prontos, receitas } = await ler("cartoes"), todos = [...prontos, ...receitas].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  const lista = h("div"), filtros = h("div", { className: "filtros", role: "group", ariaLabel: "Categoria" });
   const cartao = (a) => {
     const { quantidade, medida } = uma(a), receita = a.tipo === "receita";
-    return h("li", { className: "cartao" }, h("div", { className: "foto" }, foto(a), etiqueta(a), botao("", () => adicionar(a), "mais", { ariaLabel: `Adicionar ${a.nome} ao dia`, title: "Adicionar ao dia" })),
+    return h("li", { className: "cartao" }, h("div", { className: "foto" }, foto({ ...a, foto_alt: "" }), h("span", { className: "etiqueta" }, categoria(a)), botao("", () => adicionar(a), "mais", { ariaLabel: `Adicionar ${a.nome} ao dia`, title: "Adicionar ao dia" })),
       h("div", { className: "corpo" }, botao(nomeInteiro(a), () => receita ? verReceita(a.id) : verAlimento(a.codigo), "nome"),
         h("p", { className: "fraco pequeno oque" }, a.obs || (receita ? a.ingredientes.join(", ") : a.marca ? "" : "Cadastrado por você")),
-        h("p", { className: "fraco pequeno" }, quantia(a, quantidade, medida)), a.avisos?.length > 0 && h("p", { className: "aviso pequeno" }, "Conflita com suas restrições")));
+        h("p", { className: "fraco pequeno" }, receita ? [a.rendimento, a.tempo].filter(Boolean).join(", ") : quantia(a, quantidade, medida)), a.avisos?.length > 0 && h("p", { className: "aviso pequeno" }, "Conflita com suas restrições")));
   };
   const desenhar = () => {
-    const conta = { "": todos.length, prontos: prontos.length, montadas: montadas.length }, termo = simples(busca.trim());
-    filtros.replaceChildren(...FILTROS.map(([f, t]) => botao(`${t} (${conta[f]})`, () => { filtro = f; desenhar(); }, "", { "aria-pressed": String(f === filtro) })));
-    const xs = (filtro === "prontos" ? prontos : filtro === "montadas" ? montadas : todos).filter((a) => simples([a.nome, a.marca, a.obs, ...(a.ingredientes ?? [])].join(" ")).includes(termo));
+    const termo = simples(busca.trim());
+    filtros.replaceChildren(...["", ...CAMPOS.categorias_receita].map((c) => botao(`${c || "Todas"} (${todos.filter((a) => !c || categoria(a) === c).length})`, () => { filtro = c; desenhar(); }, "", { "aria-pressed": String(c === filtro) })));
+    const xs = todos.filter((a) => (!filtro || categoria(a) === filtro) && simples([a.nome, a.marca, a.ficha, a.obs, ...(a.ingredientes ?? [])].join(" ")).includes(termo));
     lista.replaceChildren(xs.length ? h("ul", { className: "cartoes" }, xs.map(cartao)) : h("div", { className: "vazio" }, h("p", {}, termo ? `Nada com "${busca.trim()}" aqui.`
-      : filtro === "montadas" ? "Monte a primeira: os ingredientes, com a quantidade de cada um, e o modo de preparo." : filtro === "prontos" ? "Aqui ficam os alimentos que você cadastrou, como um iogurte ou uma barra."
-        : "Cadastre um alimento pronto ou monte uma receita, com ingredientes e modo de preparo.")));
+      : filtro ? `Nenhuma receita em ${filtro} ainda.` : "Crie a primeira ficha. O nome e a categoria bastam; ingredientes, modo de preparo e foto podem vir depois.")));
   };
   desenhar();
-  return h("section", {}, cabeca("Alimentos", botao("Novo alimento pronto", () => formAlimento(null, () => atualizar())), botao("Montar receita", () => montar(), "principal")),
-    h("div", { className: "acoes filtrar" }, filtros, (todos.length > 6 || busca) && entrada("procurar", busca, { type: "search", className: "auto", placeholder: "Buscar", ariaLabel: "Buscar em Alimentos", oninput: (e) => { busca = e.target.value; desenhar(); } })), lista);
+  return h("section", {}, cabeca("Receitas", botao("Nova receita", () => montar(), "principal")),
+    h("div", { className: "acoes filtrar" }, filtros, todos.length > 0 && entrada("procurar", busca, { type: "search", className: "auto", placeholder: "Buscar", ariaLabel: "Buscar em Receitas", oninput: (e) => { busca = e.target.value; desenhar(); } })), lista);
 }
 
 /** O botão de mais: em que refeição de hoje entra, e quanto. */
@@ -59,7 +58,7 @@ export function adicionar(a) {
 
 /** Menos e mais em volta de um campo de quantidade. */
 function passos(quanto, pulo) {
-  const mudar = (d) => () => { const p = pulo(), q = lerNum(quanto.value); quanto.value = num(Math.max(p, (q > 0 ? q : 0) + d * p)); quanto.dispatchEvent(new Event("input")); };
+  const mudar = (d) => () => { const p = pulo(), q = lerFaixa(quanto.value).quantidade; quanto.value = num(Math.max(p, (q > 0 ? q : 0) + d * p)); quanto.dispatchEvent(new Event("input")); };
   return h("div", { className: "passo" }, botao("−", mudar(-1), "", { ariaLabel: `Menos, ${quanto.ariaLabel}` }), quanto, botao("+", mudar(1), "", { ariaLabel: `Mais, ${quanto.ariaLabel}` }));
 }
 
@@ -68,7 +67,7 @@ function modoDePreparo(iniciais) {
   const lista = h("ol", { className: "passos escrever" });
   const campos = () => [...lista.querySelectorAll("textarea")];
   const limpo = (t) => t.replace(/^\s*(?:\d{1,2}\s*[.)-]\s+|[-•*]\s+)/, "").trim(); // "1. Bata os ovos"
-  const numerar = () => campos().forEach((c, n) => { c.ariaLabel = `Passo ${n + 1}`; c.placeholder = n ? "Próximo passo" : "Bata os ovos com uma pitada de sal"; c.closest("li").querySelector("button").ariaLabel = `Tirar o passo ${n + 1}`; });
+  const numerar = () => campos().forEach((c, n) => { c.ariaLabel = `Passo ${n + 1}`; c.placeholder = n ? "Próximo passo" : "Bata os ovos com uma pitada de sal"; const [sobe, desce, tira] = c.closest("li").querySelectorAll("button"); sobe.ariaLabel = `Subir o passo ${n + 1}`; desce.ariaLabel = `Descer o passo ${n + 1}`; tira.ariaLabel = `Tirar o passo ${n + 1}`; sobe.disabled = !n; desce.disabled = n === campos().length - 1; });
   const novo = (texto = "", depois = null) => {
     const area = h("textarea", { name: "passo", rows: 1, maxLength: 1000, value: texto, enterKeyHint: "next" });
     area.onkeydown = (e) => {
@@ -86,7 +85,8 @@ function modoDePreparo(iniciais) {
       for (const l of linhas) ultimo = novo(l, ultimo.closest("li"));
       ultimo.focus();
     };
-    const li = h("li", {}, area, botao("Tirar", () => { li.remove(); if (!campos().length) novo(); numerar(); }, "leve"));
+    const li = h("li", {}, area, h("div", { className: "mover" }, botao("↑", () => { li.previousElementSibling?.before(li); numerar(); }, "leve"), botao("↓", () => { li.nextElementSibling?.after(li); numerar(); }, "leve"),
+      botao("Tirar", () => { li.remove(); if (!campos().length) novo(); numerar(); }, "leve")));
     if (depois) depois.after(li); else lista.append(li);
     numerar();
     return area;
@@ -95,52 +95,76 @@ function modoDePreparo(iniciais) {
   return [h("div", { className: "grupo" }, lista, h("div", {}, botao("Adicionar passo", () => novo().focus()))), () => campos().map((c) => c.value.replace(/\s+/g, " ").trim()).filter(Boolean)];
 }
 
-/** Montar ou editar uma receita. Ingrediente escrito, por ele ou pela Cortana, não precisa estar na lista de alimentos. */
+/** O histórico de comentários e o campo para mais um. Um comentário novo nunca apaga os outros. */
+export function comentarios(r, enviar = true) {
+  const lista = h("ul", { className: "comentarios" }), novo = h("textarea", { name: "comentario", rows: 1, maxLength: 1000, placeholder: "O que mudar na próxima vez" });
+  // Desfazer fica no próprio comentário: com a janela aberta, o aviso do pé da tela não recebe cliques.
+  const mostrar = (xs, recente) => lista.replaceChildren(...xs.map((c) => h("li", {}, h("span", { className: "fraco pequeno" }, dia(c.data)), h("p", {}, c.texto),
+    c.id === recente && botao("Desfazer", async () => mostrar((await api("DELETE", `comentarios/${c.id}`)).comentarios), "leve"))));
+  const guardar = async (id) => {
+    if (!novo.value.trim()) return;
+    const c = await api("POST", `receitas/${id}/comentarios`, { texto: novo.value });
+    novo.value = ""; mostrar(c.comentarios, c.id);
+  };
+  mostrar(r?.comentarios ?? []);
+  return { guardar, no: h("div", { className: "grupo" }, h("h3", {}, "Comentários"), lista, campo("Novo comentário", novo), enviar && h("div", {}, botao("Comentar", async () => { if (!novo.value.trim()) throw new Error("Escreva o comentário."); await guardar(r.id); }))) };
+}
+
+/** Criar ou editar uma ficha. Só nome e categoria são obrigatórios. Ingrediente escrito não precisa estar na lista de alimentos. */
 export async function montar(id) {
   const [r, contas, item, basicos] = await Promise.all([...(id ? [ler(`receitas/${id}`), ler(`receitas/${id}/nutrientes`), ler(`alimentos/receita:${id}`)] : [null, null, null]), ler("basicos")]);
-  const partes = await Promise.all((r?.ingredientes ?? []).map(async (i, k) => i.codigo && !contas.ingredientes[k].problema ? { a: await ler("alimentos/" + encodeURIComponent(i.codigo)), quantidade: i.vezes, medida: i.medida } : { escrito: { nome: i.nome, unidade: i.unidade }, quantidade: i.quantidade }));
-  const lista = h("ul", { className: "monta" }), imagem = campoFoto(item);
-  const porcoes = entrada("porcoes", r ? num(r.porcoes) : "1", { required: true, inputMode: "decimal" });
-  const linha = (p) => {
-    const tirar = botao("Tirar", () => { partes.splice(partes.indexOf(p), 1); desenhar(); }, "leve", { ariaLabel: `Tirar ${p.a?.nome ?? p.escrito.nome}` });
-    if (!p.a) {
-      const quanto = entrada("q", num(p.quantidade), { inputMode: "decimal", ariaLabel: `Quantidade de ${p.escrito.nome}`, oninput: () => { p.quantidade = lerNum(quanto.value); } });
-      return h("li", {}, h("strong", {}, p.escrito.nome), passos(quanto, () => ["g", "ml"].includes(p.escrito.unidade) ? 10 : 0.5),
-        seletor("m", CAMPOS.unidades, p.escrito.unidade, { ariaLabel: `Medida de ${p.escrito.nome}`, onchange: (e) => { p.escrito.unidade = e.target.value; } }), h("span", { className: "vale fraco pequeno" }, "Escrito, sem ligação com um alimento"), tirar);
-    }
-    const vale = h("span", { className: "vale fraco pequeno" }), quanto = entrada("q", num(p.quantidade), { inputMode: "decimal", ariaLabel: `Quantidade de ${p.a.nome}` });
-    const contar = () => { const v = medir(p.a, p.quantidade, p.medida); vale.textContent = !v ? "Diga quanto." : [p.medida, "un"].includes(p.a.unidade) ? "" : `${num(v.base)} ${p.a.unidade}`; };
-    quanto.oninput = () => { p.quantidade = lerNum(quanto.value); contar(); };
+  const texto = (de, ate) => num(de) + (ate ? ` a ${num(ate)}` : "");
+  const partes = await Promise.all((r?.ingredientes ?? []).map(async (i, k) => i.codigo && !contas.ingredientes[k].problema ? { a: await ler("alimentos/" + encodeURIComponent(i.codigo)), quanto: texto(i.vezes, i.ate), medida: i.medida, obs: i.obs }
+    : { nome: i.nome, quanto: i.quantidade == null ? "" : texto(i.quantidade, i.ate), medida: i.unidade, obs: i.obs }));
+  const lista = h("ul", { className: "monta" }), imagem = campoFoto(item), nomeDe = (p) => p.a?.nome ?? p.nome;
+  const linha = (p, k) => {
+    const nome = nomeDe(p), vale = h("span", { className: "vale fraco pequeno" });
+    const quanto = entrada("q", p.quanto, { ariaLabel: `Quantidade de ${nome}`, oninput: () => { p.quanto = quanto.value; contar(); } }), passo = passos(quanto, () => ["g", "ml"].includes(p.medida) ? 10 : p.medida === "unidade" ? 1 : 0.5);
+    const contar = () => {
+      const v = p.a && p.medida !== A_GOSTO && medir(p.a, lerFaixa(p.quanto).quantidade, p.medida);
+      passo.hidden = p.medida === A_GOSTO;
+      vale.textContent = v && ![p.medida, "un"].includes(p.a.unidade) ? `${num(v.base)} ${p.a.unidade}` : "";
+    };
+    const medida = p.a ? h("select", { name: "m" }, opcoesDeMedida(p.a, p.medida), h("option", { selected: p.medida === A_GOSTO }, A_GOSTO)) : seletor("m", [...CAMPOS.unidades, A_GOSTO], p.medida);
+    medida.ariaLabel = `Medida de ${nome}`;
+    medida.onchange = () => { p.medida = medida.value; if (p.a) p.quanto = quanto.value = ["g", "ml"].includes(p.medida) ? "100" : "1"; else if (!p.quanto) p.quanto = quanto.value = "1"; contar(); };
+    const mover = (d) => { partes.splice(k, 1); partes.splice(k + d, 0, p); desenhar(); lista.children[k + d].querySelector(".mover button:enabled").focus(); };
     contar();
-    return h("li", {}, h("strong", {}, nomeInteiro(p.a)), passos(quanto, () => ["g", "ml"].includes(p.medida) ? 10 : p.medida === "unidade" ? 1 : 0.5),
-      h("select", { name: "m", ariaLabel: `Medida de ${p.a.nome}`, onchange: (e) => { p.medida = e.target.value; quanto.value = ["g", "ml"].includes(p.medida) ? "100" : "1"; quanto.oninput(); } }, opcoesDeMedida(p.a, p.medida)), vale, tirar);
+    return h("li", {}, h("strong", {}, p.a ? nomeInteiro(p.a) : nome), passo, medida, vale, entrada("o", p.obs, { className: "detalhe", maxLength: 120, placeholder: "Detalhe: picado, sem casca", ariaLabel: `Detalhe de ${nome}`, oninput: (e) => { p.obs = e.target.value; } }),
+      h("div", { className: "mover" }, botao("↑", () => mover(-1), "leve", { ariaLabel: `Subir ${nome}`, disabled: !k }), botao("↓", () => mover(1), "leve", { ariaLabel: `Descer ${nome}`, disabled: k === partes.length - 1 }),
+        botao("Tirar", () => { partes.splice(k, 1); desenhar(); }, "leve", { ariaLabel: `Tirar ${nome}` })));
   };
   const desenhar = () => { lista.replaceChildren(...partes.map(linha)); };
   const juntar = (p) => { partes.push(p); desenhar(); const campoDeBusca = achar.querySelector("input"); campoDeBusca.value = ""; campoDeBusca.dispatchEvent(new Event("input")); lista.lastChild.querySelector("input").select(); };
+  const escolhido = (a) => { const { quantidade, medida } = uma(a); juntar({ a, quanto: num(quantidade), medida }); };
   // Sem nada escrito, os básicos ficam a um toque; escrevendo, vale a tabela inteira.
-  const [achar, achados] = buscador("", (a) => juntar({ a, ...uma(a) }), async () => basicos.length ? h("ul", { className: "toques" }, basicos.map((a) => h("li", {}, botao(a.nome, () => juntar({ a, ...uma(a) }), "toque")))) : h("p", { className: "fraco pequeno" }, "Escreva o nome do alimento."), "Adicionar ingrediente",
-    { filtrar: (a) => a.tipo !== "receita", cadastrar: false, escrito: (t) => juntar({ escrito: { nome: maiuscula(t), unidade: "un" }, quantidade: 1 }) });
+  const [achar, achados] = buscador("", escolhido, async () => basicos.length ? h("ul", { className: "toques" }, basicos.map((a) => h("li", {}, botao(a.nome, () => escolhido(a), "toque")))) : h("p", { className: "fraco pequeno" }, "Escreva o nome do ingrediente."), "Adicionar ingrediente",
+    { filtrar: (a) => a.tipo !== "receita", cadastrar: false, escrito: (t) => juntar({ nome: maiuscula(t), quanto: "1", medida: "un" }) });
   // Enter na quantidade ou na busca vai para o próximo ingrediente, em vez de salvar a receita pela metade.
   const proximo = achar.querySelector("input");
   lista.onkeydown = proximo.onkeydown = (e) => { if (e.key === "Enter" && e.target.matches("input")) { e.preventDefault(); proximo.focus(); } };
-  const minutos = (nome, v) => entrada(nome, v, { inputMode: "numeric" }), [preparo, lerPassos] = modoDePreparo(r?.passos ?? []);
+  const [preparo, lerPassos] = modoDePreparo(r?.passos ?? []), conversa = comentarios(r, false);
   desenhar();
-  abrir(h("h2", {}, r ? "Editar receita" : "Montar receita"), h("form", { onsubmit: acao(async (e) => {
-    const f = e.target.elements, n = lerNum(porcoes.value), d = { nome: f.nome.value, obs: f.obs.value, tipo: f.tipo.value, porcoes: n, preparo_min: lerNum(f.preparo.value), cozimento_min: lerNum(f.cozimento.value), armazenamento: f.armazenamento.value,
-      passos: lerPassos(), tags: f.tags.value.split(",").map((x) => x.trim()).filter(Boolean),
-      ingredientes: partes.map((p) => p.a ? { nome: p.a.nome, codigo: p.a.codigo, quantidade: p.quantidade, medida: p.medida } : { nome: p.escrito.nome, quantidade: p.quantidade, unidade: p.escrito.unidade }) };
-    if (!partes.length) throw new Error("Escolha pelo menos um ingrediente.");
-    const ruim = partes.find((p) => !(p.quantidade > 0));
-    if (ruim) throw new Error(`Quanto de ${ruim.a?.nome ?? ruim.escrito.nome}?`);
-    if (!(n > 0)) throw new Error("Diga quantas porções a receita rende.");
-    const salva = await (r ? api("PATCH", `receitas/${id}`, d) : api("POST", "receitas", d));
-    fechar(); await imagem.guardar(`receita:${salva.id}`);
-    atualizar(); recado(`${salva.nome} está em Alimentos.`);
-  }) }, h("div", { className: "campos" }, campo("Nome", entrada("nome", r?.nome, { required: true, maxLength: 120, placeholder: "Omelete" })), campo("O que é (opcional)", entrada("obs", r?.obs, { maxLength: 1000 }))), imagem.no,
-    h("div", { className: "grupo" }, h("h3", {}, "Ingredientes"), lista, achar, achados),
-    h("div", { className: "grupo" }, h("h3", {}, "Modo de preparo"), preparo),
-    h("div", { className: "campos" }, campo("Rende quantas porções?", porcoes), campo("Refeição mais comum", seletor("tipo", CAMPOS.tipos, r?.tipo ?? refeicaoAgora()))),
-    h("details", { open: !!(r && (r.preparo_min != null || r.cozimento_min != null || r.armazenamento || r.tags.length)) }, h("summary", {}, "Tempo, como guardar e etiquetas"), h("div", { className: "grupo" }, h("div", { className: "campos" }, campo("Preparo (min)", minutos("preparo", r?.preparo_min)), campo("Cozimento (min)", minutos("cozimento", r?.cozimento_min))),
+  let salva; // se a foto falhar, salvar de novo edita a mesma ficha em vez de criar outra
+  abrir(h("h2", {}, r ? `Editar ${r.ficha}` : "Nova receita"), h("form", { onsubmit: acao(async (e) => {
+    const f = e.target.elements, d = { nome: f.nome.value, categoria: f.categoria.value, rendimento: f.rendimento.value, tempo: f.tempo.value, passos: lerPassos(), dicas: f.dicas.value.split("\n").map((x) => x.trim()).filter(Boolean), foto_alt: f.foto_alt.value,
+      obs: f.obs.value, tipo: f.tipo.value, armazenamento: f.armazenamento.value, tags: f.tags.value.split(",").map((x) => x.trim()).filter(Boolean),
+      ingredientes: partes.map((p) => {
+        const base = { nome: nomeDe(p), obs: p.obs ?? "" }, { quantidade, ate } = lerFaixa(p.quanto);
+        if (p.medida === A_GOSTO) return base;
+        if (!(quantidade > 0) || ate != null && !(ate > quantidade)) throw new Error(`Quanto de ${base.nome}? Escreva um número, como 2, ou uma faixa, como 2 a 3. Sem medida certa, escolha "a gosto".`);
+        return { ...base, quantidade, ate, ...(p.a ? { codigo: p.a.codigo, medida: p.medida } : { unidade: p.medida }) };
+      }) };
+    salva = await (id ?? salva?.id ? api("PATCH", `receitas/${id ?? salva.id}`, d) : api("POST", "receitas", d));
+    await conversa.guardar(salva.id); await imagem.guardar(`receita:${salva.id}`);
+    fechar(); atualizar(); recado(`${salva.nome} está em Receitas.`);
+  }) }, h("div", { className: "campos" }, campo("Nome", entrada("nome", r?.nome, { required: true, maxLength: 120, placeholder: "Omelete de queijo" })), campo("Categoria", h("select", { name: "categoria", required: true }, !r && h("option", { value: "" }, "Escolha"), CAMPOS.categorias_receita.map((c) => h("option", { selected: c === (r?.categoria ?? filtro) }, c))))),
+    h("div", { className: "campos" }, campo("Rendimento (opcional)", entrada("rendimento", r?.rendimento, { maxLength: 80, placeholder: "2 a 3 porções" })), campo("Tempo de preparo (opcional)", entrada("tempo", r?.tempo, { maxLength: 80, placeholder: "20 a 25 minutos" }))),
+    h("div", { className: "grupo" }, h("h3", {}, "Ingredientes (opcional)"), lista, achar, achados),
+    h("div", { className: "grupo" }, h("h3", {}, "Modo de preparo (opcional)"), preparo),
+    campo("Dicas, uma por linha (opcional)", h("textarea", { name: "dicas", rows: 2, value: (r?.dicas ?? []).join("\n") })),
+    conversa.no, imagem.no, campo("O que a foto mostra (opcional)", entrada("foto_alt", r?.foto_alt, { maxLength: 200, placeholder: "Omelete dobrada em um prato branco" })),
+    h("details", { open: !!(r && (r.obs || r.armazenamento || r.tags.length)) }, h("summary", {}, "Descrição, refeição, como guardar e etiquetas"), h("div", { className: "grupo" }, h("div", { className: "campos" }, campo("O que é", entrada("obs", r?.obs, { maxLength: 1000 })), campo("Refeição mais comum", seletor("tipo", CAMPOS.tipos, r?.tipo ?? refeicaoAgora()))),
       campo("Como guardar", entrada("armazenamento", r?.armazenamento)), campo("Etiquetas, separadas por vírgula", entrada("tags", r?.tags.join(", "))))),
     h("div", { className: "acoes" }, h("button", { className: "principal" }, "Salvar receita"), botao("Cancelar", fechar))));
 }

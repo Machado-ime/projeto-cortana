@@ -6,7 +6,7 @@ import threading
 from datetime import date, datetime
 from pathlib import Path
 
-VERSAO = 6
+VERSAO = 7
 ESQUEMA = """
 CREATE TABLE preferencias (id INTEGER PRIMARY KEY CHECK (id = 1), valor TEXT NOT NULL);
 CREATE TABLE despensa (
@@ -88,6 +88,19 @@ ALTER TABLE registros ADD COLUMN ficha INTEGER REFERENCES fichas (id);
 DROP TABLE propostas;
 DROP TABLE trabalhos;
 DELETE FROM pendencias WHERE operacao = 'proposta.confirmar';
+""", 7: """
+ALTER TABLE receitas ADD COLUMN categoria TEXT NOT NULL DEFAULT 'Prontos';
+ALTER TABLE receitas ADD COLUMN rendimento TEXT NOT NULL DEFAULT '';
+ALTER TABLE receitas ADD COLUMN tempo TEXT NOT NULL DEFAULT '';
+ALTER TABLE receitas ADD COLUMN dicas TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE receitas ADD COLUMN foto_alt TEXT NOT NULL DEFAULT '';
+UPDATE receitas SET rendimento = replace(printf('%g', porcoes), '.', ',') || CASE WHEN porcoes < 2 THEN ' porção' ELSE ' porções' END,
+  tempo = CASE WHEN preparo_min IS NULL AND cozimento_min IS NULL THEN '' WHEN cozimento_min IS NULL THEN preparo_min || ' min'
+    WHEN preparo_min IS NULL THEN cozimento_min || ' min de cozimento' ELSE preparo_min || ' min de preparo e ' || cozimento_min || ' min de cozimento' END;
+ALTER TABLE receitas DROP COLUMN preparo_min;
+ALTER TABLE receitas DROP COLUMN cozimento_min;
+CREATE TABLE comentarios (id INTEGER PRIMARY KEY, receita_id INTEGER NOT NULL REFERENCES receitas (id), data TEXT NOT NULL, texto TEXT NOT NULL);
+CREATE INDEX comentario_receita ON comentarios (receita_id);
 """}
 
 

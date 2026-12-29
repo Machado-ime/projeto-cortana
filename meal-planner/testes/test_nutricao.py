@@ -419,7 +419,7 @@ def test_dados_antigos_sao_atualizados_com_backup(tmp_path):
     p.db.restaurar("velho.sqlite")
     assert n.dia()["itens"] == 0 and p.despensa()[0]["nome"] == "Arroz"  # o backup antigo volta já na versão nova
     with p.db.leitura() as c:
-        assert c.execute("PRAGMA user_version").fetchone()[0] == VERSAO == 6
+        assert c.execute("PRAGMA user_version").fetchone()[0] == VERSAO == 7
 
 
 def test_alimentos_basicos_sao_os_mesmos_da_tabela(nut):
@@ -595,7 +595,7 @@ def test_a_tela_recebe_os_horarios_das_refeicoes(web):
 
 # --- a área Alimentos
 JPG = b"\xff\xd8\xff" + b"0" * 50
-OMELETE = {"nome": "Omelete de queijo", "tipo": "café da manhã", "porcoes": 1, "ingredientes": [
+OMELETE = {"nome": "Omelete de queijo", "categoria": "Proteínas", "tipo": "café da manhã", "porcoes": 1, "ingredientes": [
     {"nome": "x", "codigo": "taco:488", "quantidade": 3, "medida": "unidade"}, {"nome": "x", "codigo": "taco:463", "quantidade": 2, "medida": "fatia"}, {"nome": "sal", "quantidade": 1, "unidade": "pitada"}]}
 
 
@@ -629,12 +629,12 @@ def test_cartoes_e_fotos(web, cortana):
     web.put("/api/alimentos/meu:2/basico", json={"basico": True})
     r = web.post("/api/receitas", json=OMELETE).json()
     c = web.get("/api/cartoes").json()
-    assert [a["codigo"] for a in c["prontos"]] == ["meu:1"] and c["prontos"][0]["obs"] and c["prontos"][0]["foto"] is None and c["montadas"][0]["ingredientes"] == ["Ovo cozido", "Queijo muçarela", "sal"]
+    assert [a["codigo"] for a in c["prontos"]] == ["meu:1"] and c["prontos"][0]["obs"] and c["prontos"][0]["foto"] is None and c["receitas"][0]["ingredientes"] == ["Ovo cozido", "Queijo muçarela", "sal"]
     codigo = f'receita:{r["id"]}'
     assert web.get(f"/api/fotos/{codigo}").status_code == 404
     assert web.put(f"/api/fotos/{codigo}", content=JPG).json()["foto"] and web.put("/api/fotos/meu:1", content=JPG).status_code == 200
     f = web.get(f"/api/fotos/{codigo}")
-    assert f.content == JPG and f.headers["content-type"] == "image/jpeg" and web.get("/api/cartoes").json()["montadas"][0]["foto"]
+    assert f.content == JPG and f.headers["content-type"] == "image/jpeg" and web.get("/api/cartoes").json()["receitas"][0]["foto"]
     assert web.put("/api/fotos/meu:1", content=b"<svg onload=x>").status_code == 422 and web.put("/api/fotos/taco:3", content=JPG).status_code == 422
     assert web.put("/api/fotos/meu:1", content=JPG + b"0" * 800_000).status_code == 413 and web.put("/api/fotos/meu:9", content=JPG).status_code == 404
     assert cortana.put("/api/fotos/meu:1", content=JPG).status_code == 403 and cortana.delete("/api/fotos/meu:1").status_code == 403

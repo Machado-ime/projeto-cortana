@@ -29,6 +29,7 @@ mcp = MCPServer("meal-planner", instructions=INSTRUCOES, log_level="WARNING")
 LEITURA = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 ESCRITA = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False)
 Tipo = Literal["café da manhã", "colação", "almoço", "lanche", "jantar", "ceia"]
+CategoriaDaReceita = Literal["Proteínas", "Legumes", "Folhas", "Frutas", "Prontos"]
 Unidade = Literal["g", "kg", "ml", "l", "un", "colher de chá", "colher de sopa", "xícara", "dente", "fatia", "maço", "folha", "pitada", "lata", "pacote"]
 Data = Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$", description="AAAA-MM-DD")]
 
@@ -54,9 +55,12 @@ def _sem(d: dict, *fora: str) -> dict:
 
 
 def _qtd(i: dict) -> str:
+    ate = f' a {i["ate"]:g}' if i.get("ate") else ""
     if i.get("medida"):
-        return f'{i["vezes"]:g} {i["medida"]} ({i["quantidade"]:g} {i["unidade"]})'
-    return "a definir" if i.get("quantidade") is None else f'{i["quantidade"]:g} {i["unidade"]}'
+        return f'{i["vezes"]:g}{ate} {i["medida"]} ({i["quantidade"]:g} {i["unidade"]})'
+    if i.get("unidade") == "a gosto":
+        return "a gosto"
+    return "a definir" if i.get("quantidade") is None else f'{i["quantidade"]:g}{ate} {i["unidade"]}'
 
 
 def _custo(c: dict | None) -> str:
@@ -67,8 +71,12 @@ def _custo(c: dict | None) -> str:
 
 
 def _receita(r: dict) -> dict:
-    d = _sem(r, "custo", "criada_em", "atualizada_em", "usos", "arquivada", "receita_id", "opcao", "porcoes_originais")
-    return {**d, "ingredientes": [f'{_qtd(i)} {i["nome"]}' for i in r["ingredientes"]]}
+    d = _sem(r, "custo", "criada_em", "atualizada_em", "usos", "arquivada", "porcoes_originais", "foto_alt", "origem")
+    if r["ingredientes"]:
+        d["ingredientes"] = [f'{i["nome"]}: {_qtd(i)}' + (f' ({i["obs"]})' if i.get("obs") else "") for i in r["ingredientes"]]
+    if r.get("comentarios"):
+        d["comentarios"] = [f'{c["data"]}: {c["texto"]}' for c in r["comentarios"]]
+    return d
 
 
 def _item(i: dict) -> dict:
@@ -146,16 +154,16 @@ def get_meal_history(dias: Annotated[int, Field(ge=1, le=3650)] = 30) -> dict:
 
 
 @mcp.tool(annotations=LEITURA)
-def search_recipes(busca: Annotated[str, Field(description="Nome ou ingrediente; vazio lista todas")] = "", tipo: Tipo | None = None) -> dict:
-    """Procura nas receitas salvas."""
-    rs = api("GET", "receitas", busca=busca, tipo=tipo)
-    return {"total": len(rs), "receitas": [_sem({"receita_id": r["id"], "nome": r["nome"], "tipo": r["tipo"], "minutos": (r["preparo_min"] or 0) + (r["cozimento_min"] or 0) or None,
+def search_recipes(busca: Annotated[str, Field(description="Nome ou ingrediente; vazio lista todas")] = "", tipo: Tipo | None = None, categoria: CategoriaDaReceita | None = None) -> dict:
+    """Procura nas fichas de receita salvas."""
+    rs = api("GET", "receitas", busca=busca, tipo=tipo, categoria=categoria)
+    return {"total": len(rs), "receitas": [_sem({"receita_id": r["id"], "ficha": r["ficha"], "nome": r["nome"], "categoria": r["categoria"], "tipo": r["tipo"], "tempo": r["tempo"],
                                                  "vezes_usada": r["vezes_usada"], "avisos": r["avisos"]}) for r in rs[:40]]}
 
 
 @mcp.tool(annotations=LEITURA)
 def get_recipe(receita_id: int, porcoes: Annotated[float, Field(gt=0, le=50)] | None = None) -> dict:
-    """Receita completa; com porcoes, as quantidades já vêm ajustadas."""
+    """Ficha completa da receita, com os comentários que ele escreveu; com porcoes, as quantidades já vêm ajustadas."""
     r = api("GET", f"receitas/{receita_id}", porcoes=porcoes)
     return {**_receita(r), "custo": _custo(r["custo"]), "vezes_usada": len(r["usos"])}
 
@@ -249,25 +257,32 @@ def update_pantry_item(item_id: int, quantidade: Annotated[float, Field(ge=0, de
 
 class Ingrediente(BaseModel):
     nome: Annotated[str, Field(min_length=1, max_length=120)]
-    quantidade: Annotated[float, Field(gt=0)]
+    quantidade: Annotated[float | None, Field(gt=0, description="Vazio é a gosto")] = None
+    ate: Annotated[float | None, Field(gt=0, description="Fim da faixa: 2 a 3 colheres é quantidade 2 e ate 3")] = None
     unidade: Unidade = "un"
+    obs: Annotated[str, Field(max_length=120, description="Detalhe, como picado ou opcional")] = ""
+
+
+Rendimento = Annotated[str, Field(max_length=80, description="Como ele disser: 2 a 3 porções")]
+Tempo = Annotated[str, Field(max_length=80, description="Como ele disser: 20 a 25 minutos")]
 
 
 @mcp.tool(annotations=ESCRITA)
-def create_recipe(nome: str, tipo: Tipo, porcoes: float, ingredientes: list[Ingrediente], passos: list[str], preparo_min: int | None = None,
-                  cozimento_min: int | None = None, armazenamento: str = "", obs: str = "") -> dict:
-    """Salva uma receita nova. Exige confirm_change."""
-    d = {"nome": nome, "tipo": tipo, "porcoes": porcoes, "ingredientes": [i.model_dump() for i in ingredientes], "passos": passos,
-         "preparo_min": preparo_min, "cozimento_min": cozimento_min, "armazenamento": armazenamento, "obs": obs}
+def create_recipe(nome: str, categoria: CategoriaDaReceita, ingredientes: list[Ingrediente] | None = None, passos: list[str] | None = None, rendimento: Rendimento = "",
+                  tempo: Tempo = "", dicas: list[str] | None = None, tipo: Tipo | None = None, armazenamento: str = "", obs: str = "") -> dict:
+    """Salva a ficha de uma receita nova. Só nome e categoria são obrigatórios: ponha o que ele disse, sem completar por conta própria. Prontos é também o que não cabe nas outras categorias. Exige confirm_change."""
+    d = {"nome": nome, "categoria": categoria, "ingredientes": [i.model_dump() for i in ingredientes or []], "passos": passos or [], "rendimento": rendimento,
+         "tempo": tempo, "dicas": dicas or [], "tipo": tipo, "armazenamento": armazenamento, "obs": obs}
     return _confirmacao(api("POST", "receitas", d), _receita)
 
 
 @mcp.tool(annotations=ESCRITA)
-def update_recipe(receita_id: int, nome: str | None = None, tipo: Tipo | None = None, porcoes: float | None = None, ingredientes: list[Ingrediente] | None = None,
-                  passos: list[str] | None = None, preparo_min: int | None = None, cozimento_min: int | None = None, armazenamento: str | None = None, obs: str | None = None) -> dict:
-    """Altera uma receita salva; ingredientes e passos, se enviados, substituem os atuais. Exige confirm_change."""
-    d = {"nome": nome, "tipo": tipo, "porcoes": porcoes, "ingredientes": [i.model_dump() for i in ingredientes] if ingredientes else None, "passos": passos,
-         "preparo_min": preparo_min, "cozimento_min": cozimento_min, "armazenamento": armazenamento, "obs": obs}
+def update_recipe(receita_id: int, nome: str | None = None, categoria: CategoriaDaReceita | None = None, ingredientes: list[Ingrediente] | None = None,
+                  passos: list[str] | None = None, rendimento: Rendimento | None = None, tempo: Tempo | None = None, dicas: list[str] | None = None,
+                  tipo: Tipo | None = None, armazenamento: str | None = None, obs: str | None = None) -> dict:
+    """Altera a ficha de uma receita; ingredientes, passos e dicas, se enviados, substituem os atuais. Os comentários dele não mudam. Exige confirm_change."""
+    d = {"nome": nome, "categoria": categoria, "ingredientes": [i.model_dump() for i in ingredientes] if ingredientes else None, "passos": passos,
+         "rendimento": rendimento, "tempo": tempo, "dicas": dicas, "tipo": tipo, "armazenamento": armazenamento, "obs": obs}
     return _confirmacao(api("PATCH", f"receitas/{receita_id}", {k: v for k, v in d.items() if v is not None}), _receita)
 
 
