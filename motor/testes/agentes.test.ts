@@ -34,6 +34,14 @@ test("nenhum nome repetido, nenhuma ligação para o vazio, e todo agente tem c�
   }
 });
 
+test("o código aparece dividido por setor, cada um com o próprio nome", () => {
+  const m = montarMapa(TUDO), codigos = m.executores.filter((e) => e.tipo === "codigo");
+  assert.ok(codigos.length >= 8 && codigos.every((e) => !e.nome.startsWith("Código:")), codigos.map((e) => e.nome).join());
+  for (const a of m.areas) for (const f of a.funcoes) for (const q of f.quem) if (q.startsWith("codigo")) assert.equal(q, `codigo-${a.id}`);
+  const chama = m.executores[0].chama;
+  assert.ok(chama.includes("codigo-agenda") && !chama.includes("codigo-saude") && !chama.includes("codigo-sistema")); // a Cortana não lê a saúde
+});
+
 test("o que está parado aparece parado", () => {
   assert.deepEqual(Object.entries(situacoes(TUDO)).filter(([, s]) => s !== "ativo"), [["qwen", "parado"]]);
   const s = situacoes({ ...TUDO, nutricao: false });
