@@ -120,7 +120,7 @@ export function comentarios(r, enviar = true) {
 
 /** Criar ou editar uma ficha. Só nome e categoria são obrigatórios. Ingrediente escrito não precisa estar na lista de alimentos. */
 export async function montar(id) {
-  const [r, contas, item, basicos] = await Promise.all([...(id ? [ler(`receitas/${id}`), ler(`receitas/${id}/nutrientes`), ler(`alimentos/receita:${id}`)] : [null, null, null]), ler("basicos")]);
+  const [r, contas, item] = await Promise.all(id ? [ler(`receitas/${id}`), ler(`receitas/${id}/nutrientes`), ler(`alimentos/receita:${id}`)] : []);
   const texto = (de, ate) => num(de) + (ate ? ` a ${num(ate)}` : "");
   const partes = await Promise.all((r?.ingredientes ?? []).map(async (i, k) => i.codigo && !contas.ingredientes[k].problema ? { a: await ler("alimentos/" + encodeURIComponent(i.codigo)), quanto: texto(i.vezes, i.ate), medida: i.medida, obs: i.obs }
     : { nome: i.nome, quanto: i.quantidade == null ? "" : texto(i.quantidade, i.ate), medida: i.unidade, obs: i.obs }));
@@ -145,8 +145,7 @@ export async function montar(id) {
   const desenhar = () => { lista.replaceChildren(...partes.map(linha)); };
   const juntar = (p) => { partes.push(p); desenhar(); const campoDeBusca = achar.querySelector("input"); campoDeBusca.value = ""; campoDeBusca.dispatchEvent(new Event("input")); lista.lastChild.querySelector("input").select(); };
   const escolhido = (a) => { const { quantidade, medida } = uma(a); juntar({ a, quanto: num(quantidade), medida }); };
-  // Sem nada escrito, os básicos ficam a um toque; escrevendo, vale a tabela inteira.
-  const [achar, achados] = buscador("", escolhido, async () => basicos.length ? h("ul", { className: "toques" }, basicos.map((a) => h("li", {}, botao(a.nome, () => escolhido(a), "toque")))) : h("p", { className: "fraco pequeno" }, "Escreva o nome do ingrediente."), "Adicionar ingrediente",
+  const [achar, achados] = buscador("", escolhido, async () => h("p", { className: "fraco pequeno" }, "Escreva o nome do ingrediente."), "Adicionar ingrediente",
     { filtrar: (a) => a.tipo !== "receita", cadastrar: false, escrito: (t) => juntar({ nome: maiuscula(t), quanto: "1", medida: "un" }) });
   // Enter na quantidade ou na busca vai para o próximo ingrediente, em vez de salvar a receita pela metade.
   const proximo = achar.querySelector("input");

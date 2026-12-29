@@ -29,7 +29,7 @@ Cada refeição vira uma **ficha**, com um nome, os alimentos e as quantidades. 
 - **Repetir na frase:** "o mesmo de ontem no almoço", "o mesmo de ontem no café da manhã e no almoço", "jantei o mesmo do almoço" ou "o mesmo de ontem no almoço sem o feijão". Também vira ficha.
 - **Depois da meia-noite,** o que você anotar até as 4h ainda conta no dia anterior.
 - **Alimento errado?** Toque nele na ficha e escolha outro. O programa aprende a sua escolha.
-- **Medida sua** ("1 concha" que pesa 90 g na sua casa): abra o alimento, em **Alimentos**, e guarde a medida. Ela vale no lugar da medida da tabela.
+- **Medida sua** ("1 concha" que pesa 90 g na sua casa): toque no alimento já anotado, depois em **Ver alimento**, e guarde a medida. Ela vale no lugar da medida da tabela.
 - **Repetir o almoço no jantar** copia o almoço do mesmo dia, confirmado ou não. Aparece logo abaixo do campo e na linha do jantar, enquanto o jantar está vazio. **Repetir almoço** e **Repetir jantar** copiam o último anotado. O botão mostra o que vai entrar. As outras refeições têm **Repetir** na lista do dia.
 - **Um toque** nos alimentos de costume também cria a ficha. Tudo o que entra por esta tela espera você confirmar.
 - **Registro direto**, em verde, é o que foi anotado sem ficha: antes de 29/12/2026 ou pelo painel Tarefas. **Reabrir** transforma em ficha.
@@ -37,7 +37,7 @@ Cada refeição vira uma **ficha**, com um nome, os alimentos e as quantidades. 
 
 ## Seus alimentos
 
-Já vêm 750 alimentos comuns no Brasil, da tabela TACO e do IBGE. O que faltar, como um whey ou um iogurte de marca, você cadastra em **Alimentos > Cadastrar alimento**. Basta o nome; se quiser, diga também a marca e a medida que você usa (1 pote = 170 g).
+Já vêm 750 alimentos comuns no Brasil, da tabela TACO e do IBGE. O que faltar, como um whey ou um iogurte de marca, você cadastra na própria ficha vermelha, em **Cadastrar**. Basta o nome; se quiser, diga também a marca e a medida que você usa (1 pote = 170 g).
 
 Em **Receitas**, cada receita é uma **ficha** com número próprio (REC-0001), em uma de cinco categorias: Proteínas, Legumes, Folhas, Frutas ou Prontos. Em **Nova receita**, só o nome e a categoria são obrigatórios. A ficha pode ter:
 
@@ -49,9 +49,9 @@ Em **Receitas**, cada receita é uma **ficha** com número próprio (REC-0001), 
 
 Dá para buscar pelo nome e filtrar pela categoria. **Excluir** tira a ficha da lista, mas ela fica em **Receitas excluídas** e pode voltar. Os alimentos que você cadastrou aparecem junto, em Prontos.
 
-O botão **+** de cada cartão põe o alimento em uma refeição **de hoje**, na quantidade que você disser. Dá para desfazer.
+O botão **+** de cada cartão cria uma ficha no dia e na refeição que você escolher, na quantidade que você disser. Dá para desfazer.
 
-No alto da aba **Alimentos** ficam os **alimentos básicos**, os simples que você mais usa: toque em um para registrar. Eles são os mesmos da tabela, sem cópia. Para incluir outro, use **Adicionar alimento** ou, ao abrir um alimento, **Pôr nos básicos**.
+A lista de alimentos não aparece em nenhuma tela desde 29/12/2026. Ela continua guardada e é usada por trás, para entender o que você escreve e dita.
 
 As receitas também entram na busca, por porção. Se quiser anotar uma receita em gramas, abra-a e diga quanto ela pesa pronta.
 

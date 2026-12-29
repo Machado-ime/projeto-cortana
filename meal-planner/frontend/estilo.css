@@ -85,7 +85,6 @@ details details { margin-left: 14px; }
 .feito .cresce, .feito .qtd { color: var(--fraco); text-decoration: line-through; }
 .colunas { columns: 2 320px; column-gap: 36px; margin-top: 22px; }
 .colunas > section { margin: 0 0 24px; break-inside: avoid; }
-.basicos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); column-gap: 36px; }
 
 
 /* ---------- semana ---------- */
@@ -208,6 +207,10 @@ dialog h2 { font-size: 21px; }
 .foto { position: relative; aspect-ratio: 4 / 3; border-radius: 5px; background: var(--fundo-alto); }
 .cartao .foto { border-radius: 5px 5px 0 0; }
 .foto img, .foto canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
+.miniatura { grid-row: 1 / span 2; width: 48px; height: 48px; border-radius: 5px; background: var(--fundo-alto); }
+.dia-inteiro li:has(> .miniatura), .ficha li > div:has(> .miniatura) { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; justify-items: start; gap: 0 12px; }
+.dia-inteiro li > .miniatura ~ *, .ficha li .miniatura ~ * { grid-column: 2; }
+.miniatura img { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
 .sem-foto { display: grid; place-content: center; height: 100%; color: var(--fraco); font-size: 13px; text-align: center; }
 .etiqueta { position: absolute; left: 10px; top: 10px; padding: 1px 9px; border-radius: 3px; background: var(--realce); color: var(--sobre-realce); font-size: 12px; }
 .ficha-topo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
@@ -247,7 +250,6 @@ dialog textarea { min-height: 36px; field-sizing: content; resize: none; }
 .monta .vale:empty { display: none; }
 .monta .detalhe { grid-column: 1; min-height: 36px; }
 .monta .mover { grid-column: 2 / -1; justify-self: end; }
-.toques { display: flex; flex-wrap: wrap; gap: 6px; }
 @media (max-width: 640px) {
   .cartoes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .corpo { padding: 12px 11px; }

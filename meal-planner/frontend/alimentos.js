@@ -1,5 +1,5 @@
 // A tabela e os seus alimentos: procurar, ver, cadastrar e guardar medidas.
-import { CAMPOS, DIA, abrir, acao, api, atualizar, botao, cabeca, campo, dia, entrada, fechar, h, ler, lerNum, maiuscula, num, plural, recado, seletor } from "./base.js";
+import { CAMPOS, DIA, abrir, acao, api, atualizar, botao, campo, dia, entrada, fechar, h, ler, lerNum, maiuscula, num, plural, recado, seletor } from "./base.js";
 import { campoFoto, foto } from "./fotos.js";
 import { adicionada, refeicaoAgora } from "./registro.js";
 
@@ -41,22 +41,6 @@ export function buscador(termo, f, semBusca, rotulo = "Buscar alimento", { filtr
   return [campo(rotulo, busca), lista, buscar(termo)];
 }
 
-export async function alimentos() {
-  const meus = async () => {
-    const [basicos, lista] = await Promise.all([ler("basicos"), ler("alimentos")]), resto = lista.filter((a) => !a.basico);
-    const seus = resto.filter((a) => a.tipo === "seu"), outros = resto.filter((a) => a.tipo !== "seu");
-    const linhas = (xs, classe = "linhas") => h("ul", { className: classe }, xs.map((a) => linhaDeAlimento(a, (x) => verAlimento(x.codigo))));
-    const somar = () => escolherAlimento("Adicionar aos básicos", "", async (a) => { await api("PUT", `${caminho(a.codigo)}/basico`, { basico: true }); fechar(); atualizar(); recado(`${nomeInteiro(a)} está nos alimentos básicos.`); });
-    return h("div", {}, h("section", {}, cabeca("Alimentos básicos", botao("Adicionar alimento", somar)),
-      basicos.length ? linhas(basicos, "linhas basicos") : h("div", { className: "vazio" }, h("p", {}, "Junte aqui os alimentos simples que você mais usa."))),
-    h("section", {}, h("h3", {}, "Seus alimentos"), seus.length ? linhas(seus) : h("p", { className: "fraco" }, "O que a tabela não tem, como um whey ou um iogurte de marca, entra aqui.")),
-    outros.length > 0 && h("section", {}, h("h3", {}, "Favoritos da tabela"), linhas(outros)));
-  };
-  const [busca, lista, pronto] = buscador("", (a) => verAlimento(a.codigo), meus, "Buscar na tabela, nos seus alimentos e nas suas receitas");
-  await pronto;
-  return [cabeca("Alimentos", botao("Cadastrar alimento", () => formAlimento(null, (a) => { atualizar(); verAlimento(a.codigo); }), "principal")), busca, h("div", { className: "bloco" }, lista)];
-}
-
 /** Janela para escolher um alimento e devolver a f. */
 export function escolherAlimento(titulo, termo, f) {
   const [busca, lista] = buscador(termo, f, async () => h("p", { className: "fraco" }, "Digite o nome do alimento."));
@@ -87,7 +71,6 @@ export async function verAlimento(codigo, data = DIA, refeicao = refeicaoAgora()
       }) }, h("div", { className: "campos" }, campo("Nova medida", entrada("nome", "", { required: true, maxLength: 40, placeholder: "minha concha" })), campo(`Quanto vale 1, em ${un}`, entrada("peso", "", { required: true, inputMode: "decimal" })), h("button", {}, "Guardar medida")))),
     h("p", { className: "fraco pequeno" }, a.tipo !== "receita" && `${a.fonte}.`, a.obs && ` ${a.obs}`),
     h("div", { className: "acoes" }, botao(a.favorito ? "Tirar dos favoritos" : "Pôr nos favoritos", async () => { await api("PUT", `${caminho(codigo)}/favorito`, { favorito: !a.favorito }); atualizar(); await rever(); }),
-      a.tipo !== "receita" && botao(a.basico ? "Tirar dos básicos" : "Pôr nos básicos", async () => { await api("PUT", `${caminho(codigo)}/basico`, { basico: !a.basico }); atualizar(); await rever(); }),
       a.tipo === "seu" && botao("Editar", () => formAlimento(a, (x) => { atualizar(); verAlimento(x.codigo); })),
       a.tipo === "seu" && botao(a.arquivado ? "Recuperar" : "Arquivar", async () => { await api("POST", `${caminho(codigo)}/arquivar?arquivar=${!a.arquivado}`); fechar(); atualizar(); recado(a.arquivado ? "Alimento de volta na busca." : "Arquivado. O que você já anotou com ele continua."); }),
       a.tipo === "tabela" && botao("Criar a minha versão", () => formAlimento({ ...a, codigo: null }, (x) => { atualizar(); verAlimento(x.codigo); })),

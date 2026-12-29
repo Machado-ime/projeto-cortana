@@ -419,6 +419,8 @@ class Nutricao:
         inicio = self.p.inicio_da_semana(dia)
         with self.db.leitura() as c:
             itens = [self._entrada(r) for r in c.execute("SELECT * FROM registros WHERE data = ? ORDER BY id", (dia.isoformat(),))]
+            fotos = {r[0]: r[1] for r in c.execute("SELECT codigo, mudou_em FROM fotos")}
+            itens = [{**i, "foto": fotos.get(i["codigo"])} for i in itens]
             semana = {r["data"]: dict(r) for r in c.execute("SELECT data, COUNT(*) AS itens, SUM(kcal) AS kcal, SUM(proteina) AS proteina, COUNT(*) - COUNT(kcal) + SUM(minimos LIKE '%kcal%') AS sem_kcal "
                       "FROM registros WHERE data BETWEEN ? AND ? GROUP BY data", (inicio.isoformat(), (inicio + timedelta(days=6)).isoformat()))}
             plano = self.plano_alimentar(dia.isoformat())

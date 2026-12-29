@@ -1,6 +1,7 @@
 // Registro do que foi comido: a tela que abre primeiro.
-import { CAMPOS, DIA, $, abrir, acao, api, botao, campo, dia, diaCurto, entrada, fechar, h, ir, ler, lerNum, maiuscula, mostrar, num, plural, recado, rever, seletor, somar } from "./base.js";
-import { escolherAlimento, opcoesDeMedida, verAlimento } from "./alimentos.js";
+import { ABAS, CAMPOS, DIA, $, abrir, acao, api, botao, campo, dia, diaCurto, entrada, fechar, h, ir, ler, lerNum, maiuscula, mostrar, num, plural, recado, rever, seletor, somar } from "./base.js";
+import { opcoesDeMedida, verAlimento } from "./alimentos.js";
+import { miniatura } from "./fotos.js";
 import { criarFichas, ditado, fichaAprovada, fichasQueEsperam } from "./fichas.js";
 
 let aberto = null, vistoEm = 0; // o dia na tela (null é hoje) e quando foi lido
@@ -38,7 +39,7 @@ export async function adicionada(f, ficar) {
 
 // --- escrever ou ditar o que comeu
 let escrito = ""; // o que está no campo sobrevive quando a tela é refeita
-const nestaAba = () => !location.hash || location.hash === "#registro";
+const nestaAba = () => location.hash === "#registro" || !ABAS[location.hash.slice(1)]; // endereço de uma aba que saiu abre aqui
 const refazer = () => nestaAba() && mostrar(registro);
 
 function anotar(d) {
@@ -72,8 +73,7 @@ function anotar(d) {
     escrito = "";
     await criar(texto);
   }) }, campo(d.data === d.hoje ? "O que você comeu?" : d.data > d.hoje ? `O que você vai comer em ${dia(d.data)}?` : `O que você comeu em ${dia(d.data)}?`, frase, "frase"),
-    h("div", { className: "acoes" }, h("label", { className: "lado-a-lado" }, h("span", {}, "Refeição"), onde), h("button", { className: "principal" }, "Criar ficha"), ditar, desistir,
-      botao("Procurar alimento", () => escolherAlimento("Procurar alimento", "", (a) => verAlimento(a.codigo, d.data, onde.value)), "leve")), ouvindo, repeticoes(d), rapidos);
+    h("div", { className: "acoes" }, h("label", { className: "lado-a-lado" }, h("span", {}, "Refeição"), onde), h("button", { className: "principal" }, "Criar ficha"), ditar, desistir), ouvindo, repeticoes(d), rapidos);
 }
 
 // --- que dia está na tela, e a semana em volta dele
@@ -124,7 +124,7 @@ function refeicoes(d) {
   const porFicha = (itens) => [...Map.groupBy(itens, (i) => i.ficha ?? 0)].sort(([a], [b]) => a - b).map(([id, xs]) => ({ ficha: d.fichas.find((f) => f.id === id) ?? { nome: id ? "Veio de outro dia" : "Registro direto", solta: id ? null : { data: d.data, refeicao: xs[0].refeicao } }, itens: xs }));
   return h("section", { className: "dia-inteiro", ariaLabel: `O que está anotado em ${dia(d.data)}` }, d.refeicoes.map((r) => h("section", { className: r.itens.length ? "" : "vazia" },
     h("header", {}, h("h3", {}, maiuscula(r.refeicao)), !r.itens.length && vazia(r)),
-    porFicha(r.itens).map(({ ficha, itens }) => [fichaAprovada(ficha, () => irPara(d.data)), h("ul", {}, itens.map((i) => h("li", {}, h("button", { type: "button", className: "nome", onclick: acao(() => editar(i)) }, i.nome), h("span", { className: "fraco pequeno" }, i.texto))))]))));
+    porFicha(r.itens).map(({ ficha, itens }) => [fichaAprovada(ficha, () => irPara(d.data)), h("ul", {}, itens.map((i) => h("li", {}, miniatura(i), h("button", { type: "button", className: "nome", onclick: acao(() => editar(i)) }, i.nome), h("span", { className: "fraco pequeno" }, i.texto))))]))));
 }
 
 async function editar(i) {

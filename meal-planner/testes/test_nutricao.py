@@ -631,6 +631,8 @@ def test_cartoes_e_fotos(web, cortana):
     codigo = f'receita:{r["id"]}'
     assert web.get(f"/api/fotos/{codigo}").status_code == 404
     assert web.put(f"/api/fotos/{codigo}", content=JPG).json()["foto"] and web.put("/api/fotos/meu:1", content=JPG).status_code == 200
+    d = web.post("/api/registro", json={"itens": [{"codigo": codigo, "quantidade": 1, "medida": "porção"}, {"codigo": "taco:3", "quantidade": 100, "medida": "g"}]}).json()
+    assert [bool(i["foto"]) for i in d["itens"]] == [True, False]  # a tela mostra a foto ao lado do nome
     f = web.get(f"/api/fotos/{codigo}")
     assert f.content == JPG and f.headers["content-type"] == "image/jpeg" and web.get("/api/cartoes").json()["receitas"][0]["foto"]
     assert web.put("/api/fotos/meu:1", content=b"<svg onload=x>").status_code == 422 and web.put("/api/fotos/taco:3", content=JPG).status_code == 422

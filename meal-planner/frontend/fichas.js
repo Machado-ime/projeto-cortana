@@ -1,6 +1,7 @@
 // As fichas: o que foi escrito, ditado ou adicionado de Receitas espera aqui. Amarela falta confirmar; laranja falta confirmar e o dia já passou; vermelha tem alimento sem cadastro; verde está confirmada.
 import { $, CAMPOS, DENTRO, abrir, acao, api, assentar, botao, campo, dia, entrada, fechar, h, ler, lerNum, maiuscula, num, plural, recado, seletor } from "./base.js";
 import { escolherAlimento, formAlimento, nomeDaUnidade, nomeInteiro, opcoesDeMedida } from "./alimentos.js";
+import { miniatura } from "./fotos.js";
 
 const juntar = (xs) => xs.length > 1 ? `${xs.slice(0, -1).join(", ")} e ${xs.at(-1)}` : xs[0];
 
@@ -41,7 +42,7 @@ export function fichasQueEsperam(d, irPara, depois) {
     return h("article", { className: `ficha ${f.cor}`, tabIndex: -1, ariaLabel: `${f.nome}, ${selo.toLowerCase()}` },
       h("header", {}, h("button", { type: "button", className: "nome", title: "Mudar o nome, a refeição ou o dia", onclick: acao(() => editarFicha(f)) }, f.nome), h("span", { className: "selo" }, selo),
         h("span", { className: "fraco pequeno" }, maiuscula(f.refeicao))),
-      vermelha && h("div", { className: "falta" }, h("p", {}, f.faltando.length > 1 ? `Não estão cadastrados: ${juntar(f.faltando)}.` : `Não está cadastrado: ${f.faltando[0]}.`, h("span", { className: "fraco pequeno" }, " Cadastre em Alimentos e recarregue, que eu procuro de novo.")),
+      vermelha && h("div", { className: "falta" }, h("p", {}, f.faltando.length > 1 ? `Não estão cadastrados: ${juntar(f.faltando)}.` : `Não está cadastrado: ${f.faltando[0]}.`, h("span", { className: "fraco pequeno" }, " Toque em Cadastrar, aqui embaixo: basta o nome, e a ficha se completa.")),
         botao("Recarregar", async () => { const r = await mudar(f, "/recarregar", {}, "POST"); recado(r.cor === "vermelha" ? `Ainda não achei: ${juntar(r.faltando)}.` : "Achei tudo. Agora falta você confirmar.", r.cor === "vermelha"); })),
       h("ul", {}, f.itens.map((i) => linha(f, i))),
       h("div", { className: "acoes" }, botao("Confirmar", () => confirmar(f), "principal", { disabled: vermelha || cedo, title: vermelha ? "Falta cadastrar um alimento" : null }),
@@ -85,7 +86,7 @@ export function fichasQueEsperam(d, irPara, depois) {
         await item({ medida: dita });
       }) }, peso, h("span", { className: "pequeno" }, nomeDaUnidade(a)), h("button", {}, "Guardar"), h("span", { className: "fraco pequeno" }, "ou"), m));
     }
-    return h("li", {}, h("div", {}, nome, h("span", { className: "fraco pequeno" }, i.quanto), (i.pergunta || i.nota) && h("span", { className: "aviso pequeno" }, i.pergunta || i.nota)));
+    return h("li", {}, h("div", {}, miniatura(a), nome, h("span", { className: "fraco pequeno" }, i.quanto), (i.pergunta || i.nota) && h("span", { className: "aviso pequeno" }, i.pergunta || i.nota)));
   }
 
   const editarFicha = (f) => abrir(h("h2", {}, "Mudar a ficha"), h("form", { onsubmit: acao(async (e) => {

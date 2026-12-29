@@ -1,6 +1,6 @@
 // As telas de planejamento, receitas, despensa e compras. Só mostra e envia: toda conta e toda regra ficam no servidor.
 import { ABAS, CAMPOS, HOJE, abrir, acao, api, atualizar, botao, cabeca, campo, confirmar, dia, diaCurto, entrada, fechar, h, ir, ler, lerNum, maiuscula, marca, mostrar, navegar, num, plural, qtd, reais, recado, seletor, somar, talvez } from "./base.js";
-import { alimentos, pesoDaReceita, quantia } from "./alimentos.js";
+import { pesoDaReceita, quantia } from "./alimentos.js";
 import { adicionar, areaReceitas, comentarios, montar } from "./cartoes.js";
 import { foto } from "./fotos.js";
 import { registro } from "./registro.js";
@@ -155,6 +155,6 @@ async function historico() {
       h("span", { className: "fraco pequeno" }, [diaCurto(m.data), maiuscula(m.tipo), plural(m.porcoes, "porção", "porções"), m.cozida_em ? "feita" : "planejada"].join(", ")))))))];
 }
 
-Object.assign(ABAS, { registro: ["Registro", registro], alimentos: ["Alimentos", alimentos], semana: ["Semana", semana], receitas: ["Receitas", receitas],
+Object.assign(ABAS, { registro: ["Registro", registro], semana: ["Semana", semana], receitas: ["Receitas", receitas],
   despensa: ["Despensa", despensa], compras: ["Compras", compras], historico: ["Histórico", historico] });
 navegar();
