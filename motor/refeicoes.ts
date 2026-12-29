@@ -9,7 +9,7 @@ import { maiuscula, nomeDoDia, type Entendida, type Refeicoes } from "../fronten
 import { limpar } from "./ferramentas.ts";
 
 export const enderecoDaNutricao = () => `http://127.0.0.1:${process.env.MEAL_PLANNER_PORTA || 5180}`;
-/** "cortana" pede confirmação para gravar e não muda metas nem preferências; "navegador" é ele mesmo, na tela. */
+/** "cortana" pede confirmação para gravar e não muda preferências; "navegador" é ele mesmo, na tela. */
 export const chaveDaNutricao = async (de: "cortana" | "navegador") => (await readFile(`${process.env.MEAL_PLANNER_SEGREDOS || `${homedir()}/.config/cortana/meal-planner`}/${de}.token`, "utf-8")).trim();
 export const nutricaoNoAr = () => fetch(enderecoDaNutricao(), { signal: AbortSignal.timeout(2_000) }).then(() => true, () => false);
 
@@ -31,11 +31,9 @@ export async function lerRefeicoes(dias: string[]): Promise<Refeicoes> {
     // Os 7 dias podem cair em duas semanas do planejamento.
     const [d, ...semanas] = await Promise.all([api(`registro?data=${dias[0]}`), api(`plano?semana=${dias[0]}`), api(`plano?semana=${dias.at(-1)}`)]);
     const planejadas = new Map(semanas.flatMap((s) => s.refeicoes).filter((m) => dias.includes(m.data)).map((m) => [m.id, { dia: m.data, nome: m.tipo, prato: limpar(m.nome) }]));
-    const anteriores = d.refeicoes.filter((r: any) => r.anterior).map(({ refeicao, anterior: a }: any) => ({ nome: refeicao, dia: a.data, itens: a.itens.map(limpar), kcal: a.total.kcal, codigo: `igual:${a.data}:${refeicao}` }));
+    const anteriores = d.refeicoes.filter((r: any) => r.anterior).map(({ refeicao, anterior: a }: any) => ({ nome: refeicao, dia: a.data, itens: a.itens.map(limpar), codigo: `igual:${a.data}:${refeicao}` }));
     return {
       ...(anteriores.length && { anteriores }), agora: d.agora, hoje: d.refeicoes.map((r: any) => ({ nome: r.refeicao, itens: r.itens.map((i: any) => limpar(i.nome)) })), planejadas: [...planejadas.values()],
-      ...(d.itens && { total: { kcal: d.total.kcal, proteina: d.total.proteina, faltam: !!(d.total.faltam.kcal || d.total.faltam.proteina) } }),
-      metas: d.metas.map((m: any) => ({ nutriente: m.nutriente, texto: m.texto, situacao: m.situacao })),
     };
   } catch (erro) {
     console.warn(`Refeições: ${(erro as Error).message}`);
@@ -56,7 +54,7 @@ export class Anotador {
       codigo: d.codigo, notas: (d.avisos ?? []).map(limpar),
       itens: itens.map((i: any) => {
         const outra = [i.refeicao !== refeicao && maiuscula(i.refeicao), data !== hoje && nomeDoDia(data, hoje)].filter(Boolean).join(", "); // "ontem no jantar 1 pizza"
-        return limpar(`${i.nome}, ${i.texto}${i.kcal === null ? ", sem valor de calorias" : `, ${Math.round(i.kcal)} kcal`}${outra ? ` (${outra})` : ""}`);
+        return limpar(`${i.nome}, ${i.texto}${outra ? ` (${outra})` : ""}`);
       }),
     };
   }

@@ -59,7 +59,7 @@ test("o dia em texto traz só o que falta, com o plano, e nunca esconde uma falh
     tarefas: [tarefa(1, "Relatório"), tarefa(2, "Pilhas", { prazo: "2026-12-23" }), tarefa(3, "Estudar", { prazo: "2026-12-24", repete: "todo dia", dias: [0, 1, 2, 3, 4, 5, 6] }), tarefa(4, "Pago", { feita: true }), tarefa(5, "Ler um dia")],
     vencimentos: [{ numero: 1, nome: "Luz", data: "2026-12-24", repete: "mensal", resolvido: false }],
     projetos: { em: 1, tarefas: [passo(7, "Garra", "2026-12-22"), passo(8, "Motor", "2026-12-24"), passo(9, "Um dia", null), passo(10, "Fase 1", "2026-12-24", { contem: true })] },
-    refeicoes: { agora: "colação", hoje: [{ nome: "lanche", itens: ["Pão"] }], planejadas: [prato("jantar", "Omelete"), prato("almoço", "Frango"), prato("café da manhã", "Ovos"), prato("lanche", "Fruta"), prato("almoço", "Peixe", "2026-12-25")], metas: [] },
+    refeicoes: { agora: "colação", hoje: [{ nome: "lanche", itens: ["Pão"] }], planejadas: [prato("jantar", "Omelete"), prato("almoço", "Frango"), prato("café da manhã", "Ovos"), prato("lanche", "Fruta"), prato("almoço", "Peixe", "2026-12-25")] },
   };
   const plano = (estado: Roteiro["estado"]): Roteiro[] => [{ dia: "2026-12-24", estado, fora: [], avisos: [], blocos: [
     { id: "a", de: "10:00", ate: "11:00", titulo: "Relatório", tipo: "tarefa", tarefa: 1, passo: "abrir o arquivo" }, { id: "b", de: "16:00", ate: "17:00", titulo: "Motor", tipo: "projeto", projeto: 8, conflito: true }] }];
@@ -95,10 +95,9 @@ test("refeições: o comido hoje, o planejado nas duas semanas, e a Nutrição d
   };
   assert.deepEqual(await lerRefeicoes(["2026-12-24", "2026-12-26", "2026-12-30"]), {
     agora: "colação", hoje: [{ nome: "café da manhã", itens: ["Pão", "Ovo"] }, { nome: "almoço", itens: [] }], planejadas: [{ dia: "2026-12-26", nome: "jantar", prato: "Omelete" }],
-    total: { kcal: 500, proteina: 30, faltam: true }, metas: [{ nutriente: "proteina", texto: "faltam até 90 g", situacao: "falta" }],
   });
   respostas = { "registro?data=2026-12-24": { agora: "ceia", itens: 0, total: {}, metas: [], refeicoes: [] } };
-  assert.deepEqual(await lerRefeicoes(["2026-12-24"]), { agora: "ceia", hoje: [], planejadas: [], metas: [] }); // sem semana planejada
+  assert.deepEqual(await lerRefeicoes(["2026-12-24"]), { agora: "ceia", hoje: [], planejadas: [] }); // sem semana planejada
   const porta = process.env.MEAL_PLANNER_PORTA;
   process.env.MEAL_PLANNER_PORTA = "1";
   assert.deepEqual(await lerRefeicoes(["2026-12-24"]), { falha: "A Nutrição está desligada ou não respondeu." });
@@ -110,7 +109,7 @@ test("anotar uma refeição: mostra o que entendeu, e só grava o que mostrou, u
   const a = new Anotador(), item = (mais = {}) => ({ refeicao: "almoço", nome: "Ovo", texto: "2 unidades (100 g)", kcal: 145.6, ...mais });
   respostas = { "registro/frase": { precisa_confirmar: true, codigo: "abc", avisos: ["Em \"x\", não considerei \"y\"."], efeito_previsto: { data: "2026-12-23", itens: [item(), item({ refeicao: "jantar", nome: "Pão", kcal: null })] } }, "pendencias/abc/confirmar": { efetivado: true } };
   assert.deepEqual(await a.entender("2 ovos e pão no jantar", "almoço", "2026-12-24"), { codigo: "abc", notas: ["Em \"x\", não considerei \"y\"."],
-    itens: ["Ovo, 2 unidades (100 g), 146 kcal (ontem)", "Pão, 2 unidades (100 g), sem valor de calorias (Jantar, ontem)"] });
+    itens: ["Ovo, 2 unidades (100 g) (ontem)", "Pão, 2 unidades (100 g) (Jantar, ontem)"] });
   await assert.rejects(a.gravar("outro"), /não vale mais/); // um pedido da conversa não é aprovado por aqui
   await a.gravar("abc");
   await assert.rejects(a.gravar("abc"), /já foi gravado/);
@@ -128,7 +127,7 @@ test("repetir uma refeição: grava o mesmo de outro dia, só se hoje ainda est�
   respostas = { registro: dia([]), "registro?data=2026-12-22": dia([ovo]), "registro?data=2026-12-24": dia([], antes), "pendencias/xyz/confirmar": { efetivado: true } };
   const lidas = await lerRefeicoes(["2026-12-24"]);
   assert.ok(!("falha" in lidas));
-  assert.deepEqual(lidas.anteriores, [{ nome: "almoço", dia: "2026-12-22", itens: ["Ovo"], kcal: 146, codigo: "igual:2026-12-22:almoço" }]);
+  assert.deepEqual(lidas.anteriores, [{ nome: "almoço", dia: "2026-12-22", itens: ["Ovo"], codigo: "igual:2026-12-22:almoço" }]);
   await assert.rejects(a.gravar("igual:2026-12-22:jantar"), /não achei essa refeição/);
   respostas.registro = { ...dia([]), codigo: "xyz" };
   await a.gravar("igual:2026-12-22:almoço");

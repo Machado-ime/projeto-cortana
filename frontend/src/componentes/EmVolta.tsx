@@ -6,9 +6,6 @@ import { maiuscula, nomeDoDia, porProjeto, REFEICOES, type DiaNaTela, type Enten
 import { pedir } from "../usarCortana";
 import type { Fazer } from "../usarDia";
 
-const inteiro = (n: number) => Math.round(n).toLocaleString("pt-BR");
-const NUTRIENTES: Record<string, string> = { kcal: "calorias", proteina: "proteína", carboidrato: "carboidrato", gordura: "gordura", fibra: "fibra" };
-
 const NA: Record<string, string> = { colação: "Na", ceia: "Na" };
 
 /** "2 ovos e 1 pão francês": mostra o que entendeu e só grava com o clique. O que não der para entender vai para a conversa. */
@@ -78,13 +75,11 @@ export function Refeicoes({ comida, dia, hoje, desligado, fazer, aoEscrever }: {
       </p>
       {anterior && (
         <p className="igual">
-          <span>Igual a {nomeDoDia(anterior.dia, hoje)}: {anterior.itens.join(", ")}<small>{inteiro(anterior.kcal)} kcal</small></span>
+          <span>Igual a {nomeDoDia(anterior.dia, hoje)}: {anterior.itens.join(", ")}</span>
           <button type="button" className="discreto" disabled={desligado || repetindo} onClick={() => void repetir(anterior.codigo)}>{repetindo ? "Gravando" : "Repetir"}</button>
         </p>
       )}
       {ehHoje && <Anotar key={nome} refeicao={nome} desligado={desligado} fazer={fazer} aoEscrever={aoEscrever} />}
-      {ehHoje && comida.total && <p className="fraco">Hoje, {comida.total.faltam && "pelo menos "}{inteiro(comida.total.kcal)} kcal e {inteiro(comida.total.proteina)} g de proteína.</p>}
-      {ehHoje && comida.metas.length > 0 && <p className="fraco">{comida.metas.map((m) => `${maiuscula(NUTRIENTES[m.nutriente] ?? m.nutriente)}: ${m.texto}`).join(". ")}.</p>}
     </section>
   );
 }

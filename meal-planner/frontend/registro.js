@@ -1,6 +1,6 @@
 // Registro do que foi comido: a tela que abre primeiro.
 import { CAMPOS, DIA, $, abrir, acao, api, botao, campo, dia, diaCurto, entrada, fechar, h, ir, ler, lerNum, maiuscula, mostrar, num, plural, recado, rever, seletor, somar } from "./base.js";
-import { NUTRIENTES, comUnidade, curto, escolherAlimento, opcoesDeMedida, verAlimento } from "./alimentos.js";
+import { escolherAlimento, opcoesDeMedida, verAlimento } from "./alimentos.js";
 import { criarFichas, ditado, fichaAprovada, fichasQueEsperam } from "./fichas.js";
 
 let aberto = null, vistoEm = 0; // o dia na tela (null é hoje) e quando foi lido
@@ -13,7 +13,7 @@ export async function registro() {
   const d = await ler("registro" + (aberto ? `?data=${aberto}` : ""));
   if (d.data === d.hoje) aberto = null;
   vistoEm = Date.now();
-  return [h("div", { className: "registro" }, anotar(d), fichasQueEsperam(d, irPara, () => irPara(d.data)), painel(d), refeicoes(d))];
+  return [h("div", { className: "registro" }, painel(d), anotar(d), fichasQueEsperam(d, irPara, () => irPara(d.data)), refeicoes(d))];
 }
 
 // De volta à janela depois de um tempo: o dia ou a refeição podem ter mudado, e a Cortana pode ter anotado algo.
@@ -21,12 +21,13 @@ const voltar = () => setTimeout(() => { if ($("tela").querySelector(".registro")
 addEventListener("focus", voltar);
 document.addEventListener("visibilitychange", voltar);
 
-/** Depois de gravar: mostra o dia, conta o total e deixa desfazer. */
+/** Depois de gravar: mostra o dia e deixa desfazer. */
 export async function feito(r, ficar) { // ficar: não sai da aba em que a pessoa está
-  const nomes = r.itens.map((i) => i.nome), t = r.total_do_dia, onde = r.data === DIA ? "Hoje" : `Em ${dia(r.data)}`;
+  const nomes = r.itens.map((i) => i.nome), quais = [...new Set(r.itens.map((i) => i.refeicao))];
+  const onde = (quais.length === 1 ? ` ${na(quais[0])}` : "") + (r.data === DIA ? "" : `, em ${dia(r.data)}`);
   if (!ficar && !nestaAba()) ir("registro");
   if (!ficar || nestaAba()) await irPara(r.data);
-  recado(`Anotei ${nomes.length > 3 ? plural(nomes.length, "item", "itens") : nomes.join(", ")}. ${onde}: ${t.faltam.kcal || t.faltam.proteina ? "pelo menos " : ""}${curto(t.kcal, "kcal")} kcal e ${curto(t.proteina)} g de proteína.`, false, async () => {
+  recado(`Anotei ${nomes.length > 3 ? plural(nomes.length, "item", "itens") : nomes.join(", ")}${onde}.`, false, async () => {
     for (const i of r.itens) await api("DELETE", `registro/${i.id}`);
     if (nestaAba()) await irPara(r.data);
     recado("Desfeito.");
@@ -70,51 +71,41 @@ function anotar(d) {
     await criar(texto);
   }) }, campo(d.data === d.hoje ? "O que você comeu?" : `O que você comeu em ${dia(d.data)}?`, frase, "frase"),
     h("div", { className: "acoes" }, h("label", { className: "lado-a-lado" }, h("span", {}, "Refeição"), onde), h("button", { className: "principal" }, "Criar ficha"), ditar, desistir,
-      botao("Procurar alimento", () => escolherAlimento("Procurar alimento", "", (a) => verAlimento(a.codigo, d.data, onde.value)), "leve")), ouvindo, rapidos);
+      botao("Procurar alimento", () => escolherAlimento("Procurar alimento", "", (a) => verAlimento(a.codigo, d.data, onde.value)), "leve")), ouvindo, repeticoes(d), rapidos);
 }
 
-// --- totais, metas e semana
+// --- que dia está na tela, e a semana em volta dele
 function painel(d) {
-  const metas = Object.fromEntries(d.metas.map((m) => [m.nutriente, m]));
-  const total = (n, grande) => {
-    const m = metas[n];
-    return h("div", { className: grande ? "total grande" : "total" }, h("dt", {}, NUTRIENTES[n][0] + (d.total.faltam[n] ? ", pelo menos" : "")), h("dd", {}, h("span", { className: "numero" }, curto(d.total[n], n)), ` ${NUTRIENTES[n][1]}`,
-      m && h("progress", { max: m.maximo ?? m.minimo, value: Math.min(m.valor, m.maximo ?? m.minimo), className: m.situacao, ariaLabel: `${NUTRIENTES[n][0]}: ${m.texto}` }),
-      m && h("p", { className: "meta pequeno" }, h("span", { className: m.situacao === "passou" ? "aviso" : "" }, m.texto), " ", h("span", { className: "fraco" }, alvo(m, n)))));
-  };
-  const seguinte = d.semana[0].data > somar(d.hoje, -7);
-  const semKcal = (x) => x.sem_kcal > 0 ? "mais de " : "";
-  return h("aside", { className: "lado", ariaLabel: "Resumo do dia" },
+  return h("div", { className: "quando" },
     h("div", { className: "navegar" }, h("h2", {}, d.data === d.hoje ? "Hoje" : d.data === somar(d.hoje, -1) ? "Ontem" : maiuscula(diaCurto(d.data))), h("input", { type: "date", value: d.data, max: d.hoje, ariaLabel: "Ir para o dia", className: "auto", onchange: (e) => e.target.value && irPara(e.target.value) })),
     h("div", { className: "semana" }, botao("‹", () => irPara(somar(d.data, -7)), "leve", { ariaLabel: "Semana anterior" }),
-      h("ol", {}, d.semana.map((x) => h("li", {}, h("button", { type: "button", disabled: x.data > d.hoje, "aria-current": x.data === d.data ? "date" : null, ariaLabel: `${dia(x.data)}, ${x.itens ? `${semKcal(x)}${curto(x.kcal ?? 0, "kcal")} kcal` : "nada anotado"}`, onclick: acao(() => irPara(x.data)) },
-        h("span", {}, diaCurto(x.data, { weekday: "narrow" })), h("strong", {}, String(Number(x.data.slice(8)))), h("span", { className: "kcal" }, x.itens ? curto(x.kcal ?? 0, "kcal") : " "))))),
-      botao("›", () => irPara(somar(d.data, 7) > d.hoje ? d.hoje : somar(d.data, 7)), "leve", { ariaLabel: "Próxima semana", disabled: seguinte })),
-    h("dl", { className: "totais" }, ["kcal", "proteina", "gordura"].map((n) => total(n, true)), ["carboidrato", "fibra"].map((n) => total(n))),
-    h("div", { className: "acoes" }, botao(d.plano.desde ? "Mudar metas" : "Definir metas", formMetas), d.plano.nome && h("span", { className: "fraco pequeno" }, d.plano.nome)));
+      h("ol", {}, d.semana.map((x) => h("li", {}, h("button", { type: "button", disabled: x.data > d.hoje, className: x.itens ? "tem" : "", "aria-current": x.data === d.data ? "date" : null, ariaLabel: `${dia(x.data)}, ${x.itens ? plural(x.itens, "item anotado", "itens anotados") : "nada anotado"}`, onclick: acao(() => irPara(x.data)) },
+        h("span", {}, diaCurto(x.data, { weekday: "narrow" })), h("strong", {}, String(Number(x.data.slice(8)))))))),
+      botao("›", () => irPara(somar(d.data, 7) > d.hoje ? d.hoje : somar(d.data, 7)), "leve", { ariaLabel: "Próxima semana", disabled: d.semana[0].data > somar(d.hoje, -7) })));
 }
-const alvo = (m, n) => (m.minimo != null && m.maximo != null ? `${curto(m.minimo, n)} a ${curto(m.maximo, n)}` : m.minimo != null ? `mínimo ${curto(m.minimo, n)}` : `máximo ${curto(m.maximo, n)}`) + ` ${NUTRIENTES[n][1]}`;
 
 // --- o dia por refeição
+const repetir = (d, r) => async () => feito(await api("POST", "registro/repetir", { de: r.anterior.data, refeicao: r.refeicao, para: d.data }));
+const oAnterior = (r) => `${diaCurto(r.anterior.data, { day: "numeric", month: "numeric" })}: ${r.anterior.itens.join(", ")}`;
+
+/** O último almoço e o último jantar, a um toque, enquanto os deste dia estão vazios. */
+function repeticoes(d) {
+  const quais = d.refeicoes.filter((r) => ["almoço", "jantar"].includes(r.refeicao) && r.anterior);
+  return quais.length > 0 && h("ul", { className: "repetir" }, quais.map((r) => h("li", {}, botao([h("span", {}, `Repetir ${r.refeicao}`), h("span", { className: "fraco pequeno" }, oAnterior(r))], repetir(d, r), "toque", { title: r.anterior.itens.join(", ") }))));
+}
+
 function refeicoes(d) {
-  const colunas = ["kcal", "proteina", "gordura"];
-  const celula = (v, n, falta) => h("td", { title: v == null ? "O cadastro não tem esse valor" : null }, v == null ? "?" : (falta ? "≥\u202f" : "") + curto(v, n));
-  const semValor = Object.keys(d.total.faltam).length > 0;
   /** O que veio solto primeiro; depois, cada ficha aprovada com os alimentos dela. */
   const porFicha = (itens) => [...Map.groupBy(itens, (i) => i.ficha ?? 0)].sort(([a], [b]) => a - b).map(([id, xs]) => ({ ficha: d.fichas.find((f) => f.id === id), itens: xs }));
-  return h("section", { className: "dia-inteiro" }, h("table", { className: "tabela" }, h("caption", { className: "oculto" }, `O que você comeu em ${dia(d.data)}`),
-    h("thead", {}, h("tr", {}, h("th", {}, "Refeição"), h("th", {}, "kcal"), h("th", {}, "Proteína"), h("th", {}, "Gordura"))),
-    d.refeicoes.map((r) => h("tbody", {}, h("tr", { className: r.itens.length ? "titulo" : "titulo vazia" }, h("th", { scope: "rowgroup" }, maiuscula(r.refeicao), !r.itens.length && r.anterior && h("span", { className: "anterior pequeno" }, `Em ${dia(r.anterior.data).slice(0, 5)}: ${r.anterior.itens.join(", ")}`), r.metas.map((m) => h("span", { className: "pequeno " + (m.situacao === "passou" ? "aviso" : "fraco") }, ` ${NUTRIENTES[m.nutriente][0].toLowerCase()}: ${m.texto}`))),
-      r.itens.length ? colunas.map((n) => celula(r.total[n], n, r.total.faltam[n])) : h("td", { colSpan: 3 }, !r.anterior ? h("span", { className: "pequeno" }, "nada anotado") : botao("Repetir", async () => feito(await api("POST", "registro/repetir", { de: r.anterior.data, refeicao: r.refeicao, para: d.data })), "leve",
-        { title: r.anterior.itens.join(", "), ariaLabel: `Repetir ${r.refeicao} de ${dia(r.anterior.data)}: ${r.anterior.itens.join(", ")}` }))),
-      porFicha(r.itens).map(({ ficha, itens }) => [ficha && fichaAprovada(ficha, () => irPara(d.data)), itens.map((i) => h("tr", {}, h("td", {}, h("button", { type: "button", className: "nome", onclick: acao(() => editar(i)) }, i.nome), h("span", { className: "fraco pequeno" }, i.texto)), colunas.map((n) => celula(i[n], n, i.minimos.includes(n)))))])))),
-    semValor && h("p", { className: "fraco pequeno" }, "Alguns itens não têm todos os valores no cadastro. Onde falta, o total conta só o que existe e aparece como “pelo menos” ou “≥”. Dá para completar em Alimentos."));
+  return h("section", { className: "dia-inteiro", ariaLabel: `O que você comeu em ${dia(d.data)}` }, d.refeicoes.map((r) => h("section", { className: r.itens.length ? "" : "vazia" },
+    h("header", {}, h("h3", {}, maiuscula(r.refeicao)), !r.itens.length && (r.anterior ? [h("span", { className: "anterior pequeno" }, oAnterior(r)), botao("Repetir", repetir(d, r), "leve", { ariaLabel: `Repetir ${r.refeicao} de ${dia(r.anterior.data)}: ${r.anterior.itens.join(", ")}` })] : h("span", { className: "pequeno" }, "nada anotado"))),
+    porFicha(r.itens).map(({ ficha, itens }) => [ficha && fichaAprovada(ficha, () => irPara(d.data)), h("ul", {}, itens.map((i) => h("li", {}, h("button", { type: "button", className: "nome", onclick: acao(() => editar(i)) }, i.nome), h("span", { className: "fraco pequeno" }, i.texto))))]))));
 }
 
 async function editar(i) {
   const a = await ler("alimentos/" + encodeURIComponent(i.codigo)).catch(() => null);
   const medidas = a?.medidas.some((m) => m.nome === i.medida) ? opcoesDeMedida(a, i.medida) : [h("option", { value: i.medida }, i.medida), ...(a ? opcoesDeMedida(a) : [])];
-  abrir(h("h2", {}, i.nome), h("p", { className: "fraco" }, CAMPOS.nutrientes.map((n) => `${NUTRIENTES[n][0].toLowerCase()} ${comUnidade(i[n], n)}`).join(", ") + "."), h("form", { onsubmit: acao(async (e) => {
+  abrir(h("h2", {}, i.nome), h("form", { onsubmit: acao(async (e) => {
     const f = e.target.elements, q = lerNum(f.quantidade.value);
     if (!(q > 0)) throw new Error("Informe a quantidade em números.");
     await api("PATCH", `registro/${i.id}`, { quantidade: q, medida: f.medida.value, refeicao: f.refeicao.value, data: f.data.value });
@@ -128,27 +119,3 @@ async function editar(i) {
       }), a && botao("Ver alimento", () => verAlimento(i.codigo)), botao("Cancelar", fechar))));
 }
 
-// --- metas
-async function formMetas() {
-  const { atual, planos } = await ler("metas");
-  const valor = (r, n, lado) => { const m = atual.metas.find((x) => x.refeicao === r && x.nutriente === n); return m?.[lado] == null ? "" : num(m[lado]); };
-  const grade = (r) => h("table", { className: "tabela metas" }, h("thead", {}, h("tr", {}, h("th", {}, "Nutriente"), h("th", {}, "Mínimo"), h("th", {}, "Máximo"))), h("tbody", {}, CAMPOS.nutrientes.map((n) => h("tr", {}, h("th", { scope: "row" }, `${NUTRIENTES[n][0]} (${NUTRIENTES[n][1]})`),
-    ["minimo", "maximo"].map((lado) => h("td", {}, entrada(`${lado}:${r}:${n}`, valor(r, n, lado), { inputMode: "decimal", ariaLabel: `${NUTRIENTES[n][0]}, ${lado === "minimo" ? "mínimo" : "máximo"}, ${r || "dia inteiro"}` })))))));
-  const outros = planos.filter((p) => p.desde !== atual.desde);
-  abrir(h("h2", {}, "Metas"), h("p", { className: "fraco" }, "Preencha só o que quiser acompanhar. Mínimo é para alcançar; máximo é para não passar. Tudo em branco desliga as metas."), h("form", { onsubmit: acao(async (e) => {
-    const f = e.target.elements, metas = [];
-    for (const refeicao of ["", ...CAMPOS.tipos]) for (const nutriente of CAMPOS.nutrientes) {
-      const [minimo, maximo] = ["minimo", "maximo"].map((lado) => lerNum(f[`${lado}:${refeicao}:${nutriente}`].value));
-      if (Number.isNaN(minimo) || Number.isNaN(maximo)) throw new Error("As metas precisam ser números.");
-      if (minimo != null || maximo != null) metas.push({ refeicao, nutriente, minimo, maximo });
-    }
-    await api("PUT", "metas", { desde: f.desde.value, nome: f.nome.value, metas });
-    fechar(); await mostrar(registro); recado(metas.length ? "Metas salvas." : "Metas desligadas.");
-  }) }, h("div", { className: "campos" }, campo("Valem a partir de", entrada("desde", aberto ?? DIA, { type: "date", required: true })), campo("Nome do plano (opcional)", entrada("nome", atual.nome, { maxLength: 80 }))),
-    h("div", {}, h("h3", {}, "Dia inteiro"), grade("")),
-    h("details", { open: atual.metas.some((m) => m.refeicao) }, h("summary", {}, "Metas por refeição"), CAMPOS.tipos.map((t) => h("details", { open: atual.metas.some((m) => m.refeicao === t) }, h("summary", {}, maiuscula(t)), grade(t)))),
-    h("p", { className: "fraco pequeno" }, "Os dias anteriores continuam com as metas que valiam neles."),
-    h("div", { className: "acoes" }, h("button", { className: "principal" }, "Salvar metas"), botao("Cancelar", fechar))),
-  planos.length > 0 && h("details", {}, h("summary", {}, "Metas guardadas"), h("ul", { className: "linhas" }, [atual, ...outros].filter((p) => p.desde).map((p) => h("li", {}, h("span", { className: "cresce" }, `Desde ${dia(p.desde)}${p.nome ? `, ${p.nome}` : ""}`), h("span", { className: "fraco pequeno" }, p.metas.length ? plural(p.metas.length, "meta", "metas") : "desligadas"),
-    botao("Apagar", async () => { await api("DELETE", `metas/${p.desde}`); await mostrar(registro); await formMetas(); }, "leve"))))));
-}

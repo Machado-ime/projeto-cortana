@@ -11,11 +11,13 @@
 
 Existe uma cópia só dos dados. A tela e a Cortana usam a mesma API, então não há como divergirem. A Cortana não guarda nada.
 
-**O que sai do computador:** quando você escreve ou dita uma refeição dentro da Cortana, a frase e uma lista de até 120 alimentos vão para a Anthropic, para o Claude ler. A lista leva o nome, as medidas, como você costuma chamar cada um e se ele é seu ou você já comeu. As datas, os totais e as metas não vão.
+**O que sai do computador:** quando você escreve ou dita uma refeição dentro da Cortana, a frase e uma lista de até 120 alimentos vão para a Anthropic, para o Claude ler. A lista leva o nome, as medidas, como você costuma chamar cada um e se ele é seu ou você já comeu. As datas não vão.
 
 **Pedidos e respostas do agente** ficam guardados no banco, para treinar um modelo local depois. Saem em `agente.jsonl`, no **Baixar tudo**.
 
-**O registro guarda uma cópia dos valores.** Cada item anotado leva os nutrientes daquele momento. Se você corrigir um alimento depois, os dias antigos só mudam se você marcar "Corrigir também o que já anotei com ele".
+**O registro guarda uma cópia dos valores.** Cada item anotado leva o nome, a quantidade e o peso daquele momento. Mudar um alimento depois não muda os dias antigos.
+
+**Nutrientes e metas** saíram da tela e da Cortana em 29/12/2026. O que já estava guardado, e os valores da tabela TACO e do IBGE, continuam no banco e no **Baixar tudo**, para dar para voltar atrás.
 
 **Por que SQLite:** a tela e a Cortana podem gravar ao mesmo tempo. Com um CSV solto, uma gravação interrompida perderia dados. No SQLite, cada mudança entra inteira ou não entra.
 

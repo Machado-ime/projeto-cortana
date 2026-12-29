@@ -1,4 +1,7 @@
-"""Registro do que foi comido, alimentos com nutrientes e metas. Toda conta sai daqui, por código: valor que falta aparece como falta, nunca como zero."""
+"""Registro do que foi comido e alimentos.
+
+Desde 29/12/2026 a tela e a Cortana não mostram nutrientes nem metas, a pedido do Fernando. As contas e os valores
+guardados continuam aqui, para dar para voltar atrás: valor que falta aparece como falta, nunca como zero."""
 import json
 from datetime import date, datetime, time, timedelta
 
@@ -490,7 +493,7 @@ class Nutricao:
         return a
 
     def salvar_alimento(self, dados: dict, aid: int | None = None, corrigir: bool = False, origem: str = "navegador") -> dict:
-        """Alimento seu, com os valores do rótulo. Com corrigir=True, o que já foi anotado com ele também muda."""
+        """Alimento seu. Os valores do rótulo são opcionais. Com corrigir=True, o que já foi anotado com ele também muda."""
         with self.db.escrita() as c:
             atual = c.execute("SELECT * FROM alimentos WHERE id = ?", (aid,)).fetchone() if aid else None
             if aid and not atual:
@@ -499,8 +502,6 @@ class Nutricao:
             nome, marca = limpar(d["nome"]), limpar(d["marca"] or "")
             if not raizes(nome):
                 raise ErroRegra("Dê um nome ao alimento.")
-            if all(d[n] is None for n in NUTRIENTES):
-                raise ErroRegra("Informe pelo menos um valor do rótulo: calorias, proteína, gordura, carboidrato ou fibra.")
             chave = f"{normalizar(nome)}|{normalizar(marca)}"
             if c.execute("SELECT 1 FROM alimentos WHERE chave = ? AND arquivado = 0 AND id <> ?", (chave, aid or 0)).fetchone():
                 raise ErroRegra(f'Você já tem "{nome}"{f" ({marca})" if marca else ""}. Edite o que existe ou ponha a marca para diferenciar.', 409)

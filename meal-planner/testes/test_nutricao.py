@@ -227,10 +227,12 @@ def test_alimento_do_rotulo(nut):
     with pytest.raises(ErroRegra, match="já tem"):
         nut.salvar_alimento({**WHEY, "nome": "whey de Baunilha"})
     assert nut.salvar_alimento({**WHEY, "marca": "Outra"})["codigo"] == "meu:2"
-    for ruim in ({"nome": "Nada", "base": 100, "unidade": "g"}, {**WHEY, "nome": " "}, {**WHEY, "nome": "X y", "medidas": [{"nome": "g", "quantidade": 2}]}):
+    for ruim in ({**WHEY, "nome": " "}, {**WHEY, "nome": "X y", "medidas": [{"nome": "g", "quantidade": 2}]}):
         with pytest.raises(ErroRegra):
             nut.salvar_alimento(ruim)
     assert [x["codigo"] for x in nut.alimentos()] == ["meu:1", "meu:2"]
+    nada = nut.salvar_alimento({"nome": "Só o nome", "base": 100, "unidade": "g"})
+    assert nada["kcal"] is None and nut.registrar(None, [{"codigo": nada["codigo"], "quantidade": 50, "medida": "g"}])["itens"][0]["kcal"] is None
 
 
 def test_corrigir_rotulo_muda_o_que_ja_foi_anotado(nut):

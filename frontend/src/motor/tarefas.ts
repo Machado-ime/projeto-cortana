@@ -14,10 +14,8 @@ export type Vencimento = { numero: number; nome: string; data: string; repete: s
 export type Passo = { numero: number; titulo: string; projeto: string; tipo: string; estado: string; inicio: string | null; prazo: string | null; progresso: number; com?: string; contem?: true };
 export type Refeicoes = { falha: string } | {
   agora: string; hoje: { nome: string; itens: string[] }[]; planejadas: { dia: string; nome: string; prato: string }[];
-  /** `faltam`: algum item não tem o valor, então a soma é "pelo menos" isso. */
   /** A última vez de cada refeição ainda vazia hoje. O `codigo` grava a mesma coisa hoje. */
-  anteriores?: { nome: string; dia: string; itens: string[]; kcal: number; codigo: string }[];
-  total?: { kcal: number; proteina: number; faltam: boolean }; metas: { nutriente: string; texto: string; situacao: string }[];
+  anteriores?: { nome: string; dia: string; itens: string[]; codigo: string }[];
 };
 /** O que a Nutrição entendeu de uma frase, antes de gravar. Sem `codigo`, faltou dizer algo, e `notas` traz o quê. */
 export type Entendida = { codigo?: string; itens: string[]; notas: string[] };

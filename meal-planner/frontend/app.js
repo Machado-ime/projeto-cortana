@@ -1,6 +1,6 @@
 // As telas de planejamento, receitas, despensa e compras. Só mostra e envia: toda conta e toda regra ficam no servidor.
 import { ABAS, CAMPOS, HOJE, abrir, acao, api, atualizar, botao, cabeca, campo, confirmar, dia, diaCurto, entrada, fechar, h, ir, ler, lerNum, maiuscula, marca, mostrar, navegar, num, plural, qtd, reais, recado, seletor, somar, talvez } from "./base.js";
-import { alimentos, nutrientesDaReceita, quantia } from "./alimentos.js";
+import { alimentos, pesoDaReceita, quantia } from "./alimentos.js";
 import { adicionar, areaAlimentos, montar } from "./cartoes.js";
 import { foto } from "./fotos.js";
 import { registro } from "./registro.js";
@@ -68,8 +68,8 @@ function corpoReceita(r) {
     r.origem === "IA local" && h("p", { className: "fraco pequeno" }, "Receita escrita pela IA local. Confira tempos e ponto de cozimento, principalmente de carnes, e os rótulos, se tiver alergia.")];
 }
 async function verReceita(id, porcoes) {
-  const [item, r, nutrientes] = await Promise.all([ler(`alimentos/receita:${id}`), ler(`receitas/${id}` + (porcoes ? `?porcoes=${porcoes}` : "")), nutrientesDaReceita(id, () => verReceita(id, porcoes))]);
-  abrir(corpoReceita({ ...r, codigo: item.codigo, foto: item.foto }), nutrientes,
+  const [item, r, peso] = await Promise.all([ler(`alimentos/receita:${id}`), ler(`receitas/${id}` + (porcoes ? `?porcoes=${porcoes}` : "")), pesoDaReceita(id, () => verReceita(id, porcoes))]);
+  abrir(corpoReceita({ ...r, codigo: item.codigo, foto: item.foto }), peso,
     h("form", { onsubmit: acao(async (e) => { const n = lerNum(e.target.elements.porcoes.value); if (!(n > 0)) throw new Error("Informe as porções."); await verReceita(id, n); }) },
       h("div", { className: "acoes" }, campo("Ajustar porções", entrada("porcoes", num(r.porcoes), { inputMode: "decimal", size: 6 })), h("button", {}, "Recalcular"))),
     h("p", { className: "fraco pequeno" }, `Custo: ${custo(r.custo, true)}. ` + (r.usos.length ? `Usada ${plural(r.usos.length, "vez", "vezes")}, a última em ${dia(r.usos[0].data)}.` : "Nunca usada.")),

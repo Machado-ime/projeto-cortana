@@ -50,7 +50,7 @@ test("aprovar, fazer, mover, tirar; a tarefa da lista acompanha", async () => {
   const { r, feitos, pasta, dia, rodar } = await ligar();
   await r.propor({ dia: HOJE, itens: [{ titulo: "Outro nome", minutos: 60, tarefa: 3 }, { titulo: "Ler", minutos: 30 }] }, em(8));
   const [a, b] = r.ver(em(8))[0].blocos.filter((x) => x.tipo !== "compromisso");
-  await assert.rejects(r.agir(HOJE, "feito", { id: a.id }), /Aprove o plano antes/);
+  await assert.rejects(r.agir(HOJE, "feito", { id: a.id }, em(8)), /Aprove o plano antes/);
   await r.agir(HOJE, "aprovar", {}, em(8));
   await r.agir(HOJE, "feito", { id: a.id }, em(9)); await r.agir(HOJE, "feito", { id: a.id }, em(9));
   assert.deepEqual(feitos, ["concluir 3"]); // clique repetido não age duas vezes
