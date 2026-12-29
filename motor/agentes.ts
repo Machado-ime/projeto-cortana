@@ -109,8 +109,21 @@ export function areas(a: Momento): { id: string; nome: string; funcoes: Pronta[]
   ];
 }
 
+/** O código de cada setor. Em areas() ele é só "codigo"; aqui ganha o nome e a função do setor. */
+const CODIGO: Record<string, [string, string]> = {
+  conversa: ["Código da conversa", "Responde na hora o que é simples, segura as mudanças até o seu Aprovar e guarda as conversas."],
+  dia: ["Código do dia", "Cuida das tarefas, dos vencimentos e dos lembretes, e acha os horários livres."],
+  sistema: ["Código do sistema", "Mede o computador e confere quais aparelhos podem entrar."],
+  internet: ["Código da internet", "Busca as notícias nas fontes escolhidas e a previsão do tempo."],
+  agenda: ["Código da agenda", "Lê e muda a Google Agenda e lê o Gmail, que é só para leitura."],
+  nutricao: ["Código da nutrição", "Guarda as fichas, os alimentos, as receitas, o cardápio e a despensa."],
+  projetos: ["Código dos projetos", "Lê e muda o OpenProject, e o liga e desliga."],
+  saude: ["Código da saúde", "Recebe as medidas do relógio, compara com o seu costume e mostra os exames."],
+};
+const doSetor = (area: string) => `codigo-${area}`;
+
 export function montarMapa(a: Momento): Mapa {
-  const pronto = areas(a).map((r) => ({ ...r, funcoes: r.funcoes.map(({ ferramentas: _, ...f }): Funcao => ({ situacao: "ativo", como: "Funcionando.", ...f })) }));
+  const pronto = areas(a).map((r) => ({ ...r, funcoes: r.funcoes.map(({ ferramentas: _, ...f }): Funcao => ({ situacao: "ativo", como: "Funcionando.", ...f, quem: f.quem.map((q) => (q === "codigo" ? doSetor(r.id) : q)) })) }));
   const n = a.nutricao;
   const claude = (modelo: string) => (modelo === a.modelo ? "claude" : "claude-nutricao");
   const nuvem = (id: string, modelo: string): Cerebro => ({ id, nome: nomeDoModelo(modelo), onde: "nuvem", situacao: "ativo", como: "Em uso, pelo login do seu plano.", faz: "Modelo de linguagem da Anthropic. Roda na nuvem e gasta do limite do seu plano." });
@@ -127,15 +140,20 @@ export function montarMapa(a: Momento): Mapa {
       como: "Baixado neste computador, mas desligado e sem nenhuma função." } as Cerebro] : []),
   ];
   const deNutricao: Pick<Executor, "situacao" | "como"> = n ? { situacao: "ativo", como: "Trabalha quando você conta o que comeu." } : { situacao: "parado", como: n === false ? "A Nutrição não respondeu agora." : "A Nutrição não está instalada." };
+  // Um executor de código por setor que tem código. A Cortana só se liga aos que ela pode chamar.
+  const codigos = pronto.filter((r) => r.funcoes.some((f) => f.quem.includes(doSetor(r.id)))).map((r) => {
+    const [nome, faz] = CODIGO[r.id] ?? [`Código: ${r.nome}`, "Programas com regras exatas, sem IA."];
+    const estado: Pick<Executor, "situacao" | "como"> = r.id === "nutricao" && !n ? { situacao: "parado", como: deNutricao.como } : { situacao: "ativo", como: "Programas com regras exatas. Não gastam o plano." };
+    return { pedem: r.funcoes.some((f) => f.quem.includes(doSetor(r.id)) && (f.pede || f.quem.includes("cortana"))), executor: { id: doSetor(r.id), nome, tipo: "codigo", cerebros: [], chama: [], faz, ...estado } as Executor };
+  });
   const executores: Executor[] = [
-    { id: "cortana", nome: "Cortana", tipo: "agente", cerebros: ["claude"], chama: ["pesquisa", "nutricao", "codigo"], situacao: "ativo", como: "Trabalha quando você fala com ela e no resumo da manhã.",
+    { id: "cortana", nome: "Cortana", tipo: "agente", cerebros: ["claude"], chama: ["pesquisa", "nutricao", ...codigos.filter((c) => c.pedem).map((c) => c.executor.id)], situacao: "ativo", como: "Trabalha quando você fala com ela e no resumo da manhã.",
       faz: "A agente principal. Entende o pedido, decide o que usar e responde. Não tem terminal, navegador nem acesso livre aos arquivos." },
     { id: "pesquisa", nome: "Pesquisa", tipo: "agente", cerebros: ["claude"], chama: [], situacao: "ativo", como: "Trabalha quando a Cortana manda uma pergunta.",
       faz: "Um Claude separado, que só busca e lê páginas. Recebe apenas a pergunta: não vê a conversa, a agenda nem o seu perfil." },
     { id: "nutricao", nome: "Nutrição", tipo: "agente", cerebros: [claude(a.modeloDaNutricao)], chama: [], ...deNutricao,
       faz: "Um Claude separado, sem ferramentas e em esforço baixo. Recebe só a frase e a lista de alimentos." },
-    { id: "codigo", nome: "Código", tipo: "codigo", cerebros: [], chama: [], situacao: "ativo", como: "Sempre ligado, sem gastar o plano.",
-      faz: "Programas com regras exatas, sem IA. Leem, calculam, gravam e conferem. É quem executa quase tudo o que a Cortana pede." },
+    ...codigos.map((c) => c.executor),
     { id: "voz", nome: "Voz", tipo: "voz", cerebros: ["parakeet", "whisper", "kokoro", "chamado"], chama: [], situacao: voz.parakeet || voz.whisper || voz.falaInstalada || voz.chamado ? "ativo" : "parado", como: "Trabalha com a escuta, o microfone ou a voz ligados.",
       faz: "Modelos de IA que só ouvem e falam, neste computador. Não entendem o pedido nem decidem: quem faz isso é a Cortana." },
   ];

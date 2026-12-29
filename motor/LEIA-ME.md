@@ -77,7 +77,7 @@ Concluir uma tarefa em qualquer lugar marca o item dela no plano e tira o lembre
 
 `/motor/agentes` devolve o mapa que o HUD desenha: as funções, quem faz cada uma (um agente, os modelos de voz ou código sem IA) e o cérebro de cada agente (`agentes.ts`). Os nomes dos modelos vêm das mesmas constantes que o motor usa, e a situação é conferida na hora: Gmail, agenda, Nutrição, OpenProject, relógio e arquivos dos modelos locais. Não usa IA nem leva dados pessoais.
 
-**Função nova:** ponha em `areas()`, com o nome da ferramenta em `ferramentas`. O teste falha se alguma ferramenta ficar de fora. Agente novo entra em `executores`; o lugar dele no desenho fica em `frontend/src/motor/agentes.ts`.
+**Função nova:** ponha em `areas()`, com o nome da ferramenta em `ferramentas`. O teste falha se alguma ferramenta ficar de fora. Agente novo entra em `executores`. O lugar de cada um no mapa redondo é calculado em `frontend/src/motor/agentes.ts`: um setor para cada área, com quem trabalha nele perto do centro. Em `areas()`, quem faz sem IA é `"codigo"`; o mapa troca pelo código daquele setor, com o nome e a função de `CODIGO`. Área nova precisa de uma linha lá.
 
 ## Nutrição na tela
 

@@ -1,8 +1,9 @@
-// OS AGENTES NO CENTRO DA TELA: um grafo com as funções da Cortana, quem faz cada uma e com que cérebro.
+// OS AGENTES NO CENTRO DA TELA: um mapa redondo, com a Cortana no meio e um setor para cada área. Dá para andar por ele,
+// aproximar e escolher um item para ver os detalhes.
 // Lê do motor (motor/agentes.ts), que confere a situação na hora. Só mostra: nada muda daqui.
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { acesos, acesosDoTipo, cerebrosDa, curva, desenhar, fios, funcoesDe, NOME_DO_TIPO, tipoDa, type Mapa, type Situacao, type Tipo } from "../motor/agentes";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { acesos, acesosDoTipo, aproximar, cerebrosDa, dentroDoMapa, desenhar, funcoesDe, inteiro, NOME_DO_TIPO, noSetor, tipoDa, type Camera, type Mapa, type No2D, type Situacao, type Tipo } from "../motor/agentes";
 import { buscar, type Cortana } from "../usarCortana";
 
 function usarMapa({ conexao, conversa }: Cortana) {
@@ -20,29 +21,32 @@ function usarMapa({ conexao, conversa }: Cortana) {
 
 const TIPOS: Tipo[] = ["agente", "voz", "codigo"];
 const PALAVRA: Record<Situacao, string> = { ativo: "", aviso: "Atenção: ", parado: "Parado: " };
+const LEGIVEL = 0.6; // abaixo deste tamanho, o nome das funções não se lê: ficam só os pontos, e o toque leva ao setor
 const lista = (nomes: string[]) => nomes.join(", ").replace(/, ([^,]*)$/, " e $1");
 
-/** O que se sabe do item escolhido, em poucas linhas. */
-function Detalhe({ mapa, id }: { mapa: Mapa; id: string }) {
-  const nome = (x: string) => [...mapa.executores, ...mapa.cerebros].find((n) => n.id === x)?.nome ?? x;
-  const f = funcoesDe(mapa).find((x) => x.id === id), e = mapa.executores.find((x) => x.id === id), c = mapa.cerebros.find((x) => x.id === id), no = f ?? e ?? c;
-  if (!no) return null;
-  const cerebros = f ? cerebrosDa(mapa, f) : e?.cerebros ?? [], donos = c ? mapa.executores.filter((x) => x.cerebros.includes(id)) : [];
-  const partes: [string, string][] = [
-    ...(f ? [["Quem faz", lista(f.quem.map(nome))] as [string, string]] : []),
-    ...(c ? [["Cérebro de", donos.length ? lista(donos.map((d) => d.nome)) : "ninguém"] as [string, string], ["Onde roda", c.onde === "nuvem" ? "na nuvem" : "neste computador"] as [string, string]]
-      : [["Cérebro", cerebros.length ? lista(cerebros.map(nome)) : "nenhum, é código"] as [string, string]]),
-    ...(f?.pede ? [["Quem pede", "a Cortana, pela conversa"] as [string, string]] : []),
-    ...(f?.aprova ? [["Mudanças", "na conversa, esperam o seu Aprovar"] as [string, string]] : []),
-    ...(e ? [["Participa de", `${funcoesDe(mapa).filter((x) => x.quem.includes(id)).length} funções`.replace(/^1 funções/, "1 função")] as [string, string]] : []),
+/** O que se sabe do item escolhido: nome, função e cérebro primeiro. */
+function Detalhe({ mapa, no, aoEscolher, aoFechar }: { mapa: Mapa; no: No2D; aoEscolher: (id: string) => void; aoFechar: () => void }) {
+  const id = no.item, nome = (x: string) => [...mapa.executores, ...mapa.cerebros].find((n) => n.id === x)?.nome ?? x;
+  const f = funcoesDe(mapa).find((x) => x.id === id), e = mapa.executores.find((x) => x.id === id), c = mapa.cerebros.find((x) => x.id === id), item = f ?? e ?? c;
+  if (!item) return null;
+  const cerebros = f ? cerebrosDa(mapa, f) : e?.cerebros ?? [], setor = mapa.areas.find((a) => a.id === no.setor);
+  const faz = e ? (no.especie === "centro" ? mapa.areas : setor ? [setor] : []).flatMap((a) => a.funcoes).filter((x) => x.quem.includes(id)) : [];
+  const partes: [string, ReactNode][] = [
+    ["Nome", <b key="n">{item.nome}</b>],
+    ["Função", item.faz],
+    ...(c ? [["Cérebro de", lista(mapa.executores.filter((x) => x.cerebros.includes(id)).map((x) => x.nome)) || "ninguém ainda"], ["Onde roda", c.onde === "nuvem" ? "Na nuvem" : "Neste computador"]] as [string, ReactNode][]
+      : [["Cérebro", cerebros.length ? cerebros.map((x) => <button key={x} type="button" className="ir" onClick={() => aoEscolher(x)}>{nome(x)}</button>) : "Nenhum, é código sem IA"]] as [string, ReactNode][]),
+    ...(f ? [["Quem faz", lista(f.quem.map(nome))]] as [string, ReactNode][] : []),
+    ...(faz.length ? [[setor ? `Em ${setor.nome}` : "Participa de", setor ? lista(faz.map((x) => x.nome)) : `${faz.length} funções`]] as [string, ReactNode][] : []),
+    ...(f?.pede ? [["Quem pede", "A Cortana, pela conversa"]] as [string, ReactNode][] : []),
+    ...(f?.aprova ? [["Mudanças", "Na conversa, esperam o seu Aprovar"]] as [string, ReactNode][] : []),
+    ["Agora", <span key="s" className={item.situacao === "ativo" ? undefined : "alerta"}>{PALAVRA[item.situacao]}{item.como}</span>],
   ];
   return (
-    <>
-      <h3>{no.nome} <small>{f ? "Função" : e ? NOME_DO_TIPO[e.tipo] : "Cérebro"}</small></h3>
-      <p>{no.faz}</p>
-      <p className="partes">{partes.map(([a, b]) => <span key={a}><small>{a}:</small> {b}</span>)}</p>
-      <p className={no.situacao === "ativo" ? "fraco" : "alerta"}>{PALAVRA[no.situacao]}{no.como}</p>
-    </>
+    <aside className={`ficha-do-no t-${e?.tipo ?? (f ? tipoDa(mapa, f) : "agente")}`} aria-live="polite" aria-label="Detalhes">
+      <header><small>{f ? "Função" : e ? NOME_DO_TIPO[e.tipo] : "Cérebro"}</small><button type="button" className="discreto" onClick={aoFechar}>Fechar detalhes</button></header>
+      <dl>{partes.map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>
+    </aside>
   );
 }
 
@@ -51,93 +55,168 @@ export function Agentes({ cortana, esfera, estado, aoFechar }: { cortana: Cortan
   const [escolhido, setEscolhido] = useState<string>();
   const [tipo, setTipo] = useState<Tipo>();
   const [passando, setPassando] = useState<string>(); // o mouse em cima mostra as ligações sem escolher
+  const [camera, setCamera] = useState<Camera>(); // sem câmera, o mapa inteiro, no tamanho da tela
+  const [voando, setVoando] = useState(false); // só os saltos são animados; arrastar segue o dedo
+  const [tela, setTela] = useState({ largura: 0, altura: 0 });
   const quadro = useRef<HTMLDivElement>(null);
-  const [medida, setMedida] = useState({ largura: 0, altura: 0 });
-  const pronto = !!mapa;
+  const dedos = useRef(new Map<number, { x: number; y: number }>());
+  const arrastou = useRef(false);
+  const d = useMemo(() => (mapa ? desenhar(mapa) : undefined), [mapa]);
+  const pronto = !!d;
   useLayoutEffect(() => {
     const q = quadro.current;
     if (!q) return;
-    const medir = () => setMedida({ largura: q.clientWidth, altura: q.clientHeight });
+    const medir = () => setTela({ largura: q.clientWidth, altura: q.clientHeight });
     const olho = new ResizeObserver(medir);
     olho.observe(q);
     medir();
     return () => olho.disconnect();
   }, [pronto]);
   useEffect(() => {
-    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") { setEscolhido(undefined); setTipo(undefined); } };
+    const tecla = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape") { setEscolhido(undefined); setTipo(undefined); } };
     document.addEventListener("keydown", tecla);
     return () => document.removeEventListener("keydown", tecla);
   }, []);
-  const d = useMemo(() => (mapa && medida.largura ? desenhar(mapa, medida.largura, medida.altura - 4, matchMedia("(pointer: coarse)").matches ? 38 : 22) : undefined), [mapa, medida]);
-  const ligacoes = useMemo(() => (mapa ? fios(mapa) : []), [mapa]);
-  const foco = passando ?? escolhido;
-  const luz = useMemo(() => (!mapa ? undefined : foco ? acesos(mapa, foco) : tipo ? acesosDoTipo(mapa, tipo) : undefined), [mapa, foco, tipo]);
-  const apagado = (id: string) => (luz && !luz.has(id) ? " apagado" : "");
-  const no = (id: string, classe: string, conteudo: ReactNode, rotulo: string) => {
-    const l = d?.lugares.get(id);
-    if (!l) return null;
-    const estilo: CSSProperties = { left: l.x, top: l.y - l.altura / 2, width: l.largura, height: l.altura };
-    return (
-      <button key={id} type="button" className={`no ${classe}${apagado(id)}`} style={estilo} aria-pressed={escolhido === id} aria-label={rotulo}
-        onPointerEnter={(e) => { if (e.pointerType === "mouse") setPassando(id); }} onPointerLeave={() => setPassando(undefined)}
-        onClick={() => { setTipo(undefined); setEscolhido(escolhido === id ? undefined : id); }}>{conteudo}</button>
-    );
+  const tudo = d && tela.largura ? inteiro(d, tela) : undefined, agora = camera && d ? dentroDoMapa(camera, d, tela) : tudo;
+  /** Muda a câmera a partir de onde ela está. */
+  const mover = useCallback((muda: (c: Camera) => Camera, voo = false) => {
+    if (!d || !tela.largura) return;
+    setVoando(voo);
+    setCamera((c) => dentroDoMapa(muda(c ? dentroDoMapa(c, d, tela) : inteiro(d, tela)), d, tela));
+  }, [d, tela]);
+  // A roda do mouse aproxima. Precisa ser ouvida direto, para a página não rolar junto.
+  useEffect(() => {
+    const q = quadro.current;
+    if (!q || !d) return;
+    const roda = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = q.getBoundingClientRect(), passo = Math.max(-120, Math.min(120, e.deltaY * (e.deltaMode ? 30 : 1)));
+      mover((c) => aproximar(c, Math.exp(-passo * 0.002), e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2, d, tela));
+    };
+    q.addEventListener("wheel", roda, { passive: false });
+    return () => q.removeEventListener("wheel", roda);
+  }, [d, mover, tela]);
+
+  const desceu = (e: PointerEvent) => {
+    if (e.button) return;
+    if (!dedos.current.size) arrastou.current = false;
+    dedos.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
   };
+  const moveu = (e: PointerEvent<HTMLDivElement>) => {
+    const antes = dedos.current.get(e.pointerId);
+    if (!antes || !d) return;
+    const dx = e.clientX - antes.x, dy = e.clientY - antes.y, outro = [...dedos.current].find(([id]) => id !== e.pointerId)?.[1];
+    if (!arrastou.current && !outro && Math.hypot(dx, dy) < 6) return; // a mão treme: ainda é um clique
+    if (!arrastou.current) { arrastou.current = true; setPassando(undefined); }
+    for (const id of dedos.current.keys()) if (!e.currentTarget.hasPointerCapture(id)) e.currentTarget.setPointerCapture(id);
+    dedos.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!outro) { mover((c) => ({ ...c, x: c.x - dx / c.escala, y: c.y - dy / c.escala })); return; }
+    const r = e.currentTarget.getBoundingClientRect(), vezes = Math.hypot(e.clientX - outro.x, e.clientY - outro.y) / Math.max(1, Math.hypot(antes.x - outro.x, antes.y - outro.y));
+    const px = (e.clientX + outro.x) / 2 - r.left - r.width / 2, py = (e.clientY + outro.y) / 2 - r.top - r.height / 2;
+    mover((c) => aproximar({ ...c, x: c.x - dx / 2 / c.escala, y: c.y - dy / 2 / c.escala }, vezes, px, py, d, tela));
+  };
+  const subiu = (e: PointerEvent) => { dedos.current.delete(e.pointerId); };
+  const irAoSetor = (id: string) => { if (d) mover(() => noSetor(d, id, tela), true); };
+  const teclas = (e: KeyboardEvent) => {
+    const passo = 90, lado = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (lado) mover((c) => ({ ...c, x: c.x + (lado[0] * passo) / c.escala, y: c.y + (lado[1] * passo) / c.escala }), true);
+    else if (e.key === "+" || e.key === "=") mover((c) => ({ ...c, escala: c.escala * 1.4 }), true);
+    else if (e.key === "-") mover((c) => ({ ...c, escala: c.escala / 1.4 }), true);
+    else if (e.key === "0") { setVoando(true); setCamera(undefined); }
+    else return;
+    e.preventDefault();
+  };
+  const embaixo = matchMedia("(max-width: 760px)").matches; // no telefone, os detalhes ficam embaixo do mapa, e não sobre ele
+  /** Traz o item para o meio da parte livre: no computador, os detalhes cobrem 370 pontos à esquerda. */
+  const mostrar = (n: No2D) => mover((c) => { const escala = Math.max(c.escala, 0.85); return { x: n.x - (embaixo ? 0 : 185 / escala), y: n.y, escala }; }, true);
+  const escolher = (id: string, trazer = false) => {
+    const n = d?.nos.find((x) => x.id === id);
+    if (!n || !agora) return;
+    setTipo(undefined);
+    if (escolhido === id) { setEscolhido(undefined); return; }
+    setEscolhido(id);
+    // O item não pode ficar atrás dos detalhes, no canto de baixo à esquerda.
+    const px = (n.x - agora.x) * agora.escala + tela.largura / 2, py = (n.y - agora.y) * agora.escala + tela.altura / 2;
+    if (trazer || embaixo || (px < 390 && py > tela.altura - 380)) mostrar(n);
+  };
+
+  const foco = escolhido ?? passando;
+  const luz = useMemo(() => (!mapa || !d ? undefined : foco ? acesos(mapa, d, foco) : tipo ? acesosDoTipo(mapa, d, tipo) : undefined), [mapa, d, foco, tipo]);
+  const longe = !!agora && agora.escala < LEGIVEL;
   const nomeDo = (id: string) => mapa?.cerebros.find((c) => c.id === id)?.nome ?? id;
+  const conteudo = (n: No2D): { classe: string; dentro: ReactNode; rotulo: string } => {
+    const f = funcoesDe(mapa!).find((x) => x.id === n.item), e = mapa!.executores.find((x) => x.id === n.item), c = mapa!.cerebros.find((x) => x.id === n.item);
+    const parado = (f ?? e ?? c)?.situacao === "parado" ? ", parado" : "";
+    if (f) return { classe: `funcao t-${tipoDa(mapa!, f)} ${f.situacao}`, dentro: <><i aria-hidden="true" /><span>{f.nome.replace("e-mail", "e\u2011mail")}</span></>, rotulo: `Função ${f.nome}, ${NOME_DO_TIPO[tipoDa(mapa!, f)]}${f.situacao === "aviso" ? ", com um aviso" : parado}` };
+    if (c) return { classe: `cerebro ${c.situacao}${n.setor ? "" : " da-nuvem"}`, dentro: <span>{c.nome}</span>, rotulo: `Cérebro ${c.nome}${parado}` };
+    const cerebro = e!.tipo === "voz" ? `${e!.cerebros.length} modelos locais` : e!.cerebros.map(nomeDo).join(", ") || "sem IA";
+    return { classe: `${n.especie} t-${e!.tipo} ${e!.situacao}`, dentro: <>{n.especie === "centro" && esfera}<span>{longe && e!.tipo === "codigo" ? "Código" : e!.nome}{n.especie === "quem" && <small>{cerebro}{parado}</small>}</span></>,
+      rotulo: `${e!.nome}, ${NOME_DO_TIPO[e!.tipo]}, ${cerebro}${parado}` };
+  };
   const quantas = (t: Tipo) => (mapa ? funcoesDe(mapa).filter((f) => tipoDa(mapa, f) === t).length : 0);
-  const agentes = mapa?.executores.filter((e) => e.tipo === "agente") ?? [], parados = agentes.filter((e) => e.situacao === "parado").length;
-  const noGrafo = d && !d.estreito;
-  const filtros = mapa && (
-    <div className="filtros" role="group" aria-label="Destacar no grafo">
-      {TIPOS.map((t) => (
-        <button key={t} type="button" className={`discreto t-${t}`} aria-pressed={tipo === t} onClick={() => { setEscolhido(undefined); setTipo(tipo === t ? undefined : t); }}>
-          <i aria-hidden="true" />{t === "agente" ? "Agentes" : t === "voz" ? "Voz" : "Código, sem IA"} <small>{quantas(t)}</small>
-        </button>
-      ))}
-    </div>
-  );
+  const no = d?.nos.find((n) => n.id === escolhido);
   return (
     <section className="agentes" aria-label="Agentes">
       <header>
-        {!noGrafo && esfera}
         <div><h2>Agentes</h2><div className="estado">{estado}</div></div>
-        {noGrafo && filtros}
         <button type="button" className="discreto" onClick={aoFechar}>Fechar</button>
       </header>
       {cortana.conversa.pedidos.length > 0 && <p className="espera">Há um pedido esperando a sua aprovação na conversa. <button type="button" className="discreto" onClick={aoFechar}>Ver</button></p>}
       {falha && <p className="alerta" role="alert">{falha} <button type="button" className="discreto" onClick={ler}>Tentar de novo</button></p>}
-      {!mapa && !falha && <p role="status">Montando o grafo.</p>}
-      {mapa && (
+      {!mapa && !falha && <p role="status">Montando o mapa.</p>}
+      {mapa && d && (
         <>
-          {!noGrafo && filtros}
-          <div className="quadro" ref={quadro} tabIndex={0} aria-label="Grafo">
-            {d && (
-              <div className={d.estreito ? "grafo estreito" : "grafo"} style={{ height: d.altura }}>
-                <svg width={d.largura} height={d.altura} aria-hidden="true">
-                  {ligacoes.map((f) => {
-                    const a = d.lugares.get(f.de), b = d.lugares.get(f.para);
-                    if (!a || !b || (d.estreito && mapa.cerebros.some((c) => c.id === f.de))) return null;
-                    return <path key={`${f.de}-${f.para}`} d={curva(a, b, d.altura)} className={`t-${f.tipo}${f.parado ? " parado" : ""}${luz ? (luz.has(f.de) && luz.has(f.para) && (!foco || f.de === foco || f.para === foco || !mapa.executores.some((e) => e.id === foco)) ? " aceso" : " apagado") : ""}`} />;
-                  })}
-                </svg>
-                {d.titulos.map((t) => <h3 key={t.id} className={t.lado} style={{ left: t.x, top: t.y, width: t.largura }}>{t.nome}</h3>)}
-                {mapa.executores.map((e) => no(e.id, `quem t-${e.tipo} ${e.situacao}${e.id === "cortana" && noGrafo ? " bola" : ""}`,
-                  <>{e.id === "cortana" && noGrafo && esfera}<span>{e.nome}{(d.estreito || e.situacao === "parado") && <small>{d.estreito ? (e.tipo === "voz" ? `${e.cerebros.length} modelos locais` : e.cerebros.map(nomeDo).join(", ") || "sem IA") + (e.situacao === "parado" ? ", parado" : "") : "parado"}</small>}</span></>,
-                  `${e.nome}, ${NOME_DO_TIPO[e.tipo]}${e.situacao === "parado" ? ", parado" : ""}`))}
-                {mapa.cerebros.map((c) => (d.estreito && mapa.executores.some((e) => e.cerebros.includes(c.id)) ? null
-                  : no(c.id, `cerebro ${c.situacao}`, <span>{c.nome}{d.estreito && <small>sem função</small>}</span>, `Cérebro ${c.nome}${c.situacao === "parado" ? ", parado" : ""}`)))}
-                {funcoesDe(mapa).map((f) => { const t = tipoDa(mapa, f); return no(f.id, `funcao t-${t} ${f.situacao} ${d.lugares.get(f.id)?.lado ?? ""}`, <><i aria-hidden="true" /><span>{f.nome}</span></>,
-                  `${f.nome}, ${NOME_DO_TIPO[t]}${f.situacao === "ativo" ? "" : f.situacao === "aviso" ? ", com um aviso" : ", parada"}`); })}
-              </div>
-            )}
+          <div className="filtros" role="group" aria-label="Destacar no mapa">
+            {TIPOS.map((t) => (
+              <button key={t} type="button" className={`discreto t-${t}`} aria-pressed={tipo === t} onClick={() => { setEscolhido(undefined); setTipo(tipo === t ? undefined : t); }}>
+                <i aria-hidden="true" />{t === "agente" ? "Agentes" : t === "voz" ? "Voz" : "Código, sem IA"} <small>{quantas(t)}</small>
+              </button>
+            ))}
           </div>
-          <div className="ficha-do-no" aria-live="polite">
-            {foco ? <Detalhe mapa={mapa} id={foco} /> : (
-              <>
-                <h3>{funcoesDe(mapa).length} funções, {agentes.length} agentes <small>{parados ? `${agentes.length - parados} trabalhando e ${parados} parado${parados > 1 ? "s" : ""}` : "todos trabalhando"}</small></h3>
-                <p>As linhas ligam cada função a quem a faz, e cada agente ao seu cérebro, que é o modelo de IA. O que está tracejado existe, mas está parado. Escolha um item para ver os detalhes.</p>
-              </>
-            )}
+          <div className="palco-do-mapa">
+            <div className="quadro" ref={quadro} tabIndex={0} role="group" aria-label="Mapa. Arraste para andar; as setas também andam, e mais e menos aproximam e afastam."
+              onPointerDown={desceu} onPointerMove={moveu} onPointerUp={subiu} onPointerCancel={subiu} onPointerLeave={(e) => { if (!arrastou.current) subiu(e); }} onKeyDown={teclas}
+              onScroll={(e) => { e.currentTarget.scrollTo(0, 0); }}
+              onClickCapture={(e) => { if (arrastou.current) { e.stopPropagation(); e.preventDefault(); arrastou.current = false; } }}>
+              {agora && (
+                <div className={`mapa${longe ? " longe" : ""}${voando ? " voando" : ""}`} style={{ transform: `scale(${agora.escala}) translate(${-agora.x}px, ${-agora.y}px)` }}>
+                  <svg width="1" height="1">
+                    {d.setores.map((s) => {
+                      const letra = Math.min(58, Math.max(26, 13 / agora.escala), (s.arco * 0.92) / (s.nome.length * 0.56));
+                      return (
+                        <g key={s.id} className={`setor${luz && !d.nos.some((n) => n.setor === s.id && luz.has(n.id)) ? " apagado" : ""}`} role="button" tabIndex={0} aria-label={`Ir ao setor ${s.nome}`}
+                          onClick={() => irAoSetor(s.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); irAoSetor(s.id); } }}>
+                          <path d={s.fundo} />
+                          <path id={`arco-${s.id}`} className="arco" d={s.borda} />
+                          <text style={{ fontSize: letra }}><textPath href={`#arco-${s.id}`} startOffset="50%" textAnchor="middle">{s.nome}</textPath></text>
+                        </g>
+                      );
+                    })}
+                    <g className="ligacoes" aria-hidden="true">
+                      {d.ligacoes.map((l) => {
+                        const acesa = !!luz && luz.has(l.de) && luz.has(l.para);
+                        return l.longe && !acesa ? null : <path key={`${l.de}-${l.para}`} d={l.d} className={`t-${l.tipo}${l.parado ? " parado" : ""}${luz ? (acesa ? " aceso" : " apagado") : ""}`} />;
+                      })}
+                    </g>
+                  </svg>
+                  {d.nos.map((n) => {
+                    const { classe, dentro, rotulo } = conteudo(n);
+                    return (
+                      <button key={n.id} type="button" className={`no ${classe}${luz && !luz.has(n.id) ? " apagado" : ""}`} style={{ left: n.x - n.largura / 2, top: n.y - n.altura / 2, width: n.largura, height: n.altura }}
+                        aria-pressed={escolhido === n.id} aria-label={rotulo} onClick={() => escolher(n.id)}
+                        onPointerEnter={(e) => { if (e.pointerType === "mouse" && !arrastou.current) setPassando(n.id); }} onPointerLeave={() => setPassando(undefined)}
+                        onFocus={(e) => { if (e.currentTarget.matches(":focus-visible")) mostrar(n); }}>{dentro}</button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+            <div className="lentes" role="group" aria-label="Tamanho do mapa">
+              <button type="button" className="discreto" aria-label="Aproximar" onClick={() => mover((c) => ({ ...c, escala: c.escala * 1.5 }), true)}>+</button>
+              <button type="button" className="discreto" aria-label="Afastar" onClick={() => mover((c) => ({ ...c, escala: c.escala / 1.5 }), true)}>−</button>
+              <button type="button" className="discreto" onClick={() => { setVoando(true); setCamera(undefined); }}>Ver tudo</button>
+            </div>
+            {no ? <Detalhe mapa={mapa} no={no} aoEscolher={(id) => escolher(id, true)} aoFechar={() => setEscolhido(undefined)} /> : !camera && <p className="dica-do-mapa">Arraste para andar. Toque em um setor para chegar perto e em um item para ver os detalhes.</p>}
           </div>
         </>
       )}

@@ -5,7 +5,6 @@
 .agentes .t-voz { --cor: var(--da-voz); }
 .agentes .t-codigo { --cor: var(--do-codigo); }
 .agentes .filtros { display: flex; flex-wrap: wrap; gap: 8px; }
-.agentes header > .filtros { flex: none; margin-right: 8px; }
 .agentes .filtros .discreto { display: flex; align-items: center; gap: 7px; border-color: var(--linha); }
 .agentes .filtros [aria-pressed="true"] { border-color: var(--cor); background: rgba(20, 58, 108, 0.5); color: #fff; }
 .agentes .filtros small { color: var(--texto-fraco); font-size: 12px; }
@@ -13,49 +12,81 @@
 .agentes .t-agente > i { border-radius: 50%; }
 .agentes .t-voz > i { rotate: 45deg; }
 
-.quadro { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--linha) transparent; overscroll-behavior: contain; mask-image: linear-gradient(#000 calc(100% - 16px), transparent); }
-.grafo { position: relative; }
-.grafo svg { position: absolute; inset: 0; }
-.grafo path { fill: none; stroke: var(--cor); stroke-width: 1; opacity: 0.34; transition: opacity 0.2s; }
-.grafo path.t-agente { opacity: 0.6; }
-.grafo path.parado { stroke-dasharray: 3 4; }
-.grafo path.apagado { opacity: 0.06; }
-.grafo path.aceso { opacity: 1; stroke-width: 1.5; }
-.grafo h3 { position: absolute; translate: 0 -50%; margin: 0; padding: 0 4px; font-size: 13px; font-weight: 400; line-height: 1.2; color: var(--ciano); pointer-events: none; }
-.grafo h3.esquerda { text-align: right; }
 
-.no { position: absolute; display: flex; align-items: center; gap: 6px; padding: 0 5px; border: 1px solid transparent; border-radius: 4px; background: none; font-size: 13px; line-height: 1.15; cursor: pointer; transition: opacity 0.2s; }
-.no span { min-width: 0; }
-.no small { display: block; color: var(--texto-fraco); font-size: 11.5px; }
-.no.apagado { opacity: 0.3; }
-.no:hover, .no[aria-pressed="true"] { border-color: var(--linha-forte); background: #0b2242; }
-.no[aria-pressed="true"] { border-color: var(--cor, var(--ciano)); color: #fff; }
-.funcao { text-align: left; }
-.funcao span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.estreito .funcao span { white-space: normal; }
-.funcao.esquerda { flex-direction: row-reverse; text-align: right; }
+.palco-do-mapa { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.quadro { position: relative; flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--linha); border-radius: 4px; background: radial-gradient(circle at center, rgba(20, 58, 108, 0.28), transparent 70%); touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+.quadro:active { cursor: grabbing; }
+/* O ponto zero do mapa fica no meio da tela. Os nós e o SVG têm coordenadas a partir dele. */
+.mapa { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-origin: 0 0; }
+.mapa.voando { transition: transform 0.45s cubic-bezier(0.3, 0, 0.2, 1); }
+.mapa svg { position: absolute; left: 0; top: 0; overflow: visible; }
+.setor { cursor: inherit; outline: none; transition: opacity 0.2s; }
+.setor path { fill: rgba(16, 48, 92, 0.36); stroke: var(--linha); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.setor .arco { fill: none; stroke: none; }
+.setor text { fill: var(--ciano); letter-spacing: 0.02em; }
+.setor:hover path:first-child { fill: rgba(24, 66, 122, 0.5); }
+.setor:focus-visible path:first-child { stroke: var(--ciano); stroke-width: 2; }
+.setor.apagado { opacity: 0.45; }
+.ligacoes { pointer-events: none; }
+.ligacoes path { fill: none; stroke: var(--cor); stroke-width: 1.2; opacity: 0.3; vector-effect: non-scaling-stroke; transition: opacity 0.2s; }
+.ligacoes path.t-agente { opacity: 0.5; }
+.ligacoes path.parado { stroke-dasharray: 3 4; }
+.ligacoes path.apagado { opacity: 0.06; }
+.ligacoes path.aceso { opacity: 1; stroke-width: 1.8; }
+
+.no { position: absolute; display: flex; align-items: center; justify-content: center; padding: 0; border: 1px solid transparent; border-radius: 4px; background: none; text-align: center; font-size: 13px; line-height: 1.15; cursor: pointer; transition: opacity 0.2s; }
+.no span { min-width: 0; max-width: 100%; }
+.no small { display: block; margin-top: 3px; color: var(--texto-fraco); font-size: 11.5px; }
+.funcao.apagado { opacity: 0.25; }
+/* Escurecer, e não deixar transparente: a linha acesa que passa atrás não pode riscar o nome. */
+.no:is(.quem, .cerebro, .centro).apagado { filter: brightness(0.4); }
+.no:hover { border-color: var(--linha-forte); background: #0b2242; }
+.no[aria-pressed="true"] { border-color: var(--cor, var(--ciano)); background: #0b2242; color: #fff; }
+/* Uma função: o ponto em cima do nome, em até duas linhas. */
+.funcao { flex-direction: column; justify-content: flex-start; gap: 4px; padding-top: 4px; }
+.funcao span { text-shadow: 0 0 4px var(--fundo), 0 0 4px var(--fundo), 0 0 2px var(--fundo); }
+.agentes .funcao > i { width: 10px; height: 10px; }
 .funcao.parado { color: var(--texto-fraco); }
-.funcao.parado i { background: none; box-shadow: inset 0 0 0 1.5px var(--cor); }
-.funcao.aviso i { background: var(--aviso); }
-.quem, .cerebro { justify-content: center; text-align: center; background: #071a35; }
-.quem { border-color: var(--cor); font-size: 14px; }
-.cerebro { border-color: var(--linha-forte); border-radius: 13px; padding: 0 2px; font-size: 12px; color: var(--texto); }
-.cerebro span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agentes .funcao.parado > i { background: var(--fundo); box-shadow: inset 0 0 0 1.5px var(--cor); }
+.agentes .funcao.aviso > i { background: var(--aviso); }
+/* Quem faz: o agente é um círculo; os modelos de voz e o código, caixas. */
+.quem { padding: 4px; border: 1.5px solid var(--cor); background: #071a35; font-size: 14px; color: #fff; }
+.quem.t-agente { border-radius: 50%; border-width: 2px; font-size: 15px; background: radial-gradient(circle at 50% 35%, #0f3a66, #071a35 75%); }
+.quem.t-codigo { font-size: 13px; color: var(--texto); }
+.cerebro { border-color: var(--linha-forte); border-radius: 15px; background: #071a35; font-size: 12px; }
 .no:is(.quem, .cerebro).parado { border-style: dashed; color: var(--texto-fraco); }
-.no.bola { flex-direction: column; gap: 0; padding: 0; border-color: rgba(95, 227, 255, 0.35); border-radius: 50%; background: #051229; }
-.no.bola .esfera { position: absolute; inset: -32%; width: 164%; height: 164%; pointer-events: none; }
-.no.bola span { position: absolute; bottom: 9px; font-size: 15px; color: #fff; text-shadow: 0 0 6px var(--fundo), 0 0 3px var(--fundo); }
-.no.bola:is(:hover, [aria-pressed="true"]) { border-color: var(--ciano); }
+.no.centro { border: 2px solid var(--ciano); border-radius: 50%; background: #051229; }
+.no.centro .esfera { position: absolute; inset: -30%; width: 160%; height: 160%; pointer-events: none; }
+.no.centro span { position: absolute; bottom: 20px; font-size: 20px; color: #fff; text-shadow: 0 0 6px var(--fundo), 0 0 3px var(--fundo); }
+/* De longe: só pontos, os agentes e o nome dos setores. O toque leva ao setor. */
+.longe .funcao { pointer-events: none; }
+.longe :is(.funcao span, .quem small, .cerebro:not(.da-nuvem) span) { visibility: hidden; }
+.agentes .longe .funcao { padding-top: 1px; }
+.agentes .longe .funcao > i { width: 18px; height: 18px; }
+.agentes .longe .funcao span { display: none; }
+.longe .quem.t-agente { font-size: 20px; }
+.longe .quem:is(.t-codigo, .t-voz) { font-size: 23px; }
+.longe .quem small { display: none; }
+.longe .no.centro span { font-size: 30px; }
 
-/* Altura fixa: passar o mouse pelo grafo não pode mudar o tamanho dele. */
-.ficha-do-no { flex: none; height: 116px; overflow-y: auto; margin-right: 8px; padding: 10px 14px; border: 1px solid var(--linha); border-radius: 4px; background: rgba(5, 16, 34, 0.6); font-size: 14px; line-height: 1.4; scrollbar-width: thin; scrollbar-color: var(--linha) transparent; }
-.ficha-do-no h3 { margin: 0 0 2px; font-size: 16px; font-weight: 400; color: #fff; }
-.ficha-do-no h3 small { margin-left: 6px; color: var(--texto-fraco); font-size: 13px; }
-.ficha-do-no .partes { display: flex; flex-wrap: wrap; gap: 0 18px; }
-.ficha-do-no .partes small, .ficha-do-no .fraco { color: var(--texto-fraco); font-size: 13px; }
+.lentes { position: absolute; top: 10px; right: 10px; display: flex; gap: 6px; }
+.lentes .discreto { min-width: 34px; min-height: 34px; background: rgba(5, 16, 34, 0.9); }
+.dica-do-mapa { position: absolute; left: 12px; bottom: 10px; max-width: min(340px, calc(100% - 24px)); font-size: 13px; line-height: 1.35; color: var(--texto-fraco); pointer-events: none; }
+.ficha-do-no { position: absolute; left: 10px; bottom: 10px; width: min(360px, calc(100% - 20px)); max-height: calc(100% - 64px); overflow-y: auto; padding: 12px 14px; border: 1px solid var(--cor); border-radius: 4px; background: rgba(5, 16, 34, 0.96); font-size: 14px; line-height: 1.4; scrollbar-width: thin; scrollbar-color: var(--linha) transparent; }
+.agentes .ficha-do-no header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.agentes .ficha-do-no header button { margin: 0; }
+.ficha-do-no header small { color: var(--cor); font-size: 13px; }
+.ficha-do-no dl { margin: 0; display: grid; gap: 6px; }
+.ficha-do-no dl > div { display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 10px; }
+.ficha-do-no dt { color: var(--texto-fraco); font-size: 13px; }
+.ficha-do-no dd { margin: 0; }
+.ficha-do-no b { font-size: 17px; font-weight: 400; line-height: 1.2; color: #fff; }
+.ficha-do-no .ir { display: inline-block; margin: 0 6px 4px 0; padding: 2px 10px; border: 1px solid var(--linha-forte); border-radius: 12px; background: none; color: #fff; font-size: 13px; cursor: pointer; }
+.ficha-do-no .ir:hover { border-color: var(--ciano); }
+/* No telefone, os detalhes ficam embaixo do mapa, sem cobrir nada. */
 @media (max-width: 760px) {
   .agentes .filtros { flex-wrap: nowrap; gap: 6px; }
-  .agentes header > .filtros { flex: none; margin-right: 8px; }
-.agentes .filtros .discreto { padding-inline: 8px; white-space: nowrap; }
-  .ficha-do-no { height: 178px; margin: 0; padding: 8px 12px; }
+  .agentes .filtros .discreto { padding-inline: 8px; white-space: nowrap; }
+  .ficha-do-no { position: static; flex: none; width: auto; max-height: 46%; margin-top: 8px; }
+  .lentes .discreto { min-width: 44px; min-height: 44px; }
 }
