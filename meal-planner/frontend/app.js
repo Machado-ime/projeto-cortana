@@ -59,19 +59,19 @@ async function juntarReceita(inicio) {
 
 // --- receitas
 function corpoReceita(r) {
-  return [h("h2", {}, r.nome), r.foto && h("div", { className: "foto grande" }, foto(r)), r.obs && h("p", {}, r.obs),
+  return [h("h2", { tabIndex: -1, autofocus: true }, r.nome), r.foto && h("div", { className: "foto grande" }, foto(r)), r.obs && h("p", {}, r.obs),
     h("p", { className: "fraco" }, [maiuscula(r.tipo), plural(r.porcoes, "porção", "porções"), r.preparo_min != null && `${r.preparo_min} min de preparo`, r.cozimento_min != null && `${r.cozimento_min} min de cozimento`].filter(Boolean).join(", ")),
     (r.avisos ?? []).map((a) => h("p", { className: "aviso" }, a)),
     h("div", {}, h("h3", {}, "Ingredientes"), h("ul", { className: "linhas" }, r.ingredientes.map((i) => h("li", {}, h("span", { className: "cresce" }, i.nome), h("span", { className: "qtd" }, i.medida ? quantia({ unidade: i.unidade, base: 1, medidas: [{ nome: i.medida, quantidade: i.quantidade / i.vezes }] }, i.vezes, i.medida) : qtd(i)))))),
-    r.passos.length > 0 && h("div", {}, h("h3", {}, "Modo de preparo"), h("ol", { className: "passos" }, r.passos.map((p) => h("li", {}, h("span", {}, p))))),
+    h("div", {}, h("h3", {}, "Modo de preparo"), r.passos.length ? h("ol", { className: "passos" }, r.passos.map((p) => h("li", {}, h("span", {}, p)))) : h("p", { className: "acoes fraco" }, "Ainda não tem.", botao("Escrever", () => montar(r.id)))),
     r.armazenamento && h("div", {}, h("h3", {}, "Como guardar"), h("p", {}, r.armazenamento)),
     r.origem === "IA local" && h("p", { className: "fraco pequeno" }, "Receita escrita pela IA local. Confira tempos e ponto de cozimento, principalmente de carnes, e os rótulos, se tiver alergia.")];
 }
 async function verReceita(id, porcoes) {
   const [item, r, peso] = await Promise.all([ler(`alimentos/receita:${id}`), ler(`receitas/${id}` + (porcoes ? `?porcoes=${porcoes}` : "")), pesoDaReceita(id, () => verReceita(id, porcoes))]);
-  abrir(corpoReceita({ ...r, codigo: item.codigo, foto: item.foto }), peso,
+  abrir(corpoReceita({ ...r, codigo: item.codigo, foto: item.foto }),
     h("form", { onsubmit: acao(async (e) => { const n = lerNum(e.target.elements.porcoes.value); if (!(n > 0)) throw new Error("Informe as porções."); await verReceita(id, n); }) },
-      h("div", { className: "acoes" }, campo("Ajustar porções", entrada("porcoes", num(r.porcoes), { inputMode: "decimal", size: 6 })), h("button", {}, "Recalcular"))),
+      h("div", { className: "acoes" }, campo("Ajustar porções", entrada("porcoes", num(r.porcoes), { inputMode: "decimal", size: 6 })), h("button", {}, "Recalcular"))), peso,
     h("p", { className: "fraco pequeno" }, `Custo: ${custo(r.custo, true)}. ` + (r.usos.length ? `Usada ${plural(r.usos.length, "vez", "vezes")}, a última em ${dia(r.usos[0].data)}.` : "Nunca usada.")),
     h("div", { className: "acoes" }, !r.arquivada && botao("Adicionar ao dia", () => adicionar(item), "principal"), botao("Editar", () => montar(id)),
       r.arquivada ? botao("Recuperar", async () => { await api("POST", `receitas/${id}/arquivar?arquivar=false`); fechar(); atualizar(); }) : botao("Arquivar", async () => { await api("POST", `receitas/${id}/arquivar`); fechar(); recado("Receita arquivada. Ela continua no histórico."); atualizar(); }),

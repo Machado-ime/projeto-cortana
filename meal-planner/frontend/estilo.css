@@ -17,7 +17,7 @@ fieldset { border: 0; min-width: 0; }
 button, input, select, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--realce); outline-offset: 2px; }
 ::selection { background: rgba(95, 227, 255, .3); }
-main:focus { outline: 0; }
+main:focus, h2:focus { outline: 0; }
 
 /* ---------- topo e abas ---------- */
 .topo { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; padding: 16px 28px 12px; border-bottom: 1px solid var(--linha); }
@@ -107,6 +107,10 @@ dialog h2 { font-size: 21px; }
 .passos { display: grid; gap: 10px; counter-reset: p; }
 .passos li { counter-increment: p; display: grid; grid-template-columns: 26px 1fr; }
 .passos li::before { content: counter(p); color: var(--realce); }
+.passos.escrever li { grid-template-columns: 26px minmax(0, 1fr) auto; align-items: start; }
+.passos.escrever li::before { padding-top: 6px; }
+.passos.escrever textarea { min-height: 36px; field-sizing: content; resize: none; }
+.escrito { margin-bottom: 6px; }
 #recado { position: fixed; inset: auto auto 18px 50%; translate: -50% 0; width: max-content; max-width: min(600px, calc(100vw - 24px)); margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: visible; }
 #recado p { display: flex; align-items: center; gap: 12px; padding: 9px 14px; border: 1px solid var(--linha-forte); border-radius: 4px; background: #0b2242; font-size: 14px; }
 #recado p.erro { border-color: var(--erro); }

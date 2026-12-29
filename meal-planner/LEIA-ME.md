@@ -39,7 +39,7 @@ Já vêm 750 alimentos comuns no Brasil, da tabela TACO e do IBGE. O que faltar,
 Em **Receitas > Alimentos** ficam, juntos e com foto, dois tipos de alimento:
 
 - **Pronto:** um alimento que você cadastrou, como um iogurte. Cadastre em **Novo alimento pronto**.
-- **Montada:** uma receita sua. Em **Montar receita**, escolha os alimentos e a quantidade de cada um (3 ovos, 2 fatias de queijo).
+- **Montada:** uma receita sua, com **ingredientes** e **modo de preparo**. Em **Montar receita**, escolha os alimentos e a quantidade de cada um (3 ovos, 2 fatias de queijo). O que não estiver na lista entra com **Usar como escrevi**. No modo de preparo, cada passo tem o seu campo: Enter abre o próximo, e colar um texto de várias linhas cria um passo para cada.
 
 O botão **+** de cada cartão põe o alimento em uma refeição **de hoje**, na quantidade que você disser. Dá para desfazer.
 

@@ -25,16 +25,17 @@ const deOnde = (a) => a.tipo !== "seu" ? a.grupo : a.medidas.filter((m) => m.sua
 const linhaDeAlimento = (a, f) => h("li", {}, h("div", { className: "cresce" }, h("button", { type: "button", className: "nome", onclick: acao(() => f(a)) }, nomeInteiro(a)), h("br"),
   h("span", { className: "fraco pequeno" }, [deOnde(a), a.favorito && "favorito"].filter(Boolean).join(", "))));
 
-/** Lista que acompanha o que é digitado. semBusca: o que mostrar com o campo vazio. */
-export function buscador(termo, f, semBusca, rotulo = "Buscar alimento", { filtrar = () => true, cadastrar = true } = {}) {
+/** Lista que acompanha o que é digitado. semBusca: o que mostrar com o campo vazio. escrito: recebe o nome que não precisa ser um alimento da lista. */
+export function buscador(termo, f, semBusca, rotulo = "Buscar alimento", { filtrar = () => true, cadastrar = true, escrito = null } = {}) {
   const lista = h("div");
   let vez = 0;
   const buscar = async (texto) => {
     const minha = ++vez, t = texto.trim();
     const achados = t ? (await ler("alimentos?" + new URLSearchParams({ busca: t }))).filter(filtrar) : null;
     if (minha !== vez) return;
-    lista.replaceChildren(achados == null ? await semBusca() : achados.length ? h("ul", { className: "linhas" }, achados.map((a) => linhaDeAlimento(a, f)))
-      : h("div", { className: "vazio" }, h("p", {}, `Nada parecido com "${t}" na tabela.${cadastrar ? " Cadastre com o nome e a medida que você usa." : ""}`), cadastrar && botao("Cadastrar alimento", () => formAlimento({ nome: maiuscula(t) }, f), "principal")));
+    const comoEsta = achados && escrito && h("p", { className: "acoes escrito" }, botao(`Usar "${t}" como escrevi`, () => escrito(t), "", { ariaLabel: `Usar ${t} como escrevi, sem ligar a um alimento` }));
+    lista.replaceChildren(...[comoEsta, achados == null ? await semBusca() : achados.length ? h("ul", { className: "linhas" }, achados.map((a) => linhaDeAlimento(a, f)))
+      : h("div", { className: "vazio" }, h("p", {}, `Nada parecido com "${t}" na tabela.${cadastrar ? " Cadastre com o nome e a medida que você usa." : ""}`), cadastrar && botao("Cadastrar alimento", () => formAlimento({ nome: maiuscula(t) }, f), "principal"))].filter(Boolean));
   };
   const busca = entrada("busca", termo, { type: "search", maxLength: 120, oninput: (e) => buscar(e.target.value).catch((x) => recado(x.message, true)) });
   return [campo(rotulo, busca), lista, buscar(termo)];
