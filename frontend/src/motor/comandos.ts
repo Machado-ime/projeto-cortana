@@ -2,6 +2,8 @@
 // obedecidos aqui mesmo, na hora, sem ir para a conversa. Só vale a frase inteira: com qualquer palavra
 // a mais, é assunto para ela.
 
+import { SAUDE_NA_TELA } from "./saude.ts";
+
 export type Destino = "projetos" | "tarefas" | "sistema" | "configuracoes" | "agenda" | "nutricao" | "saude" | "agentes" | "avisos";
 export type Comando = { faz: "abrir"; destino: Destino } | { faz: "voz" | "escuta" | "openproject"; ligar: boolean } | { faz: "conversa"; abrir: boolean } | { faz: "fechar" | "parar" | "repetir" | "nova" };
 
@@ -18,7 +20,7 @@ const DESTINOS = new Map(Object.entries<Destino>({
   tarefas: "tarefas", "lista de tarefas": "tarefas", "tarefas de hoje": "tarefas", projetos: "projetos", sistema: "sistema", computador: "sistema",
   configuracoes: "configuracoes", configuracao: "configuracoes", "conversas anteriores": "configuracoes", "conversas antigas": "configuracoes",
   agenda: "agenda", "google agenda": "agenda", calendario: "agenda", nutricao: "nutricao", alimentacao: "nutricao", "meal planner": "nutricao",
-  saude: "saude", "sinais vitais": "saude", "dados de saude": "saude",
+  ...(SAUDE_NA_TELA && { saude: "saude", "sinais vitais": "saude", "dados de saude": "saude" }),
   agentes: "agentes", "mapa dos agentes": "agentes", "grafo dos agentes": "agentes", grafo: "agentes",
   avisos: "avisos", sino: "avisos", notificacoes: "avisos",
 }));

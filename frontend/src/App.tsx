@@ -13,6 +13,7 @@ import { GOOGLE_AGENDA } from "./configuracao";
 import type { Comando } from "./motor/comandos";
 import { nomeDaAtividade, ultimaFalhou, type Dia } from "./motor/conversa";
 import { linhaDoDia } from "./motor/novidades";
+import { SAUDE_NA_TELA } from "./motor/saude";
 import { usarCortana, type Cortana } from "./usarCortana";
 import { usarNotificacoes } from "./usarNotificacoes";
 import { usarVersao, usarVoltar } from "./usarPagina";
@@ -52,7 +53,7 @@ function LinhaDoDia({ dia }: { dia?: Dia }) {
 }
 
 const PAINEL = "cortana-painel"; // o que ocupa o centro da tela continua aberto ao recarregar a página
-const grande = (m?: string | null) => (m === "tarefas" || m === "nutricao" || m === "saude" || m === "agentes" ? m : undefined);
+const grande = (m?: string | null) => (m === "tarefas" || m === "nutricao" || (m === "saude" && SAUDE_NA_TELA) || m === "agentes" ? m : undefined);
 const RECOLHIDA = "cortana-conversa-recolhida";
 const VISTOS = "cortana-avisos-vistos";
 function lerVistos(): string[] {
@@ -159,7 +160,7 @@ export function App() {
             aoEscrever={(texto) => { setRascunho({ texto }); recolher(false); if (matchMedia("(max-width: 1020px)").matches) abrir(); }} />
         ) : modulo === "nutricao" ? (
           <Nutricao cortana={cortana} esfera={esfera} estado={<>{situacao}{ouvir}</>} aoFechar={() => abrir()} aoDitar={ditar} />
-        ) : modulo === "saude" ? (
+        ) : modulo === "saude" && SAUDE_NA_TELA ? (
           <Saude cortana={cortana} esfera={esfera} estado={<>{situacao}{ouvir}</>} aoFechar={() => abrir()} />
         ) : modulo === "agentes" ? (
           <Agentes cortana={cortana} esfera={esfera} estado={<>{situacao}{ouvir}</>} aoFechar={() => abrir()} />

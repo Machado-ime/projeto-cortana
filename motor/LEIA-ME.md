@@ -87,6 +87,8 @@ Em `/nutricao/` o motor entrega a página do programa de Nutrição e passa adia
 
 ## Saúde na tela
 
+**O painel está desligado** (`SAUDE_NA_TELA`, em `frontend/src/motor/saude.ts`). As rotas e os dados continuam; saem o menu, os comandos, o setor no mapa dos Agentes e os avisos abaixo, trocados por um que diz que ele está desativado.
+
 `/motor/saude` devolve os últimos 58 dias já somados: 30 para mostrar e 28 para saber o costume. Até a primeira medida chegar, a origem é `EXEMPLO`, em `saude.ts`, com números inventados, e as regras dela avisam disso. Depois, a origem é `recebidos.ts`, e as regras dizem que ela não vê esses dados: nenhuma ferramenta os lê.
 
 **O caminho das medidas:** relógio, app do relógio (Zepp), Health Connect, app [Life Dashboard](https://github.com/owen282000/life-dashboard-companion-app) (MIT) e Tailscale, até `POST /motor/saude/receber`. O passo a passo está no [LEIA-ME da tela](../frontend/LEIA-ME.md#ligar-o-relógio).

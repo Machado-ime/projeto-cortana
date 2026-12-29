@@ -3,6 +3,10 @@
 
 import { duracao, maisDias } from "./tarefas.ts";
 
+/** O painel Saúde aparece? Desligado a pedido dele em 29/12/2026, com o código e as medidas guardados. true: volta ao menu,
+ *  aos comandos da tela, ao mapa dos Agentes e às regras da Cortana. A aba Medidas da Nutrição não depende disto. */
+export const SAUDE_NA_TELA: boolean = false;
+
 export type Medida = "repouso" | "variabilidade" | "oxigenio" | "respiracao" | "pressao" | "sono" | "passos" | "peso";
 export type Fase = "acordado" | "rem" | "leve" | "profundo";
 export type Trecho = { fase: Fase; minutos: number };

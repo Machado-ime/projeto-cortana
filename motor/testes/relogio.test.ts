@@ -130,7 +130,7 @@ test("a chave nova só vale por 15 minutos e só toma o lugar da anterior quando
 const [AQUI, FORA] = [5185, 5184], CASA = "casa.exemplo.ts.net", DONO = "dono@exemplo.com";
 let regras = "";
 const claude = ({ options }: { options: { systemPrompt: { prompt: string } } }) => (async function* () { regras = options.systemPrompt.prompt; yield { type: "result", subtype: "success", is_error: false, session_id: "s", num_turns: 1, duration_ms: 1, total_cost_usd: 0, result: "ok" }; })();
-const m = criarMotor({ portas: [AQUI], dados: `${pasta}/dados/`, motor: claude as never, transcricao: { transcrever: async () => "" }, openproject: new OpenProject({ arquivo: "/nao-existe" }), remoto: { endereco: CASA, usuario: DONO, porta: FORA } });
+const m = criarMotor({ saudeNaTela: true, portas: [AQUI], dados: `${pasta}/dados/`, motor: claude as never, transcricao: { transcrever: async () => "" }, openproject: new OpenProject({ arquivo: "/nao-existe" }), remoto: { endereco: CASA, usuario: DONO, porta: FORA } });
 await m.ligar();
 after(() => m.desligar());
 

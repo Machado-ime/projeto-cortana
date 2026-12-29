@@ -1,4 +1,4 @@
-// OS EXAMES DO PAINEL SAÚDE, sem tela e sem rede: o formato do arquivo e as contas em cima dele.
+// OS EXAMES DA ABA MEDIDAS, sem tela e sem rede: o formato do arquivo e as contas em cima dele.
 // Os números são os do laudo. Nada aqui diz se um valor é bom ou ruim; a referência mostrada é a que o laudo traz.
 
 export type MedidaDeExame = "peso" | "gordura" | "adiposa" | "muscular" | "imc" | "abdominal" | "quadril";

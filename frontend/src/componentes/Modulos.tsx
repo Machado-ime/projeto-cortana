@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from "react";
 import { DE_FORA, GOOGLE_AGENDA } from "../configuracao";
 import type { Cortana } from "../usarCortana";
 import { Aparelhos } from "./Aparelhos";
+import { SAUDE_NA_TELA } from "../motor/saude";
 import { ConversasAnteriores } from "./Conversas";
 import { PainelProjetos } from "./PainelProjetos";
 import { Sistema } from "./Sistema";
@@ -46,7 +47,7 @@ export function Atalhos({ aberto, aoAbrir }: { aberto?: NomeModulo; aoAbrir: (m?
       <Porta nome="Agenda" situacao="Google Agenda" endereco={GOOGLE_AGENDA}><rect x="2" y="3.5" width="14" height="12" rx="1" /><path d="M2 7.5h14M6 1.5v4M12 1.5v4" /></Porta>
       {atalho("tarefas")}
       {atalho("nutricao")}
-      {atalho("saude")}
+      {SAUDE_NA_TELA && atalho("saude")}
       {atalho("agentes")}
       {atalho("sistema")}
       {atalho("configuracoes")}

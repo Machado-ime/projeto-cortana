@@ -45,10 +45,11 @@ import { arrumarSemana, Despertador, SEMANA, temFalha } from "./resumo.ts";
 import { Sistema } from "./sistema.ts";
 import type { Ligacao } from "../frontend/src/motor/sistema.ts";
 import { diaEHora, REFEICOES } from "../frontend/src/motor/tarefas.ts";
+import { SAUDE_NA_TELA } from "../frontend/src/motor/saude.ts";
 import { AVISO_DOS_EXAMES, lerExames } from "./exames.ts";
 import { Recebidos } from "./recebidos.ts";
 import { MAXIMO_DO_ENVIO, Relogio, ROTA } from "./relogio.ts";
-import { AVISO_DA_PAUSA, AVISO_DO_EXEMPLO, AVISO_DOS_REAIS, EXEMPLO, lerSaude, type FonteDeSaude } from "./saude.ts";
+import { AVISO_DA_PAUSA, AVISO_DO_DESLIGADO, AVISO_DO_EXEMPLO, AVISO_DOS_REAIS, EXEMPLO, lerSaude, type FonteDeSaude } from "./saude.ts";
 import { diaEmTexto, lerODia } from "./telaDoDia.ts";
 
 const ATIVIDADES: Record<string, string> = { ...ATIVIDADES_DA_LISTA, ...ATIVIDADES_DO_DIA_RUIM, ...DOS_LEMBRETES, ...ATIVIDADES_DO_OPENPROJECT, ...ATIVIDADES_DO_ENCAIXE, ...ATIVIDADES_DO_CORREIO, ...ATIVIDADES_DA_AGENDA, ...ATIVIDADES_DO_ROTEIRO };
@@ -114,7 +115,7 @@ export function criarMotor({
   portas = [5173, 5190], dados = join(process.env.CORTANA_DADOS || join(homedir(), ".local/share/cortana"), "/"),
   motor = query, abrir = undefined as Abrir | undefined, mealPlanner = `${RAIZ}meal-planner`, transcricao = new Transcricao() as Pick<Transcricao, "transcrever"> & Partial<Transcricao>, site = `${RAIZ}frontend/dist/`,
   fala = new Fala() as Pick<Fala, "sintetizar"> & Partial<Fala>, openproject = new OpenProject(), sistema = new Sistema(),
-  remoto = lerRemoto(`${dados}remoto.json`), pulso = 25_000, saude = EXEMPLO as FonteDeSaude,
+  remoto = lerRemoto(`${dados}remoto.json`), pulso = 25_000, saude = EXEMPLO as FonteDeSaude, saudeNaTela = SAUDE_NA_TELA,
 } = {}) {
   const area = `${dados}area/`; // pasta vazia onde o Claude abre
   mkdirSync(area, { recursive: true, mode: 0o700 });
@@ -237,11 +238,11 @@ export function criarMotor({
     const agenda = dia.leitura();
     return montarMapa({
       modelo: MODELO, modeloDaNutricao: MODELO_DA_NUTRICAO, gmail: temGmail(), agendaComEscrita: temAgendaGoogle(), agendaFalhou: "falha" in agenda ? agenda.falha : undefined,
-      nutricao: temMealPlanner() ? await nutricaoNoAr() : undefined, openproject: projetos, saudeDeExemplo: fonte().exemplo, exames: existsSync(`${dados}exames.json`), relogioLigado: relogioDele.ver("").ligado !== null, relogioPausado: relogioDele.pausado,
+      nutricao: temMealPlanner() ? await nutricaoNoAr() : undefined, openproject: projetos, saudeNaTela, saudeDeExemplo: fonte().exemplo, exames: existsSync(`${dados}exames.json`), relogioLigado: relogioDele.ver("").ligado !== null, relogioPausado: relogioDele.pausado,
       aparelhos: remoto ? aparelhos.ver().aparelhos.length : undefined, ...modelosDaqui(),
     });
   }
-  const regras = () => `${readFileSync(`${AQUI}instrucoes.md`, "utf-8")}\n${fonte().exemplo ? AVISO_DO_EXEMPLO : AVISO_DOS_REAIS}${relogioDele.pausado ? AVISO_DA_PAUSA : ""}${existsSync(`${dados}exames.json`) ? AVISO_DOS_EXAMES : ""}# Perfil do usuário\n\n${memoria.emTexto()}\n`;
+  const regras = () => `${readFileSync(`${AQUI}instrucoes.md`, "utf-8")}\n${!saudeNaTela ? AVISO_DO_DESLIGADO : (fonte().exemplo ? AVISO_DO_EXEMPLO : AVISO_DOS_REAIS) + (relogioDele.pausado ? AVISO_DA_PAUSA : "")}${existsSync(`${dados}exames.json`) ? AVISO_DOS_EXAMES : ""}# Perfil do usuário\n\n${memoria.emTexto()}\n`;
   const chaveDaVez = () => JSON.stringify([sessaoDaVez(), regras(), temMealPlanner(), temGmail(), temAgendaGoogle()]);
 
   /** Abre o Claude antes da mensagem, para a primeira palavra sair em menos de 1 s. */

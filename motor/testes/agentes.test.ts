@@ -11,7 +11,7 @@ import { criarMotor } from "../servidor.ts";
 
 const TUDO: Momento = {
   modelo: "claude-sonnet-5-5", modeloDaNutricao: "claude-sonnet-5-5", gmail: true, agendaComEscrita: true, nutricao: true, openproject: "ligado",
-  saudeDeExemplo: false, exames: true, relogioLigado: true, relogioPausado: false, aparelhos: 1, voz: { parakeet: true, whisper: true, fala: "dora", falaInstalada: true, chamado: true }, qwen: true,
+  saudeNaTela: true, saudeDeExemplo: false, exames: true, relogioLigado: true, relogioPausado: false, aparelhos: 1, voz: { parakeet: true, whisper: true, fala: "dora", falaInstalada: true, chamado: true }, qwen: true,
 };
 const NADA: Momento = { ...TUDO, gmail: false, agendaComEscrita: false, agendaFalhou: "não lida", nutricao: undefined, openproject: "ausente", saudeDeExemplo: true, exames: false, relogioLigado: false, aparelhos: undefined,
   voz: { parakeet: false, whisper: false, fala: "faber", falaInstalada: false, chamado: false }, qwen: false };
@@ -65,9 +65,14 @@ test("os modelos daqui são conferidos pelos arquivos", () => {
   assert.deepEqual([modelosDaqui(pasta, pasta).voz.parakeet, modelosDaqui(pasta, pasta).qwen], [true, true]);
 });
 
+test("com o painel Saúde desligado, o setor some do mapa", () => {
+  const { areas, executores } = montarMapa({ ...TUDO, saudeNaTela: false });
+  assert.ok(!areas.some((a) => a.id === "saude") && !executores.some((e) => e.id === "codigo-saude") && areas.some((a) => a.funcoes.some((f) => f.id === "exames")));
+});
+
 test("no motor: a tela recebe o mapa, sem chamar o Claude, e outro site não lê", async () => {
   const pasta = mkdtempSync(`${tmpdir()}/agentes-`), PORTA = 5189;
-  const m = criarMotor({ portas: [PORTA], dados: `${pasta}/`, motor: (() => { throw new Error("não deveria chamar o Claude"); }) as never, mealPlanner: "/nao-existe",
+  const m = criarMotor({ saudeNaTela: true, portas: [PORTA], dados: `${pasta}/`, motor: (() => { throw new Error("não deveria chamar o Claude"); }) as never, mealPlanner: "/nao-existe",
     transcricao: { transcrever: async () => "" }, openproject: new OpenProject({ arquivo: "/nao-existe" }), remoto: undefined });
   await m.ligar();
   after(() => m.desligar());

@@ -15,7 +15,7 @@ export type Momento = {
   /** undefined: a Nutrição não está instalada. false: não respondeu. */
   nutricao: boolean | undefined;
   openproject: "ausente" | "desligado" | "ligando" | "ligado";
-  saudeDeExemplo: boolean; exames: boolean; relogioLigado: boolean; relogioPausado: boolean; aparelhos: number | undefined;
+  saudeNaTela: boolean; saudeDeExemplo: boolean; exames: boolean; relogioLigado: boolean; relogioPausado: boolean; aparelhos: number | undefined;
   voz: { parakeet: boolean; whisper: boolean; fala: "dora" | "faber"; falaInstalada: boolean; chamado: boolean };
   qwen: boolean;
 };
@@ -102,10 +102,10 @@ export function areas(a: Momento): { id: string; nome: string; funcoes: Pronta[]
         ferramentas: ["criar_tarefas_no_projeto", "mudar_tarefas_do_projeto", "relacionar_tarefas_do_projeto", "comentar_tarefa_do_projeto", "registrar_horas_no_projeto", "criar_projeto"], ...projetos },
       { id: "ligarProjetos", nome: "Ligar e desligar", faz: "Liga o OpenProject quando você pede e desliga depois de 1 hora sem uso.", quem: ["codigo"], pede: true, ferramentas: ["ligar_openproject"], ...(a.openproject === "ausente" ? { situacao: "parado" as const, como: "O OpenProject não está instalado." } : {}) },
     ] },
-    { id: "saude", nome: "Saúde", funcoes: [
+    ...(a.saudeNaTela ? [{ id: "saude", nome: "Saúde", funcoes: [
       { id: "sinais", nome: "Sinais vitais e sono", faz: "Compara cada medida com o seu costume. Estes dados não vão para nenhum modelo.", quem: ["codigo"], ...(a.saudeDeExemplo ? { situacao: "aviso" as const, como: "Mostrando números de exemplo, até chegar a primeira medida do relógio." } : {}) },
       { id: "relogio", nome: "Receber do relógio", faz: "Recebe as medidas que o telefone manda e confere a assinatura.", quem: ["codigo"], ...falta(a.relogioLigado && !a.relogioPausado, a.relogioPausado ? "Você desligou o recebimento. Dá para ligar de novo no painel Saúde." : "Nenhum telefone foi ligado ainda.") },
-    ] },
+    ] }] : []),
   ];
 }
 

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { comandoDaTela } from "../src/motor/comandos";
-import { costume, escala, escrever, mudancas, nuncaVieram, ORDEM, parou, resumir, type DiaDeSaude } from "../src/motor/saude";
+import { SAUDE_NA_TELA, costume, escala, escrever, mudancas, nuncaVieram, ORDEM, parou, resumir, type DiaDeSaude } from "../src/motor/saude";
 import { maisDias } from "../src/motor/tarefas";
 
 /** Dias seguidos até 2026-12-27; `undefined` é um dia sem medida. */
@@ -50,8 +50,8 @@ test("diz quando o telefone parou de mandar e o que nunca chegou", () => {
   expect(nuncaVieram(serie([60, undefined]))).toEqual(ORDEM.filter((m) => m !== "repouso"));
 });
 
-test("abre pela frase, e uma pergunta de saúde continua indo para ela", () => {
-  for (const f of ["abre a saúde", "Cortana, abre os sinais vitais"]) expect(comandoDaTela(f)).toEqual({ faz: "abrir", destino: "saude" });
-  expect(comandoDaTela("fecha a saúde")).toEqual({ faz: "fechar" });
+test("com o painel desligado, a frase não abre nada; ligado, abre; e uma pergunta de saúde continua indo para ela", () => {
+  for (const f of ["abre a saúde", "Cortana, abre os sinais vitais"]) expect(comandoDaTela(f)).toEqual(SAUDE_NA_TELA ? { faz: "abrir", destino: "saude" } : undefined);
+  expect(comandoDaTela("fecha a saúde")).toEqual(SAUDE_NA_TELA ? { faz: "fechar" } : undefined);
   expect(comandoDaTela("como está a minha saúde")).toBeUndefined();
 });

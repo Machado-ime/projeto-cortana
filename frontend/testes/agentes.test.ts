@@ -4,7 +4,7 @@ import { acesos, acesosDoTipo, aproximar, cerebrosDa, dentroDoMapa, desenhar, fi
 
 const MAPA: Mapa = montarMapa({
   modelo: "claude-sonnet-5-5", modeloDaNutricao: "claude-sonnet-5-5", gmail: true, agendaComEscrita: true, nutricao: true, openproject: "ligado",
-  saudeDeExemplo: false, exames: false, relogioLigado: true, relogioPausado: false, aparelhos: 1, voz: { parakeet: true, whisper: true, fala: "dora", falaInstalada: true, chamado: true }, qwen: true,
+  saudeNaTela: true, saudeDeExemplo: false, exames: false, relogioLigado: true, relogioPausado: false, aparelhos: 1, voz: { parakeet: true, whisper: true, fala: "dora", falaInstalada: true, chamado: true }, qwen: true,
 });
 const D = desenhar(MAPA);
 const NOVO: Mapa = {
