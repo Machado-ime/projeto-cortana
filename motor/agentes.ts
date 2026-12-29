@@ -116,9 +116,9 @@ const CODIGO: Record<string, [string, string]> = {
   sistema: ["Código do sistema", "Mede o computador e confere quais aparelhos podem entrar."],
   internet: ["Código da internet", "Busca as notícias nas fontes escolhidas e a previsão do tempo."],
   agenda: ["Código da agenda", "Lê e muda a Google Agenda e lê o Gmail, que é só para leitura."],
-  nutricao: ["Código da nutrição", "Guarda as fichas, os alimentos, as receitas, o cardápio e a despensa."],
+  nutricao: ["Código da nutrição", "Guarda as fichas, os alimentos, as receitas, o cardápio e a despensa, e mostra os exames."],
   projetos: ["Código dos projetos", "Lê e muda o OpenProject, e o liga e desliga."],
-  saude: ["Código da saúde", "Recebe as medidas do relógio, compara com o seu costume e mostra os exames."],
+  saude: ["Código da saúde", "Recebe as medidas do relógio e as compara com o seu costume."],
 };
 const doSetor = (area: string) => `codigo-${area}`;
 

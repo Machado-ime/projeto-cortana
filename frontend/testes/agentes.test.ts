@@ -56,7 +56,7 @@ test("escolher acende só o que está ligado", () => {
   expect(luz("pesquisar")).toEqual(["claude", "cortana", "pesquisa@internet", "pesquisar"]);
   expect(luz("transcrever")).toEqual(["parakeet", "transcrever", "voz@voz", "whisper"]);
   expect(luz("qwen")).toEqual(["qwen"]);
-  expect(luz("codigo-saude@saude")).toEqual(["codigo-saude@saude", "exames", "relogio", "sinais"]);
+  expect(luz("codigo-saude@saude")).toEqual(["codigo-saude@saude", "relogio", "sinais"]);
   expect(acesos(MAPA, D, "cortana@dia").has("plano")).toBe(true);
   expect(acesos(MAPA, D, "cortana@dia").has("emails")).toBe(false);
   expect(acesos(MAPA, D, "cortana").has("emails")).toBe(true);
