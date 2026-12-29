@@ -4,6 +4,7 @@ Só conversa com a API do Meal Planner, usando a chave da Cortana. Não abre arq
 e não guarda nada. Roda por stdio (o motor da Cortana inicia e encerra) ou por HTTP local, com --http.
 """
 import sys
+from datetime import date, timedelta
 from typing import Annotated, Literal
 
 import httpx
@@ -17,7 +18,8 @@ from backend.unidades import n_texto
 
 INSTRUCOES = """Meal Planner, que na tela se chama Nutrição: registro do que o usuário comeu, alimentos, preferências, despensa, receitas, planejamento e lista de mercado. Ele é a única fonte desses dados: consulte sempre as ferramentas, não guarde cópia na memória e não refaça as contas.
 Regras:
-- O que o usuário já comeu vai para log_food, com a frase dele. Isso cria uma ficha, que só conta depois que ele a aprova na tela, em Nutrição. Planejar é outra coisa: save_meal_plan.
+- O que o usuário já comeu vai para log_food, com a frase dele. Isso cria uma ficha, que só conta depois que ele a confirma na tela, em Nutrição. O que ele vai comer, de hoje em diante, é outra coisa: save_meal_plan, que também cria fichas no calendário da Semana.
+- Tudo se liga sozinho: uma ficha à espera reserva os alimentos na despensa, e o que falta aparece em Compras. Quando ele confirma a ficha na tela, os alimentos saem da despensa. Uma receita pronta, sem ingredientes, também é um alimento.
 - O programa não conta calorias nem nutrientes e não tem metas: o usuário pediu para tirar. Não fale disso por conta própria nem estime o que ele comeu; se ele perguntar, diga em uma linha que a contagem foi tirada.
 - Alterações importantes devolvem "precisa_confirmar", um código e o efeito previsto, e NADA foi gravado. Mostre o efeito ao usuário, espere a resposta dele em outra mensagem e só então chame confirm_change. Nunca confirme por conta própria nem na mesma resposta.
 - Preços (ao editar um item em Compras), correções do registro e exclusões só mudam na tela (http://localhost:5180).
@@ -80,24 +82,20 @@ def _receita(r: dict) -> dict:
 
 
 def _item(i: dict) -> dict:
-    return _sem({"id": i["id"], "nome": i["nome"], "quantidade": _qtd(i), "validade": i["validade"], "dias_para_vencer": i["dias_para_vencer"],
+    return _sem({"id": i["id"], "nome": i["nome"], "quantidade": _qtd(i), "reservado": _qtd({**i, "quantidade": i["reservado"]}) if i.get("reservado") else None, "validade": i["validade"], "dias_para_vencer": i["dias_para_vencer"],
                  "obs": i["obs"], "removido": i.get("removido")})
 
 
 def _plano(p: dict) -> dict:
-    return {"plano_id": p["id"], "semana_inicio": p["semana_inicio"], "custo_dos_ingredientes": _custo(p["custo"]),
-            "refeicoes": [_sem({"refeicao_id": m["id"] or None, **{k: m[k] for k in ("receita_id", "nome", "tipo", "porcoes", "data", "cozida_em")},
-                                "situacao": None if "novas" not in p else "nova" if m["id"] in p["novas"] else "já estava salva"}) for m in p["refeicoes"]],
-            "preparar_em_lote": [f'{l["nome"]}: {l["quantidade"]}' for l in p["lote"]]}
+    return {"refeicoes": [_sem({"nome": m["nome"], "refeicao": m["tipo"], "dia": m["data"], "falta_comprar": m["falta_comprar"]}) for m in p["refeicoes"]]}
 
 
 def _lista(l: dict) -> dict:
     secoes: dict[str, list] = {}
     for i in l["itens"]:
-        secoes.setdefault(i["categoria"], []).append(_sem({"item_id": i["id"], "nome": i["nome"], "quantidade": _qtd(i), "essencial": i["essencial"] or None,
-                                                           "comprado": i["comprado"] or None, "obs": i["obs"]}))
-    return {"lista_id": l["id"], "semana_inicio": l["semana_inicio"], "pendentes": l["pendentes"], "custo": _custo(l["custo"]),
-            "orcamento": l["orcamento"], "avisos": l["avisos"], "secoes": secoes}
+        secoes.setdefault(i["categoria"], []).append(_sem({"item_id": i["id"], "nome": i["nome"], "quantidade": _qtd(i), "obs": "; ".join(i["notas"]),
+                                                           "para": [f'{u["nome"]}, {u["data"]}' for u in i["usos"]]}))
+    return {"pendentes": len(l["itens"]), "custo": _custo(l["custo"]), "secoes": secoes}
 
 
 def _comido(i: dict) -> str:
@@ -105,7 +103,7 @@ def _comido(i: dict) -> str:
 
 
 def _ficha(f: dict) -> dict:
-    """Uma ficha à espera. Laranja: falta aprovar. Vermelha: um alimento não está cadastrado."""
+    """Uma ficha à espera. Amarela: falta confirmar. Laranja: falta confirmar e o dia já passou. Vermelha: um alimento não está cadastrado."""
     itens = [f'{i["alimento"]["nome"]}, {i["quanto"]}' if i["valores"] else i["pergunta"] for i in f["itens"]]
     return _sem({"nome": f["nome"], "refeicao": f["refeicao"], "dia": f["data"], "cor": f["cor"], "itens": itens, "nao_cadastrados": f["faltando"],
                  "confira": [i["pergunta"] for i in f["itens"] if i["valores"] and i["pergunta"]]})
@@ -137,8 +135,9 @@ def get_meal_preferences() -> dict:
 
 @mcp.tool(annotations=LEITURA)
 def get_pantry(busca: str = "") -> dict:
-    """O que há na despensa e na geladeira, do que vence antes para o que vence depois."""
-    return {"itens": [_item(i) for i in api("GET", "despensa", busca=busca)]}
+    """O que há na despensa e na geladeira, do que vence antes para o que vence depois. "reservado" é a parte já separada para as refeições dos próximos dias."""
+    ids = {i["id"] for i in api("GET", "despensa", busca=busca)}
+    return {"itens": [_item(i) for i in api("GET", "estoque")["itens"] if i["id"] in ids]}
 
 
 @mcp.tool(annotations=LEITURA)
@@ -169,23 +168,24 @@ def get_recipe(receita_id: int, porcoes: Annotated[float, Field(gt=0, le=50)] | 
 
 
 @mcp.tool(annotations=LEITURA)
-def get_meal_plan(semana: Annotated[Data | None, Field(description="Qualquer dia da semana desejada; vazio traz a atual ou a próxima")] = None) -> dict:
-    """Planejamento salvo de uma semana."""
-    return _plano(api("GET", "plano", semana=semana))
+def get_meal_plan(semana: Annotated[Data | None, Field(description="Primeiro dos sete dias; vazio é hoje")] = None) -> dict:
+    """As refeições programadas no calendário da Semana, em sete dias, que ainda esperam a confirmação dele, e o que falta comprar para cada uma."""
+    try:
+        de = date.fromisoformat(semana) if semana else date.fromisoformat(api("GET", "estado")["dia_do_registro"])
+    except ValueError:
+        raise ToolError("Data inválida.") from None
+    return _plano(api("GET", "programadas", de=de.isoformat(), ate=(de + timedelta(days=6)).isoformat()))
 
 
 @mcp.tool(annotations=LEITURA)
-def get_shopping_list(so_pendentes: bool = False) -> dict:
-    """A última lista de mercado, por seção."""
-    l = api("GET", "lista")
-    if so_pendentes:
-        l["itens"] = [i for i in l["itens"] if not i["comprado"]]
-    return _lista(l)
+def get_shopping_list(so_pendentes: Annotated[bool, Field(description="Sem efeito: a lista só tem o que falta")] = False) -> dict:
+    """A lista de compras, por seção: o que falta na despensa para as refeições programadas e o que ele acrescentou."""
+    return _lista(api("GET", "compras"))
 
 
 @mcp.tool(annotations=LEITURA)
 def get_food_log(data: Annotated[Data | None, Field(description="Vazio é hoje")] = None) -> dict:
-    """O que o usuário comeu em um dia, por refeição, e o que ainda espera a aprovação dele."""
+    """O que o usuário comeu em um dia, por refeição, e o que ainda espera a confirmação dele: ficha amarela é de um dia que não passou; laranja, de um dia que já passou; vermelha tem alimento sem cadastro."""
     d = api("GET", "registro", data=data)
     refeicoes = {r["refeicao"]: [_comido(i) for i in r["itens"]] for r in d["refeicoes"] if r["itens"]}
     return _sem({"data": d["data"], "refeicoes": refeicoes or "nada anotado",
@@ -203,9 +203,9 @@ def search_foods(busca: Annotated[str, Field(min_length=1, max_length=120, descr
 def log_food(texto: Annotated[str, Field(min_length=1, max_length=2000, description='O que ele comeu, nas palavras dele, sem resumir nem completar: "2 ovos e 1 pão francês com manteiga"')],
              refeicao: Annotated[Tipo | None, Field(description="Só se ele disser; vazio usa a hora de agora")] = None, data: Annotated[Data | None, Field(description="Vazio é hoje")] = None,
              interpretacao: Annotated[int | None, Field(description="Deixe vazio: o programa preenche")] = None) -> dict:
-    """Cria uma ficha com o que o usuário comeu ou bebeu. Ela ainda NÃO conta: espera a aprovação dele na tela, em Nutrição, onde ele também corrige e completa. Não precisa de confirm_change. Diga em uma linha o que entrou e o que falta (quantidade, ou alimento sem cadastro). Se ele corrigir por aqui, a correção é na tela: não chame de novo, para não repetir a ficha. Entende "o mesmo de ontem no almoço": passe assim, sem listar os alimentos. Até as 4h, hoje ainda é o dia anterior."""
+    """Cria uma ficha com o que o usuário comeu ou bebeu. Ela ainda NÃO conta: espera a confirmação dele na tela, em Nutrição, onde ele também corrige e completa. Não precisa de confirm_change. Diga em uma linha o que entrou e o que falta (quantidade, ou alimento sem cadastro). Se ele corrigir por aqui, a correção é na tela: não chame de novo, para não repetir a ficha. Entende "o mesmo de ontem no almoço": passe assim, sem listar os alimentos. Até as 4h, hoje ainda é o dia anterior."""
     d = api("POST", "fichas", {"interpretacao": interpretacao} if interpretacao else {"texto": texto, "refeicao": refeicao, "data": data})
-    return _sem({"contou": False, "fichas": [_ficha(f) for f in d["fichas"]], "notas": d["notas"], "falta": "ele aprovar na tela, em Nutrição"})
+    return _sem({"contou": False, "fichas": [_ficha(f) for f in d["fichas"]], "notas": d["notas"], "falta": "ele confirmar na tela, em Nutrição"})
 
 
 @mcp.tool(annotations=ESCRITA)
@@ -222,14 +222,15 @@ def add_food(nome: Annotated[str, Field(min_length=1, max_length=120)], marca: A
 
 class ItemPlano(BaseModel):
     receita_id: int
-    porcoes: Annotated[float, Field(gt=0, le=50)] | None = None
-    data: Data | None = None
+    porcoes: Annotated[float, Field(gt=0, le=50, description="Quantas ele vai comer; vazio é 1")] | None = None
+    data: Annotated[Data | None, Field(description="De hoje em diante; vazio é hoje")] = None
+    refeicao: Annotated[Tipo | None, Field(description="Vazio usa a refeição da receita")] = None
 
 
 @mcp.tool(annotations=ESCRITA)
-def save_meal_plan(receitas: Annotated[list[ItemPlano], Field(min_length=1, max_length=40)], semana: Data | None = None) -> dict:
-    """Põe receitas já salvas no planejamento da semana. As refeições se somam às que já estão na semana. Exige confirm_change."""
-    return _confirmacao(api("POST", "planos", {"semana": semana, "refeicoes": [r.model_dump() for r in receitas]}), _plano)
+def save_meal_plan(receitas: Annotated[list[ItemPlano], Field(min_length=1, max_length=40)], semana: Annotated[Data | None, Field(description="Sem efeito: diga o dia em cada receita")] = None) -> dict:
+    """Programa receitas já salvas no calendário da Semana. Cada uma vira uma ficha à espera, reserva os alimentos na despensa e manda o que falta para Compras. Exige confirm_change."""
+    return _confirmacao(api("POST", "programadas", {"receitas": [r.model_dump() for r in receitas]}), _plano)
 
 
 class ItemNovo(BaseModel):
@@ -288,27 +289,29 @@ def update_recipe(receita_id: int, nome: str | None = None, categoria: Categoria
 
 @mcp.tool(annotations=ESCRITA)
 def register_cooked_meal(refeicao_id: Annotated[int, Field(description="Número em get_meal_plan")]) -> dict:
-    """Registra que a refeição foi feita e baixa os ingredientes da despensa. Exige confirm_change."""
-    return _confirmacao(api("POST", f"refeicoes/{refeicao_id}/cozida"), lambda x: x)
+    """Não use: quem diz que a refeição foi feita é ele, ao confirmar a ficha na tela. Aí os alimentos saem da despensa sozinhos."""
+    raise ToolError("Isso agora é na tela: ele confirma a ficha em Nutrição, e os alimentos saem da despensa sozinhos.")
 
 
 @mcp.tool(annotations=ESCRITA)
 def generate_shopping_list(plano_id: Annotated[int | None, Field(description="Vazio usa a semana atual")] = None) -> dict:
-    """Gera ou refaz a lista de mercado de um planejamento salvo, já descontando a despensa."""
-    return _lista(api("POST", f'planos/{plano_id or api("GET", "plano")["id"]}/lista'))
+    """O mesmo que get_shopping_list: a lista se faz sozinha, a partir das refeições programadas e da despensa."""
+    return get_shopping_list()
 
 
 @mcp.tool(annotations=ESCRITA)
-def mark_shopping_item_purchased(item_id: int, comprado: bool = True) -> dict:
-    """Marca ou desmarca um item da lista como comprado."""
-    l = api("PATCH", f"lista-itens/{item_id}", {"comprado": comprado})
-    return {"item": next(_sem({"nome": i["nome"], "comprado": i["comprado"]}) for i in l["itens"] if i["id"] == item_id), "pendentes": l["pendentes"]}
+def mark_shopping_item_purchased(item_id: Annotated[str, Field(description="O item_id de get_shopping_list")], quantidade: Annotated[float | None, Field(gt=0, description="Só se ele disser quanto comprou")] = None,
+                                 unidade: Unidade | None = None, comprado: Annotated[bool, Field(description="Para desmarcar, é na tela")] = True) -> dict:
+    """Marca um item da lista como comprado: ele entra na despensa, já reservado para a receita que pediu. Exige confirm_change."""
+    if not comprado:
+        raise ToolError("Desmarcar uma compra é na tela, em Compras.")
+    return _confirmacao(api("POST", "compras/comprar", {"id": item_id, "quantidade": quantidade, "unidade": unidade}), lambda x: {"comprou": x["comprado"]["nome"], "entra_na_despensa": _qtd(x["comprado"])})
 
 
 @mcp.tool(annotations=ESCRITA)
 def store_purchases(lista_id: int) -> dict:
-    """Leva para a despensa os itens marcados como comprados. Exige confirm_change."""
-    return _confirmacao(api("POST", f"listas/{lista_id}/guardar", {}), lambda x: {k: x[k] for k in ("guardados", "sem_quantidade")})
+    """Não use: marcar um item como comprado já o põe na despensa."""
+    raise ToolError("Não precisa: cada item marcado como comprado já entra na despensa.")
 
 
 @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=False))

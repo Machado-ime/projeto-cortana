@@ -1,8 +1,9 @@
 // A aba Receitas: a ficha de cada receita, que pode ter só o começo, e os alimentos prontos cadastrados.
-import { CAMPOS, abrir, acao, api, atualizar, botao, cabeca, campo, dia, entrada, fechar, h, ler, lerFaixa, lerNum, maiuscula, num, recado, seletor } from "./base.js";
-import { buscador, medir, nomeInteiro, opcoesDeMedida, quantia, verAlimento } from "./alimentos.js";
+import { CAMPOS, DIA, abrir, acao, api, atualizar, botao, cabeca, campo, dia, entrada, fechar, h, ler, lerFaixa, lerNum, maiuscula, num, recado, seletor, somar } from "./base.js";
+import { medir, nomeInteiro, opcoesDeMedida, quantia, verAlimento } from "./alimentos.js";
+import { escolherComida } from "./despensa.js";
 import { campoFoto, foto } from "./fotos.js";
-import { feito, refeicaoAgora } from "./registro.js";
+import { adicionada, refeicaoAgora } from "./registro.js";
 
 const A_GOSTO = "a gosto", PRONTOS = "Prontos";
 let filtro = "", busca = ""; // continuam ao voltar para a aba
@@ -30,13 +31,35 @@ export async function areaReceitas(verReceita) {
       : filtro ? `Nenhuma receita em ${filtro} ainda.` : "Crie a primeira ficha. O nome e a categoria bastam; ingredientes, modo de preparo e foto podem vir depois.")));
   };
   desenhar();
-  return h("section", {}, cabeca("Receitas", botao("Nova receita", () => montar(), "principal")),
+  return h("section", {}, cabeca("Receitas", botao("Copiar guia", copiarGuia, "", { title: "Copia as instruções para outra IA passar uma receita para o formato da ficha" }), botao("Nova receita", () => montar(), "principal")),
     h("div", { className: "acoes filtrar" }, filtros, todos.length > 0 && entrada("procurar", busca, { type: "search", className: "auto", placeholder: "Buscar", ariaLabel: "Buscar em Receitas", oninput: (e) => { busca = e.target.value; desenhar(); } })), lista);
+}
+
+/** O guia que ensina outra IA a pôr uma receita no formato da ficha. Sem acesso à área de transferência, mostra o texto já selecionado. */
+async function copiarGuia() {
+  const r = await fetch("guia-receita.md");
+  if (!r.ok) throw new Error("Não consegui abrir o guia. Tente de novo.");
+  const guia = await r.text();
+  try { await navigator.clipboard.writeText(guia); } catch {
+    const texto = h("textarea", { className: "guia", readOnly: true, value: guia, ariaLabel: "Guia de receita" });
+    abrir(h("h2", {}, "Copie o guia"), h("p", { className: "fraco" }, "O navegador não deixou copiar sozinho. O texto já está selecionado: é só copiar."), texto, h("div", { className: "acoes" }, botao("Fechar", fechar)));
+    texto.focus(); texto.select();
+    return;
+  }
+  recado("Guia copiado. Cole em uma IA junto com a receita.");
 }
 
 /** O botão de mais: em que refeição de hoje entra, e quanto. */
 export function adicionar(a) {
-  let refeicao = refeicaoAgora();
+  let refeicao = refeicaoAgora(), data = DIA;
+  const outroDia = entrada("data", DIA, { type: "date", required: true, className: "auto", ariaLabel: "Dia", onchange: () => outroDia.value && escolherDia(outroDia.value) });
+  const dias = h("div", { className: "refeicoes", role: "group", ariaLabel: "Dia" }), aviso = h("p", { className: "pequeno", role: "status" });
+  const escolherDia = (d) => {
+    data = outroDia.value = d;
+    for (const b of dias.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.value === d));
+    aviso.replaceChildren(h("span", { className: `ponto ${d < DIA ? "laranja" : "amarela"}` }), d < DIA ? "Esse dia já passou: fica laranja no Registro até você confirmar." : "Fica amarela no Registro até você confirmar.");
+  };
+  dias.append(...[["Ontem", -1], ["Hoje", 0], ["Amanhã", 1]].map(([nome, n]) => botao(nome, () => escolherDia(somar(DIA, n)), "", { value: somar(DIA, n) })), outroDia);
   const primeira = uma(a), quanto = entrada("quantidade", num(primeira.quantidade), { inputMode: "decimal", ariaLabel: "Quantidade" }), medida = h("select", { name: "medida", ariaLabel: "Medida" }, opcoesDeMedida(a, primeira.medida));
   const refeicoes = h("div", { className: "refeicoes", role: "group", ariaLabel: "Refeição" }), previa = h("p", { className: "aviso pequeno", role: "status" }), enviar = h("button", { className: "principal" });
   const mudar = () => {
@@ -48,11 +71,11 @@ export function adicionar(a) {
   refeicoes.append(...CAMPOS.tipos.map((r) => botao(maiuscula(r), () => escolher(r))));
   quanto.oninput = mudar;
   medida.onchange = () => { quanto.value = ["g", "ml"].includes(medida.value) ? "100" : "1"; mudar(); };
-  escolher(refeicao); mudar();
+  escolher(refeicao); escolherDia(data); mudar();
   abrir(h("h2", {}, `Adicionar ${a.nome}`), h("form", { onsubmit: acao(async () => {
-    const r = await api("POST", "registro", { itens: [{ codigo: a.codigo, quantidade: lerNum(quanto.value), medida: medida.value, refeicao }] });
-    fechar(); await feito(r, true);
-  }) }, h("div", { className: "campo" }, "Em que refeição de hoje?", refeicoes), h("div", { className: "campo" }, "Quanto?", h("div", { className: "acoes" }, passos(quanto, () => ["g", "ml"].includes(medida.value) ? 10 : 0.5), medida)), previa,
+    const r = await api("POST", "fichas/adicionar", { codigo: a.codigo, quantidade: lerNum(quanto.value), medida: medida.value, refeicao, data: data === DIA ? null : data });
+    fechar(); await adicionada(r, true);
+  }) }, h("div", { className: "campo" }, "Em que dia?", dias), h("div", { className: "campo" }, "Em que refeição?", refeicoes), h("div", { className: "campo" }, "Quanto?", h("div", { className: "acoes" }, passos(quanto, () => ["g", "ml"].includes(medida.value) ? 10 : 0.5), medida)), previa, aviso,
     h("div", { className: "acoes" }, enviar, botao("Cancelar", fechar))));
 }
 
@@ -110,9 +133,9 @@ export function comentarios(r, enviar = true) {
   return { guardar, no: h("div", { className: "grupo" }, h("h3", {}, "Comentários"), lista, campo("Novo comentário", novo), enviar && h("div", {}, botao("Comentar", async () => { if (!novo.value.trim()) throw new Error("Escreva o comentário."); await guardar(r.id); }))) };
 }
 
-/** Criar ou editar uma ficha. Só nome e categoria são obrigatórios. Ingrediente escrito não precisa estar na lista de alimentos. */
+/** Criar ou editar uma ficha. Só nome e categoria são obrigatórios. Os ingredientes são os alimentos dele; um nome novo cria o alimento. */
 export async function montar(id) {
-  const [r, contas, item, basicos] = await Promise.all([...(id ? [ler(`receitas/${id}`), ler(`receitas/${id}/nutrientes`), ler(`alimentos/receita:${id}`)] : [null, null, null]), ler("basicos")]);
+  const [r, contas, item] = await Promise.all(id ? [ler(`receitas/${id}`), ler(`receitas/${id}/nutrientes`), ler(`alimentos/receita:${id}`)] : []);
   const texto = (de, ate) => num(de) + (ate ? ` a ${num(ate)}` : "");
   const partes = await Promise.all((r?.ingredientes ?? []).map(async (i, k) => i.codigo && !contas.ingredientes[k].problema ? { a: await ler("alimentos/" + encodeURIComponent(i.codigo)), quanto: texto(i.vezes, i.ate), medida: i.medida, obs: i.obs }
     : { nome: i.nome, quanto: i.quantidade == null ? "" : texto(i.quantidade, i.ate), medida: i.unidade, obs: i.obs }));
@@ -135,13 +158,9 @@ export async function montar(id) {
         botao("Tirar", () => { partes.splice(k, 1); desenhar(); }, "leve", { ariaLabel: `Tirar ${nome}` })));
   };
   const desenhar = () => { lista.replaceChildren(...partes.map(linha)); };
-  const juntar = (p) => { partes.push(p); desenhar(); const campoDeBusca = achar.querySelector("input"); campoDeBusca.value = ""; campoDeBusca.dispatchEvent(new Event("input")); lista.lastChild.querySelector("input").select(); };
-  const escolhido = (a) => { const { quantidade, medida } = uma(a); juntar({ a, quanto: num(quantidade), medida }); };
-  // Sem nada escrito, os básicos ficam a um toque; escrevendo, vale a tabela inteira.
-  const [achar, achados] = buscador("", escolhido, async () => basicos.length ? h("ul", { className: "toques" }, basicos.map((a) => h("li", {}, botao(a.nome, () => escolhido(a), "toque")))) : h("p", { className: "fraco pequeno" }, "Escreva o nome do ingrediente."), "Adicionar ingrediente",
-    { filtrar: (a) => a.tipo !== "receita", cadastrar: false, escrito: (t) => juntar({ nome: maiuscula(t), quanto: "1", medida: "un" }) });
+  const achar = await escolherComida((nome) => { partes.push({ nome, quanto: "1", medida: "un" }); desenhar(); lista.lastChild.querySelector("input").select(); });
   // Enter na quantidade ou na busca vai para o próximo ingrediente, em vez de salvar a receita pela metade.
-  const proximo = achar.querySelector("input");
+  const proximo = achar.busca;
   lista.onkeydown = proximo.onkeydown = (e) => { if (e.key === "Enter" && e.target.matches("input")) { e.preventDefault(); proximo.focus(); } };
   const [preparo, lerPassos] = modoDePreparo(r?.passos ?? []), conversa = comentarios(r, false);
   desenhar();
@@ -160,7 +179,7 @@ export async function montar(id) {
     fechar(); atualizar(); recado(`${salva.nome} está em Receitas.`);
   }) }, h("div", { className: "campos" }, campo("Nome", entrada("nome", r?.nome, { required: true, maxLength: 120, placeholder: "Omelete de queijo" })), campo("Categoria", h("select", { name: "categoria", required: true }, !r && h("option", { value: "" }, "Escolha"), CAMPOS.categorias_receita.map((c) => h("option", { selected: c === (r?.categoria ?? filtro) }, c))))),
     h("div", { className: "campos" }, campo("Rendimento (opcional)", entrada("rendimento", r?.rendimento, { maxLength: 80, placeholder: "2 a 3 porções" })), campo("Tempo de preparo (opcional)", entrada("tempo", r?.tempo, { maxLength: 80, placeholder: "20 a 25 minutos" }))),
-    h("div", { className: "grupo" }, h("h3", {}, "Ingredientes (opcional)"), lista, achar, achados),
+    h("div", { className: "grupo" }, h("h3", {}, "Ingredientes (opcional)"), lista, achar.no),
     h("div", { className: "grupo" }, h("h3", {}, "Modo de preparo (opcional)"), preparo),
     campo("Dicas, uma por linha (opcional)", h("textarea", { name: "dicas", rows: 2, value: (r?.dicas ?? []).join("\n") })),
     conversa.no, imagem.no, campo("O que a foto mostra (opcional)", entrada("foto_alt", r?.foto_alt, { maxLength: 200, placeholder: "Omelete dobrada em um prato branco" })),

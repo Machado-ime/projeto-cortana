@@ -6,7 +6,7 @@ import secrets
 from datetime import date, datetime, timedelta
 
 from . import restricoes, unidades
-from .banco import Banco, ErroRegra, agora
+from .banco import Banco, ErroRegra, agora, garantir_comidas
 from .unidades import categoria, chave, de_base, limpar, para_base
 
 TIPOS = ["café da manhã", "colação", "almoço", "lanche", "jantar", "ceia"]
@@ -88,6 +88,8 @@ class Planner:
         return dia - timedelta(days=(dia.weekday() - inicio) % 7)
 
     # --- despensa ----------------------------------------------------------
+    _garantir_comidas = staticmethod(garantir_comidas)
+
     def _item_despensa(self, r) -> dict:
         d = {k: r[k] for k in ("id", "nome", "categoria", "quantidade", "unidade", "validade", "incluido_em", "obs")}
         d["dias_para_vencer"] = (date.fromisoformat(r["validade"]) - self.hoje()).days if r["validade"] else None
@@ -120,6 +122,7 @@ class Planner:
         base, dim = para_base(item["quantidade"], un)
         if base <= 0:
             raise ErroRegra("A quantidade precisa ser maior que zero.")
+        self._garantir_comidas(c, [nome])
         for r in c.execute("SELECT * FROM despensa WHERE chave = ? AND validade IS ?", (chave(nome), validade)):
             tem, d = para_base(r["quantidade"], r["unidade"])
             if d == dim:
@@ -156,6 +159,7 @@ class Planner:
                       (nome, chave(nome), mudancas.get("categoria") or (r["categoria"] if nome == r["nome"] else categoria(nome)),
                        round(novo["quantidade"], 3), unidades.unidade(novo["unidade"]), self._validade(novo["validade"]),
                        limpar(novo["obs"] or ""), item_id))
+            self._garantir_comidas(c, [nome])
             self._registrar(c, origem, "despensa", f'{r["nome"]}: de {qtd_texto(r["quantidade"], r["unidade"])} para '
                                                    f'{qtd_texto(novo["quantidade"], novo["unidade"])}')
             return self._item_despensa(c.execute("SELECT * FROM despensa WHERE id = ?", (item_id,)).fetchone())
@@ -279,6 +283,7 @@ class Planner:
                 raise ErroRegra(f'Já existe uma receita chamada "{campos["nome"]}". Edite a que existe ou use outro nome.', 409)
             campos.update(origem=feita_por, criada_em=agora(), atualizada_em=agora())
             novo = c.execute(f"INSERT INTO receitas ({','.join(campos)}) VALUES ({','.join('?' * len(campos))})", tuple(campos.values())).lastrowid
+            self._garantir_comidas(c, [i["nome"] for i in json.loads(campos["ingredientes"])])
             self._registrar(c, origem, "receitas", f'Criou "{campos["nome"]}"')
             return self.receita(novo)
 
@@ -291,6 +296,7 @@ class Planner:
                 raise ErroRegra(f'Já existe outra receita chamada "{campos["nome"]}".', 409)
             campos["atualizada_em"] = agora()
             c.execute(f"UPDATE receitas SET {','.join(k + '=?' for k in campos)} WHERE id = ?", (*campos.values(), receita_id))
+            self._garantir_comidas(c, [i["nome"] for i in json.loads(campos["ingredientes"])])
             self._registrar(c, origem, "receitas", f'Editou "{campos["nome"]}"')
             return self.receita(receita_id)
 

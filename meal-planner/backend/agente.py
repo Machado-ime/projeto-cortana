@@ -64,7 +64,7 @@ class Agente:
     def pedir(self, texto: str, data: str | None, refeicao: str | None, origem: str) -> dict:
         """O que mandar ao modelo. "O mesmo de ontem" não precisa dele: as regras copiam a refeição."""
         texto = limpar(texto.replace("\n", "; "))
-        dia = self.n._dia(data)
+        dia = self.n._dia(data, futuro=origem == "navegador")
         cad = self.n._cadastro()
         if cad.leitor().ler(texto)["copias"]:
             return {"regras": True}

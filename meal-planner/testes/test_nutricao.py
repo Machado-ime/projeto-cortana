@@ -172,14 +172,12 @@ def test_corrige_tira_e_guarda_a_proporcao(nut):
         nut.remover_registro(i["id"])
 
 
-def test_repete_a_refeicao_de_outro_dia(nut):
+def test_mostra_a_ultima_vez_de_cada_refeicao(nut):
     anotar(nut, "2 ovos e 1 pão francês", ONTEM, "café da manhã")
     cafe = nut.dia()["refeicoes"][0]
     assert cafe["anterior"]["data"] == ONTEM and cafe["anterior"]["itens"] == ["Ovo cozido", "Pão francês"]
-    assert len(nut.repetir(ONTEM, "café da manhã")["itens"]) == 2
-    assert nut.dia()["total"]["kcal"] == nut.dia(ONTEM)["total"]["kcal"] and nut.dia()["refeicoes"][0]["anterior"] is None
-    with pytest.raises(ErroRegra):
-        nut.repetir(ONTEM, "ceia")
+    anotar(nut, "1 banana", None, "café da manhã")
+    assert nut.dia()["refeicoes"][0]["anterior"] is None
 
 
 def test_rapidos_traz_o_costume_e_os_favoritos(nut):
@@ -419,7 +417,7 @@ def test_dados_antigos_sao_atualizados_com_backup(tmp_path):
     p.db.restaurar("velho.sqlite")
     assert n.dia()["itens"] == 0 and p.despensa()[0]["nome"] == "Arroz"  # o backup antigo volta já na versão nova
     with p.db.leitura() as c:
-        assert c.execute("PRAGMA user_version").fetchone()[0] == VERSAO == 7
+        assert c.execute("PRAGMA user_version").fetchone()[0] == VERSAO == 8
 
 
 def test_alimentos_basicos_sao_os_mesmos_da_tabela(nut):
@@ -633,6 +631,8 @@ def test_cartoes_e_fotos(web, cortana):
     codigo = f'receita:{r["id"]}'
     assert web.get(f"/api/fotos/{codigo}").status_code == 404
     assert web.put(f"/api/fotos/{codigo}", content=JPG).json()["foto"] and web.put("/api/fotos/meu:1", content=JPG).status_code == 200
+    d = web.post("/api/registro", json={"itens": [{"codigo": codigo, "quantidade": 1, "medida": "porção"}, {"codigo": "taco:3", "quantidade": 100, "medida": "g"}]}).json()
+    assert [bool(i["foto"]) for i in d["itens"]] == [True, False]  # a tela mostra a foto ao lado do nome
     f = web.get(f"/api/fotos/{codigo}")
     assert f.content == JPG and f.headers["content-type"] == "image/jpeg" and web.get("/api/cartoes").json()["receitas"][0]["foto"]
     assert web.put("/api/fotos/meu:1", content=b"<svg onload=x>").status_code == 422 and web.put("/api/fotos/taco:3", content=JPG).status_code == 422

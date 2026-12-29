@@ -81,7 +81,7 @@ class Cadastro:
 
     def __init__(self, c, hoje: date, prontas: dict):
         self.alimentos = {f'meu:{r["id"]}': dict(r) for r in c.execute("SELECT * FROM alimentos")}
-        self.receitas = {f'receita:{r["id"]}': dict(r) for r in c.execute("SELECT id, nome, porcoes, ingredientes, arquivada, rende_g FROM receitas")}
+        self.receitas = {f'receita:{r["id"]}': dict(r) for r in c.execute("SELECT id, nome, categoria, porcoes, ingredientes, arquivada, rende_g FROM receitas")}
         self.suas: dict[str, dict[str, float]] = {}
         for r in c.execute("SELECT codigo, nome, quantidade FROM medidas ORDER BY rowid"):
             self.suas.setdefault(r["codigo"], {})[r["nome"]] = r["quantidade"]
@@ -214,6 +214,7 @@ class Nutricao:
         self.p, self.db, self.relogio = planner, planner.db, relogio
         self._prontas: dict = {}
         self.fichas = None  # quem cria as fichas se apresenta aqui (fichas.py)
+        self.estoque = None  # e quem cuida da despensa também (estoque.py)
 
     def hoje(self) -> date:
         """O dia do registro, que vira às 4h. O planejamento e a despensa seguem o calendário."""
@@ -223,11 +224,14 @@ class Nutricao:
         with self.db.leitura() as c:
             return Cadastro(c, self.hoje(), self._prontas)
 
-    def _dia(self, valor: str | None) -> date:
+    def _dia(self, valor: str | None, futuro: bool = False) -> date:
+        """futuro: as fichas podem ser de um dia que ainda vem; o que foi comido, não."""
         try:
             dia = date.fromisoformat(valor) if valor else self.hoje()
         except ValueError:
             raise ErroRegra("Data inválida. Use o formato AAAA-MM-DD.") from None
+        if futuro:
+            return dia
         if dia > self.p.hoje():
             raise ErroRegra("Esse dia ainda não chegou. O registro é do que você já comeu; para o que vai comer, use o planejamento.")
         return min(dia, self.hoje())  # antes das 4h, a data do calendário ainda é o dia anterior
@@ -237,12 +241,12 @@ class Nutricao:
         return next((r for ate, r in HORARIOS if h < ate), "ceia")
 
     # --- ler o que foi escrito -------------------------------------------------
-    def ler(self, texto: str, data: str | None = None, refeicao: str | None = None, completar: bool = False, escolhas: dict[str, str] | None = None) -> dict:
+    def ler(self, texto: str, data: str | None = None, refeicao: str | None = None, completar: bool = False, escolhas: dict[str, str] | None = None, futuro: bool = False) -> dict:
         """Entende a frase sem gravar nada. Cada item diz o que ficou em dúvida. escolhas: o alimento que a pessoa apontou para cada termo."""
         cad = self._cadastro()
         cad.apelidos |= {"registro " + " ".join(raizes(t)): c for t, c in (escolhas or {}).items()}
         lido = cad.leitor().ler(texto, completar)
-        dia = self._dia(data) if lido["dia"] is None else self.hoje() + timedelta(days=lido["dia"])
+        dia = self._dia(data, futuro) if lido["dia"] is None else self.hoje() + timedelta(days=lido["dia"])
         # "o mesmo de ontem no almoço e 1 banana": sem outra refeição dita, a banana também é do almoço
         dita = next((r for c in lido["copias"] if (r := c["refeicao"] or c["depois"])), None)
         sugerida = next((c["fonte"] for c in lido["copias"] if c["quando"] is not None and c["fonte"]), None)
@@ -344,7 +348,8 @@ class Nutricao:
         v = medir(a, quantidade, medida)
         nome = f'{a["nome"]} ({a["marca"]})' if a["marca"] else a["nome"]
         campos = {"data": dia.isoformat(), "refeicao": refeicao, "codigo": a["codigo"], "nome": nome, "quantidade": quantidade, "medida": medida, **v,
-                  "minimos": " ".join(a["minimos"]), "criado_em": agora(), "origem": origem, "ficha": ficha}
+                  "minimos": " ".join(a["minimos"]), "criado_em": agora(), "origem": origem, "ficha": ficha,
+                  "baixa": self.estoque.baixar(c, self._cadastro(), dia.isoformat(), a, quantidade, medida) if self.estoque else None}
         return c.execute(f"INSERT INTO registros ({','.join(campos)}) VALUES ({','.join('?' * len(campos))})", tuple(campos.values())).lastrowid
 
     def _resumo(self, c, dia: date, ids: list[int]) -> dict:
@@ -384,6 +389,13 @@ class Nutricao:
             raise ErroRegra("Esse item não está mais no registro.", 404)
         return r
 
+    def _apagar(self, c, linhas) -> None:
+        """Sai do registro, e o que tinha saído da despensa volta."""
+        for r in linhas:
+            if self.estoque:
+                self.estoque.devolver(c, r["baixa"])
+            c.execute("DELETE FROM registros WHERE id = ?", (r["id"],))
+
     def mudar_registro(self, rid: int, mudancas: dict, origem: str = "navegador") -> dict:
         """Os valores acompanham a quantidade, na mesma proporção de quando foi anotado."""
         with self.db.escrita() as c:
@@ -396,7 +408,11 @@ class Nutricao:
                 n.update({k: None if r[k] is None else round(r[k] * base / r["base"], 3) for k in NUTRIENTES}, base=round(base, 3))
                 if n["base"] > LIMITE[r["unidade"]]:
                     raise ErroRegra(f'{n_texto(base)} {r["unidade"]} é demais para uma anotação. Confira a quantidade.')
-            campos = ("data", "refeicao", "quantidade", "medida", "base", *NUTRIENTES)
+                if r["baixa"] is not None and self.estoque:  # a despensa acompanha a correção
+                    self.estoque.devolver(c, r["baixa"])
+                    cad = self._cadastro()
+                    n["baixa"] = self.estoque.baixar(c, cad, n["data"], {"codigo": r["codigo"]}, n["quantidade"], n["medida"])
+            campos = ("data", "refeicao", "quantidade", "medida", "base", "baixa", *NUTRIENTES)
             c.execute(f"UPDATE registros SET {','.join(k + '=?' for k in campos)} WHERE id = ?", (*(n[k] for k in campos), rid))
             self.p._registrar(c, origem, "registro", f"Corrigiu um item de {dia:%d/%m/%Y}")
             return self._resumo(c, dia, [rid])
@@ -404,35 +420,20 @@ class Nutricao:
     def remover_registro(self, rid: int, origem: str = "navegador") -> dict:
         with self.db.escrita() as c:
             r = self._registro(c, rid)
-            c.execute("DELETE FROM registros WHERE id = ?", (rid,))
+            self._apagar(c, [r])
             if r["ficha"] and not c.execute("SELECT 1 FROM registros WHERE ficha = ?", (r["ficha"],)).fetchone():
                 c.execute("UPDATE fichas SET estado = 'excluida' WHERE id = ?", (r["ficha"],))  # saiu tudo: não sobra ficha verde vazia
             self.p._registrar(c, origem, "registro", f'Tirou um item de {date.fromisoformat(r["data"]):%d/%m/%Y}')
             return self._entrada(r)
 
-    def repetir(self, de: str, refeicao: str, para: str | None = None, para_refeicao: str | None = None, origem: str = "navegador") -> dict:
-        """Copia uma refeição de outro dia, com os valores de hoje de cada alimento."""
-        dia = self._dia(para)
-        with self.db.escrita() as c:
-            cad, ids = self._cadastro(), []
-            for r in c.execute("SELECT * FROM registros WHERE data = ? AND refeicao = ? ORDER BY id", (de, refeicao)).fetchall():
-                a = cad.item(r["codigo"]) if cad.tem(r["codigo"]) else None
-                if a and any(m["nome"] == r["medida"] for m in a["medidas"]):
-                    ids.append(self._gravar(c, dia, para_refeicao or refeicao, a, r["quantidade"], r["medida"], origem))
-                else:  # a medida não existe mais: vale o que foi anotado antes
-                    campos = {**{k: r[k] for k in r.keys() if k != "id"}, "data": dia.isoformat(), "refeicao": para_refeicao or refeicao, "criado_em": agora(), "origem": origem, "ficha": None}
-                    ids.append(c.execute(f"INSERT INTO registros ({','.join(campos)}) VALUES ({','.join('?' * len(campos))})", tuple(campos.values())).lastrowid)
-            if not ids:
-                raise ErroRegra("Não há nada anotado nessa refeição para repetir.", 404)
-            self.p._registrar(c, origem, "registro", f"Repetiu {len(ids)} item(ns) em {dia:%d/%m/%Y}")
-            return self._resumo(c, dia, ids)
-
-    def dia(self, data: str | None = None) -> dict:
+    def dia(self, data: str | None = None, futuro: bool = False) -> dict:
         """O dia por refeição, com totais e metas, e a semana em volta dele."""
-        dia = self._dia(data)
+        dia = self._dia(data, futuro)
         inicio = self.p.inicio_da_semana(dia)
         with self.db.leitura() as c:
             itens = [self._entrada(r) for r in c.execute("SELECT * FROM registros WHERE data = ? ORDER BY id", (dia.isoformat(),))]
+            fotos = {r[0]: r[1] for r in c.execute("SELECT codigo, mudou_em FROM fotos")}
+            itens = [{**i, "foto": fotos.get(i["codigo"])} for i in itens]
             semana = {r["data"]: dict(r) for r in c.execute("SELECT data, COUNT(*) AS itens, SUM(kcal) AS kcal, SUM(proteina) AS proteina, COUNT(*) - COUNT(kcal) + SUM(minimos LIKE '%kcal%') AS sem_kcal "
                       "FROM registros WHERE data BETWEEN ? AND ? GROUP BY data", (inicio.isoformat(), (inicio + timedelta(days=6)).isoformat()))}
             plano = self.plano_alimentar(dia.isoformat())
@@ -627,19 +628,19 @@ class Nutricao:
         if len(imagem) > FOTO_MAXIMA:
             raise ErroRegra("A foto é grande demais.", 413)
         with self.db.escrita() as c:
-            a = self._cadastro().item(codigo)
+            a = {"tipo": "comida", "nome": self.estoque.foto_de_comida(codigo)} if codigo.startswith("comida:") else self._cadastro().item(codigo)
             if a["tipo"] == "tabela":
                 raise ErroRegra("Só os seus alimentos e as suas receitas têm foto.")
             c.execute("INSERT INTO fotos (codigo, imagem, tipo, mudou_em) VALUES (?,?,?,?) ON CONFLICT (codigo) DO UPDATE SET imagem = excluded.imagem, tipo = excluded.tipo, mudou_em = excluded.mudou_em",
                       (codigo, imagem, tipo, datetime.now().isoformat(timespec="milliseconds")))
             self.p._registrar(c, origem, "alimentos", f'Pôs a foto de "{a["nome"]}"')
-            return self.alimento(codigo)
+            return a if a["tipo"] == "comida" else self.alimento(codigo)
 
     def remover_foto(self, codigo: str, origem: str = "navegador") -> dict:
         with self.db.escrita() as c:
             if not c.execute("DELETE FROM fotos WHERE codigo = ?", (codigo,)).rowcount:
                 raise ErroRegra("Esse alimento não tem foto.", 404)
-            a = self.alimento(codigo)
+            a = {"nome": self.estoque.foto_de_comida(codigo)} if codigo.startswith("comida:") else self.alimento(codigo)
             self.p._registrar(c, origem, "alimentos", f'Tirou a foto de "{a["nome"]}"')
             return a
 

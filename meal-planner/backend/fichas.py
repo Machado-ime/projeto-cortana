@@ -1,12 +1,13 @@
-"""Fichas: cada refeição escrita ou ditada espera a aprovação da pessoa antes de contar.
-Laranja espera; vermelha tem alimento sem cadastro e não pode ser aprovada; verde foi aprovada, e só então vira registro."""
+"""Fichas: o que a pessoa escreve, dita ou adiciona de Receitas espera a confirmação dela antes de contar.
+Amarela espera e o dia não passou; laranja espera e o dia já passou; vermelha tem alimento sem cadastro e não pode ser confirmada;
+verde foi confirmada (estado "aprovada"), e só então vira registro."""
 import json
-from datetime import date
+from datetime import date, timedelta
 
 from .alimentos import NEUTRAS, palavras
 from .banco import ErroRegra, agora
 from .frase import ABSOLUTAS
-from .nutricao import Cadastro, Nutricao, medir, quantidade_texto, somar
+from .nutricao import TIPOS, Cadastro, Nutricao, medir, quantidade_texto, somar
 from .unidades import limpar
 
 NOME_MAXIMO = 60
@@ -54,7 +55,7 @@ class Fichas:
     # --- criar ----------------------------------------------------------------
     def criar(self, refeicoes: list[dict], data: str, origem: str, texto: str, interpretacao: int | None = None, por: str = "regras") -> list[int]:
         """refeicoes: nome, refeicao e itens já conferidos."""
-        dia, ids = self.n._dia(data), []
+        dia, ids = self.n._dia(data, futuro=True), []  # quem chama já decidiu se aceita um dia que ainda vem
         with self.db.escrita() as c:
             for r in refeicoes:
                 itens = [{**i, "n": k} for k, i in enumerate(r["itens"], 1)]
@@ -65,7 +66,7 @@ class Fichas:
 
     def por_regras(self, texto: str, data: str | None, refeicao: str | None, origem: str) -> dict:
         """Sem o agente: a mesma leitura por regras de antes. É o caminho de "o mesmo de ontem" e de quando a Cortana não responde."""
-        lido, cad = self.n.ler(texto, data, refeicao), self.n._cadastro()
+        lido, cad = self.n.ler(texto, data, refeicao, futuro=origem == "navegador"), self.n._cadastro()
         if copia := next((i for i in lido["itens"] if i["duvida"] == "copia"), None):
             raise ErroRegra(copia["pergunta"])
         if not lido["itens"]:
@@ -82,6 +83,46 @@ class Fichas:
             por_refeicao.setdefault(l["refeicao"], []).append(i)
         refeicoes = [{"refeicao": r, "itens": itens, "nome": nome_simples([cad.item(i["codigo"])["nome"] if i["codigo"] else i["termo"] for i in itens])} for r, itens in por_refeicao.items()]
         return self._criadas(self.criar(refeicoes, lido["data"], origem, limpar(texto)), lido["notas"])
+
+    def adicionar(self, codigo: str, quantidade: float, medida: str, refeicao: str | None, data: str | None, origem: str) -> dict:
+        """Uma receita ou um alimento já escolhido na tela, com a quantidade: só falta confirmar."""
+        dia = self.n._dia(data, futuro=True)
+        a = self.n._cadastro().item(codigo)
+        medir(a, quantidade, medida)  # recusa medida que não existe e quantidade absurda
+        i = {"texto": a["nome"], "termo": a["nome"], "outros": [], "quantidade": quantidade, "pediu": None, "medida": medida, "codigo": codigo, "certa": True, "nota": "", "recusados": []}
+        return self.ver(self.criar([{"refeicao": refeicao or self.n.refeicao_agora(), "nome": a["nome"], "itens": [i]}], dia.isoformat(), origem, "", por="tela")[0])
+
+    @staticmethod
+    def _anotado(x, i: dict | None = None) -> dict:
+        """Um item do registro no formato dos itens de ficha. i: como ele era na ficha de onde veio."""
+        return {**(i or {"texto": x["nome"], "termo": x["nome"], "outros": [], "pediu": None, "nota": "", "recusados": []}),
+                "codigo": x["codigo"], "certa": True, "quantidade": x["quantidade"], "medida": x["medida"]}
+
+    def _nome(self, itens: list[dict]) -> str:
+        cad = self.n._cadastro()
+        return nome_simples([cad.item(i["codigo"])["nome"] if i["codigo"] and cad.tem(i["codigo"]) else i["termo"] for i in itens])
+
+    def repetir(self, de: str, refeicao: str, para: str | None, para_refeicao: str | None, origem: str) -> dict:
+        """Copia uma refeição, confirmada ou à espera, para outro dia ou outra refeição. A cópia espera a confirmação."""
+        dia = self.n._dia(para, futuro=True)
+        with self.db.leitura() as c:
+            itens = [self._anotado(x) for x in c.execute("SELECT * FROM registros WHERE data = ? AND refeicao = ? ORDER BY id", (de, refeicao))]
+            for r in c.execute("SELECT itens FROM fichas WHERE data = ? AND refeicao = ? AND estado = 'aguardando' ORDER BY id", (de, refeicao)):
+                itens += json.loads(r["itens"])
+        if not itens:
+            raise ErroRegra("Não há nada anotado nessa refeição para repetir.", 404)
+        return self.ver(self.criar([{"refeicao": para_refeicao or refeicao, "nome": self._nome(itens), "itens": itens}], dia.isoformat(), origem, "", por="tela")[0])
+
+    def reabrir_soltos(self, data: str, refeicao: str, origem: str) -> dict:
+        """O que foi anotado direto, sem ficha, ganha uma e volta a esperar a confirmação."""
+        with self.db.escrita() as c:
+            linhas = c.execute("SELECT * FROM registros WHERE data = ? AND refeicao = ? AND ficha IS NULL ORDER BY id", (data, refeicao)).fetchall()
+            if not linhas:
+                raise ErroRegra("Não há nada sem ficha nessa refeição.", 404)
+            itens = [self._anotado(x) for x in linhas]
+            fid, = self.criar([{"refeicao": refeicao, "nome": self._nome(itens), "itens": itens}], data, origem, "", por="tela")
+            self.n._apagar(c, linhas)
+        return self.ver(fid)
 
     def do_agente(self, leitura: dict, origem: str) -> dict:
         """Da resposta já conferida em Agente.ler. Pedir de novo devolve as mesmas fichas, sem repetir."""
@@ -119,7 +160,7 @@ class Fichas:
         itens = [self._item(cad, i) for i in json.loads(r["itens"])]
         faltando = [i["termo"] for i in itens if not i["codigo"]]
         contam = [i["valores"] for i in itens if i["valores"]]
-        cor = "verde" if r["estado"] == "aprovada" else "vermelha" if faltando else "laranja"
+        cor = "verde" if r["estado"] == "aprovada" else "vermelha" if faltando else "laranja" if r["data"] < self.n.hoje().isoformat() else "amarela"
         return {**{k: r[k] for k in ("id", "data", "refeicao", "nome", "estado", "texto", "por", "origem", "aprovada_em")}, "cor": cor, "itens": itens, "faltando": faltando,
                 "pronta": bool(itens) and all(i["valores"] for i in itens), "total": somar(contam) if contam else None}
 
@@ -155,11 +196,32 @@ class Fichas:
             outros = [dict(r) for r in c.execute("SELECT data, COUNT(*) AS fichas FROM fichas WHERE estado = 'aguardando' AND data != ? GROUP BY data ORDER BY data", (dia.isoformat(),))]
         return {"fichas": fichas, "esperando": outros}
 
+    def calendario(self) -> dict:
+        """Ontem, hoje e os cinco dias seguintes: cada ficha com a cor dela e, em verde, o que foi anotado sem ficha."""
+        hoje = self.n.hoje()
+        dias = [(hoje + timedelta(days=k)).isoformat() for k in range(-1, 6)]
+        with self.db.leitura() as c:
+            cad, cartoes = self.n._cadastro(), []
+            foto = lambda codigo: cad.fotos.get(codigo)
+            comprar = self.n.estoque.faltam() if self.n.estoque else {}
+            for r in c.execute("SELECT * FROM fichas WHERE estado = 'aguardando' AND data BETWEEN ? AND ? ORDER BY id", (dias[0], dias[-1])):
+                v = self._vista(cad, r)
+                cartoes.append({"comprar": comprar.get(r["id"], []), **{k: v[k] for k in ("id", "data", "refeicao", "nome", "cor", "pronta", "faltando")}, "itens": [
+                    {"codigo": i["codigo"], "nome": i["alimento"]["nome"] if i["alimento"] else i["termo"], "quanto": i["quanto"] or i["pergunta"], "foto": foto(i["codigo"])} for i in v["itens"]]})
+            nomes, grupos = {r["id"]: r["nome"] for r in c.execute("SELECT id, nome FROM fichas")}, {}
+            for r in c.execute("SELECT * FROM registros WHERE data BETWEEN ? AND ? ORDER BY id", (dias[0], dias[-1])):
+                x = self.n._entrada(r)
+                grupos.setdefault((x["data"], x["refeicao"], x["ficha"]), []).append({"codigo": x["codigo"], "nome": x["nome"], "quanto": x["texto"], "foto": foto(x["codigo"])})
+            for (data, refeicao, fid), itens in grupos.items():
+                cartoes.append({"id": fid, "data": data, "refeicao": refeicao, "nome": nomes.get(fid) or nome_simples([i["nome"] for i in itens]), "cor": "verde", "pronta": True, "faltando": [], "itens": itens})
+        cartoes.sort(key=lambda x: TIPOS.index(x["refeicao"]))
+        return {"hoje": hoje.isoformat(), "dias": [{"data": d, "fichas": [x for x in cartoes if x["data"] == d]} for d in dias]}
+
     # --- mudar enquanto espera ------------------------------------------------------
     def _aberta(self, c, fid: int):
         r = self._linha(c, fid)
         if r["estado"] != "aguardando":
-            raise ErroRegra("Essa ficha já foi aprovada. Reabra antes de mudar." if r["estado"] == "aprovada" else "Essa ficha foi excluída.", 409)
+            raise ErroRegra("Essa ficha já foi confirmada. Reabra antes de mudar." if r["estado"] == "aprovada" else "Essa ficha foi excluída.", 409)
         return r
 
     @staticmethod
@@ -172,7 +234,7 @@ class Fichas:
             nome = limpar(r["nome"])[:NOME_MAXIMO]
             if not nome:
                 raise ErroRegra("A ficha precisa de um nome.")
-            c.execute("UPDATE fichas SET nome = ?, refeicao = ?, data = ? WHERE id = ?", (nome, r["refeicao"], self.n._dia(r["data"]).isoformat(), fid))
+            c.execute("UPDATE fichas SET nome = ?, refeicao = ?, data = ? WHERE id = ?", (nome, r["refeicao"], self.n._dia(r["data"], futuro=True).isoformat(), fid))
         return self.ver(fid)
 
     def mudar_item(self, fid: int, k: int, mudancas: dict) -> dict:
@@ -215,7 +277,7 @@ class Fichas:
         return self.ver(fid)
 
     def recarregar(self, fid: int) -> dict:
-        """Procura de novo o que faltava. Se achar tudo, a ficha fica laranja; se não, continua vermelha."""
+        """Procura de novo o que faltava. Se achar tudo, a ficha volta a esperar a confirmação; se não, continua vermelha."""
         with self.db.escrita() as c:
             itens, cad = json.loads(self._aberta(c, fid)["itens"]), self.n._cadastro()
             novos = []
@@ -247,17 +309,19 @@ class Fichas:
                 raise ErroRegra(f'Falta cadastrar: {_juntar(v["faltando"])}. Cadastre e recarregue a ficha, ou tire da ficha.', 409)
             if pendente := next((i for i in v["itens"] if i["falta"]), None):
                 raise ErroRegra(pendente["pergunta"], 409)
-            dia, ids = self.n._dia(r["data"]), []
+            dia, ids = date.fromisoformat(r["data"]), []
+            if dia > self.n.hoje():
+                raise ErroRegra("Esse dia ainda não chegou. Confirme quando comer, ou mude o dia da ficha.", 409)
             for i, guardado in zip(v["itens"], json.loads(r["itens"])):
                 ids.append(self.n._gravar(c, dia, r["refeicao"], i["alimento"], i["quantidade"], i["medida"], r["origem"], fid))
                 if guardado.get("trocado"):  # a pessoa corrigiu: da próxima vez a mesma palavra já traz este
                     self.n._aprender(c, cad, i["termo"], i["codigo"])
             c.execute("UPDATE fichas SET estado = 'aprovada', aprovada_em = ? WHERE id = ?", (agora(), fid))
-            self.n.p._registrar(c, origem, "ficha", f"Aprovou uma ficha com {len(ids)} item(ns) em {dia:%d/%m/%Y}")
+            self.n.p._registrar(c, origem, "ficha", f"Confirmou uma ficha com {len(ids)} item(ns) em {dia:%d/%m/%Y}")
             return {**self.n._resumo(c, dia, ids), "ficha": self.ver(fid)}
 
     def reabrir(self, fid: int, origem: str = "navegador") -> dict:
-        """Volta para laranja e sai da conta. O que foi corrigido depois de aprovada fica na ficha. Também desfaz a exclusão."""
+        """Volta a esperar e sai da conta. O que foi corrigido depois de confirmada fica na ficha. Também desfaz a exclusão."""
         with self.db.escrita() as c:
             r = self._linha(c, fid)
             if r["estado"] == "aguardando":
@@ -269,10 +333,9 @@ class Fichas:
                     i = next((i for i in antes if i["codigo"] == x["codigo"]), None)
                     if i:
                         antes.remove(i)
-                    itens.append({**(i or {"texto": x["nome"], "termo": x["nome"], "outros": [], "pediu": None, "nota": "", "recusados": []}),
-                                  "n": k, "codigo": x["codigo"], "certa": True, "quantidade": x["quantidade"], "medida": x["medida"]})
+                    itens.append({**self._anotado(x, i), "n": k})
                 self._salvar(c, fid, itens)
-                c.execute("DELETE FROM registros WHERE ficha = ?", (fid,))
+                self.n._apagar(c, linhas)
             c.execute("UPDATE fichas SET estado = 'aguardando', aprovada_em = NULL WHERE id = ?", (fid,))
             self.n.p._registrar(c, origem, "ficha", "Reabriu uma ficha")
         return self.ver(fid)

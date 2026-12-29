@@ -1,6 +1,7 @@
-// As fichas: cada refeição escrita ou ditada espera aqui. Laranja falta aprovar; vermelha tem alimento sem cadastro; verde está aprovada.
-import { $, CAMPOS, DENTRO, DIA, abrir, acao, api, assentar, botao, campo, dia, entrada, fechar, h, ler, lerNum, maiuscula, num, plural, recado, seletor } from "./base.js";
+// As fichas: o que foi escrito, ditado ou adicionado de Receitas espera aqui. Amarela falta confirmar; laranja falta confirmar e o dia já passou; vermelha tem alimento sem cadastro; verde está confirmada.
+import { $, CAMPOS, DENTRO, abrir, acao, api, assentar, botao, campo, dia, entrada, fechar, h, ler, lerNum, maiuscula, num, plural, recado, seletor } from "./base.js";
 import { escolherAlimento, formAlimento, nomeDaUnidade, nomeInteiro, opcoesDeMedida } from "./alimentos.js";
+import { miniatura } from "./fotos.js";
 
 const juntar = (xs) => xs.length > 1 ? `${xs.slice(0, -1).join(", ")} e ${xs.at(-1)}` : xs[0];
 
@@ -23,7 +24,7 @@ export function fichasQueEsperam(d, irPara, depois) {
   const abertas = d.fichas.filter((f) => f.estado === "aguardando").reverse();
   const cartoes = new Map(abertas.map((f) => [f.id, cartao(f)]));
   caixa.append(...[...lendo].reverse().map((l) => h("article", { className: "ficha lendo", role: "status" }, h("p", {}, "Lendo a refeição"), h("p", { className: "fraco pequeno" }, l.texto))),
-    ...cartoes.values(), ...d.esperando.map((x) => h("p", { className: "pequeno" }, `${plural(x.fichas, "ficha espera", "fichas esperam")} em ${dia(x.data)}. `, botao("Ver", () => irPara(x.data), "leve"))));
+    ...cartoes.values(), ...d.esperando.map((x) => h("p", { className: "pequeno" }, h("span", { className: `ponto ${x.data < d.hoje ? "laranja" : "amarela"}` }), `${plural(x.fichas, "ficha espera", "fichas esperam")} em ${dia(x.data)}. `, botao("Ver", () => irPara(x.data), "leve"))));
 
   /** Troca só o cartão que mudou, sem tirar o foco de quem está preenchendo. */
   function trocar(f) {
@@ -37,16 +38,17 @@ export function fichasQueEsperam(d, irPara, depois) {
   const mudar = async (f, rota, corpo, metodo = "PATCH") => trocar(await api(metodo, `fichas/${f.id}${rota}`, corpo));
 
   function cartao(f) {
-    const vermelha = f.cor === "vermelha";
-    return h("article", { className: `ficha ${f.cor}`, tabIndex: -1, ariaLabel: `${f.nome}, ${vermelha ? "falta cadastrar" : "falta aprovar"}` },
-      h("header", {}, h("button", { type: "button", className: "nome", title: "Mudar o nome, a refeição ou o dia", onclick: acao(() => editarFicha(f)) }, f.nome), h("span", { className: "selo" }, vermelha ? "Falta cadastrar" : "Falta aprovar"),
+    const vermelha = f.cor === "vermelha", cedo = f.data > d.hoje, selo = vermelha ? "Falta cadastrar" : f.cor === "laranja" ? "O dia passou, falta confirmar" : "Falta confirmar";
+    return h("article", { className: `ficha ${f.cor}`, tabIndex: -1, ariaLabel: `${f.nome}, ${selo.toLowerCase()}` },
+      h("header", {}, h("button", { type: "button", className: "nome", title: "Mudar o nome, a refeição ou o dia", onclick: acao(() => editarFicha(f)) }, f.nome), h("span", { className: "selo" }, selo),
         h("span", { className: "fraco pequeno" }, maiuscula(f.refeicao))),
-      vermelha && h("div", { className: "falta" }, h("p", {}, f.faltando.length > 1 ? `Não estão cadastrados: ${juntar(f.faltando)}.` : `Não está cadastrado: ${f.faltando[0]}.`, h("span", { className: "fraco pequeno" }, " Cadastre em Alimentos e recarregue, que eu procuro de novo.")),
-        botao("Recarregar", async () => { const r = await mudar(f, "/recarregar", {}, "POST"); recado(r.cor === "vermelha" ? `Ainda não achei: ${juntar(r.faltando)}.` : "Achei tudo. Agora falta a sua aprovação.", r.cor === "vermelha"); })),
+      vermelha && h("div", { className: "falta" }, h("p", {}, f.faltando.length > 1 ? `Não estão cadastrados: ${juntar(f.faltando)}.` : `Não está cadastrado: ${f.faltando[0]}.`, h("span", { className: "fraco pequeno" }, " Toque em Cadastrar, aqui embaixo: basta o nome, e a ficha se completa.")),
+        botao("Recarregar", async () => { const r = await mudar(f, "/recarregar", {}, "POST"); recado(r.cor === "vermelha" ? `Ainda não achei: ${juntar(r.faltando)}.` : "Achei tudo. Agora falta você confirmar.", r.cor === "vermelha"); })),
       h("ul", {}, f.itens.map((i) => linha(f, i))),
-      h("div", { className: "acoes" }, botao("Aprovar", () => aprovar(f), "principal", { disabled: vermelha, title: vermelha ? "Falta cadastrar um alimento" : null }),
+      h("div", { className: "acoes" }, botao("Confirmar", () => confirmar(f), "principal", { disabled: vermelha || cedo, title: vermelha ? "Falta cadastrar um alimento" : null }),
         botao("Juntar alimento", () => escolherAlimento("Juntar à ficha", "", async (a) => { fechar(); await mudar(f, "/itens", { codigo: a.codigo }, "POST"); }), "leve"),
         botao("Excluir", async () => { await api("DELETE", `fichas/${f.id}`); await depois(); recado(`Excluí "${f.nome}".`, false, async () => { await api("POST", `fichas/${f.id}/reabrir`); await depois(); }); }, "leve")),
+      cedo && h("p", { className: "fraco pequeno" }, "Dá para confirmar quando o dia chegar. Se já comeu, toque no nome e mude o dia."),
       f.texto && h("p", { className: "fraco pequeno dito" }, `“${f.texto}”`));
   }
 
@@ -62,7 +64,7 @@ export function fichasQueEsperam(d, irPara, depois) {
     const lerQuanto = (q, m) => { const n = lerNum(q.value); if (!(n > 0)) throw new Error("Informe a quantidade em números."); return { quantidade: n, ...(m.value && { medida: m.value }) }; };
     function editarItem() {
       const q = quanto(), m = medida({ className: "" }), outros = i.outros.filter((o) => o.codigo !== a.codigo);
-      abrir(h("h2", {}, nomeInteiro(a)), h("p", { className: "fraco" }, `Você disse “${i.texto}”.`), h("form", { onsubmit: acao(async () => { const corpo = lerQuanto(q, m); fechar(); await item(corpo); }) },
+      abrir(h("h2", {}, nomeInteiro(a)), f.texto && h("p", { className: "fraco" }, `Você disse “${i.texto}”.`), h("form", { onsubmit: acao(async () => { const corpo = lerQuanto(q, m); fechar(); await item(corpo); }) },
         h("div", { className: "campos" }, campo("Quantidade", q), campo("Medida", m)),
         h("div", { className: "acoes" }, h("button", { className: "principal" }, "Salvar"), botao("Tirar da ficha", tirar), botao("Cancelar", fechar))),
       h("div", {}, h("h3", {}, "É outro alimento?"), h("div", { className: "acoes" }, outros.map((o) => botao(nomeInteiro(o), () => usar(o))), botao("Procurar", procurar, "leve"))));
@@ -84,29 +86,29 @@ export function fichasQueEsperam(d, irPara, depois) {
         await item({ medida: dita });
       }) }, peso, h("span", { className: "pequeno" }, nomeDaUnidade(a)), h("button", {}, "Guardar"), h("span", { className: "fraco pequeno" }, "ou"), m));
     }
-    return h("li", {}, h("div", {}, nome, h("span", { className: "fraco pequeno" }, i.quanto), (i.pergunta || i.nota) && h("span", { className: "aviso pequeno" }, i.pergunta || i.nota)));
+    return h("li", {}, h("div", {}, miniatura(a), nome, h("span", { className: "fraco pequeno" }, i.quanto), (i.pergunta || i.nota) && h("span", { className: "aviso pequeno" }, i.pergunta || i.nota)));
   }
 
   const editarFicha = (f) => abrir(h("h2", {}, "Mudar a ficha"), h("form", { onsubmit: acao(async (e) => {
     const c = e.target.elements;
     const r = await api("PATCH", `fichas/${f.id}`, { nome: c.nome.value, refeicao: c.refeicao.value, data: c.data.value });
     fechar(); await (r.data === f.data ? trocar(r) : irPara(r.data));
-  }) }, campo("Nome", entrada("nome", f.nome, { required: true, maxLength: 60 })), h("div", { className: "campos" }, campo("Refeição", seletor("refeicao", CAMPOS.tipos, f.refeicao)), campo("Dia", entrada("data", f.data, { type: "date", required: true, max: DIA }))),
+  }) }, campo("Nome", entrada("nome", f.nome, { required: true, maxLength: 60 })), h("div", { className: "campos" }, campo("Refeição", seletor("refeicao", CAMPOS.tipos, f.refeicao)), campo("Dia", entrada("data", f.data, { type: "date", required: true }))),
     h("div", { className: "acoes" }, h("button", { className: "principal" }, "Salvar"), botao("Cancelar", fechar))));
 
-  async function aprovar(f) {
+  async function confirmar(f) {
     const falta = f.itens.find((i) => i.falta);
     if (falta) { cartoes.get(f.id).querySelector(`[name="${falta.falta === "medida" ? "p" : "q"}${f.id}-${falta.n}"]`)?.focus(); throw new Error(falta.pergunta); }
     await api("POST", `fichas/${f.id}/aprovar`);
     await depois();
-    recado(`"${f.nome}" aprovada.`, false, async () => { await api("POST", `fichas/${f.id}/reabrir`); await depois(); });
+    recado(`"${f.nome}" confirmada.`, false, async () => { await api("POST", `fichas/${f.id}/reabrir`); await depois(); });
   }
   return caixa;
 }
 
-/** A linha verde de uma ficha aprovada, em cima dos alimentos dela. */
-export const fichaAprovada = (f, depois) => h("div", { className: "aprovada" }, h("span", { className: "selo" }, "Aprovada"), h("strong", {}, f.nome),
-  botao("Reabrir", async () => { await api("POST", `fichas/${f.id}/reabrir`); await depois(); recado(`"${f.nome}" voltou a esperar a sua aprovação.`); }, "leve", { ariaLabel: `Reabrir ${f.nome}` }));
+/** A linha verde de uma ficha confirmada, em cima dos alimentos dela. solta: o que foi anotado sem ficha; ao reabrir, ganha uma. */
+export const fichaAprovada = (f, depois) => h("div", { className: "aprovada" }, h("span", { className: "selo" }, f.id ? "Confirmada" : "Já conta"), h("strong", {}, f.nome),
+  (f.id || f.solta) && botao("Reabrir", async () => { const r = await api("POST", f.solta ? "registro/reabrir" : `fichas/${f.id}/reabrir`, f.solta); await depois(); recado(`"${r.nome}" voltou a esperar a sua confirmação.`); }, "leve", { ariaLabel: `Reabrir ${f.nome}` }));
 
 // --- ditar: o microfone e a transcrição são os da Cortana (frontend/src/componentes/Nutricao.tsx)
 const ESTADOS = { permissao: "Permita o microfone no aviso do navegador", gravando: "Ouvindo. Toque em Terminar quando acabar", transcrevendo: "Escrevendo o que você disse" };

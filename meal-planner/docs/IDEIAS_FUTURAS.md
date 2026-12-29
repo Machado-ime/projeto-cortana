@@ -4,6 +4,7 @@ Aqui ficam as evoluções que o Fernando mandar guardar. Nada desta lista é con
 
 | Data | Ideia | Fase relacionada |
 |---|---|---|
+| 29/12/2026 | Voltar a usar a lista de alimentos, que saiu da tela e ficou guardada | 1 |
 
 ## Achados em testes, para corrigir quando mexer perto
 

@@ -1,7 +1,7 @@
 // A tabela e os seus alimentos: procurar, ver, cadastrar e guardar medidas.
-import { CAMPOS, DIA, abrir, acao, api, atualizar, botao, cabeca, campo, dia, entrada, fechar, h, ler, lerNum, maiuscula, num, plural, recado, seletor } from "./base.js";
+import { CAMPOS, DIA, abrir, acao, api, atualizar, botao, campo, dia, entrada, fechar, h, ler, lerNum, maiuscula, num, plural, recado, seletor } from "./base.js";
 import { campoFoto, foto } from "./fotos.js";
-import { feito, refeicaoAgora } from "./registro.js";
+import { adicionada, refeicaoAgora } from "./registro.js";
 
 /** "2 fatias (40 g)", como o servidor escreve. */
 export function quantia(a, quantidade, medida) {
@@ -25,36 +25,19 @@ const deOnde = (a) => a.tipo !== "seu" ? a.grupo : a.medidas.filter((m) => m.sua
 const linhaDeAlimento = (a, f) => h("li", {}, h("div", { className: "cresce" }, h("button", { type: "button", className: "nome", onclick: acao(() => f(a)) }, nomeInteiro(a)), h("br"),
   h("span", { className: "fraco pequeno" }, [deOnde(a), a.favorito && "favorito"].filter(Boolean).join(", "))));
 
-/** Lista que acompanha o que é digitado. semBusca: o que mostrar com o campo vazio. escrito: recebe o nome que não precisa ser um alimento da lista. */
-export function buscador(termo, f, semBusca, rotulo = "Buscar alimento", { filtrar = () => true, cadastrar = true, escrito = null } = {}) {
+/** Lista que acompanha o que é digitado. semBusca: o que mostrar com o campo vazio. */
+export function buscador(termo, f, semBusca, rotulo = "Buscar alimento") {
   const lista = h("div");
   let vez = 0;
   const buscar = async (texto) => {
     const minha = ++vez, t = texto.trim();
-    const achados = t ? (await ler("alimentos?" + new URLSearchParams({ busca: t }))).filter(filtrar) : null;
+    const achados = t ? await ler("alimentos?" + new URLSearchParams({ busca: t })) : null;
     if (minha !== vez) return;
-    const comoEsta = achados && escrito && h("p", { className: "acoes escrito" }, botao(`Usar "${t}" como escrevi`, () => escrito(t), "", { ariaLabel: `Usar ${t} como escrevi, sem ligar a um alimento` }));
-    lista.replaceChildren(...[comoEsta, achados == null ? await semBusca() : achados.length ? h("ul", { className: "linhas" }, achados.map((a) => linhaDeAlimento(a, f)))
-      : h("div", { className: "vazio" }, h("p", {}, `Nada parecido com "${t}" na tabela.${cadastrar ? " Cadastre com o nome e a medida que você usa." : ""}`), cadastrar && botao("Cadastrar alimento", () => formAlimento({ nome: maiuscula(t) }, f), "principal"))].filter(Boolean));
+    lista.replaceChildren(achados == null ? await semBusca() : achados.length ? h("ul", { className: "linhas" }, achados.map((a) => linhaDeAlimento(a, f)))
+      : h("div", { className: "vazio" }, h("p", {}, `Nada parecido com "${t}" na tabela. Cadastre com o nome e a medida que você usa.`), botao("Cadastrar alimento", () => formAlimento({ nome: maiuscula(t) }, f), "principal")));
   };
   const busca = entrada("busca", termo, { type: "search", maxLength: 120, oninput: (e) => buscar(e.target.value).catch((x) => recado(x.message, true)) });
   return [campo(rotulo, busca), lista, buscar(termo)];
-}
-
-export async function alimentos() {
-  const meus = async () => {
-    const [basicos, lista] = await Promise.all([ler("basicos"), ler("alimentos")]), resto = lista.filter((a) => !a.basico);
-    const seus = resto.filter((a) => a.tipo === "seu"), outros = resto.filter((a) => a.tipo !== "seu");
-    const linhas = (xs, classe = "linhas") => h("ul", { className: classe }, xs.map((a) => linhaDeAlimento(a, (x) => verAlimento(x.codigo))));
-    const somar = () => escolherAlimento("Adicionar aos básicos", "", async (a) => { await api("PUT", `${caminho(a.codigo)}/basico`, { basico: true }); fechar(); atualizar(); recado(`${nomeInteiro(a)} está nos alimentos básicos.`); });
-    return h("div", {}, h("section", {}, cabeca("Alimentos básicos", botao("Adicionar alimento", somar)),
-      basicos.length ? linhas(basicos, "linhas basicos") : h("div", { className: "vazio" }, h("p", {}, "Junte aqui os alimentos simples que você mais usa."))),
-    h("section", {}, h("h3", {}, "Seus alimentos"), seus.length ? linhas(seus) : h("p", { className: "fraco" }, "O que a tabela não tem, como um whey ou um iogurte de marca, entra aqui.")),
-    outros.length > 0 && h("section", {}, h("h3", {}, "Favoritos da tabela"), linhas(outros)));
-  };
-  const [busca, lista, pronto] = buscador("", (a) => verAlimento(a.codigo), meus, "Buscar na tabela, nos seus alimentos e nas suas receitas");
-  await pronto;
-  return [cabeca("Alimentos", botao("Cadastrar alimento", () => formAlimento(null, (a) => { atualizar(); verAlimento(a.codigo); }), "principal")), busca, h("div", { className: "bloco" }, lista)];
 }
 
 /** Janela para escolher um alimento e devolver a f. */
@@ -64,7 +47,7 @@ export function escolherAlimento(titulo, termo, f) {
   busca.querySelector("input").select();
 }
 
-/** Janela com tudo de um alimento. data e refeicao: onde "Registrar" anota (hoje e a refeição desta hora, se não vierem). */
+/** Janela com tudo de um alimento. data e refeicao: onde "Adicionar" cria a ficha (hoje e a refeição desta hora, se não vierem). */
 export async function verAlimento(codigo, data = DIA, refeicao = refeicaoAgora()) {
   const rever = () => verAlimento(codigo, data, refeicao);
   const a = await ler(caminho(codigo)), un = nomeDaUnidade(a), caseira = a.medidas[0];
@@ -73,10 +56,10 @@ export async function verAlimento(codigo, data = DIA, refeicao = refeicaoAgora()
   const medidas = a.medidas.filter((m) => !["g", "ml", un].includes(m.nome));
   abrir(h("h2", {}, nomeInteiro(a)), a.foto && h("div", { className: "foto grande" }, foto(a)), h("p", { className: "fraco" }, [a.grupo, a.usos ? `anotado ${plural(a.usos, "vez", "vezes")}` : "ainda não anotado"].join(", ") + "."),
     !a.arquivado && h("form", { className: "painel", onsubmit: acao(async (e) => {
-      const f = e.target.elements, r = await api("POST", "registro", { data: data === DIA ? null : data, itens: [{ codigo, quantidade: lerNum(f.quantidade.value) || 0, medida: f.medida.value, refeicao: f.refeicao.value }] });
-      fechar(); await feito(r);
+      const f = e.target.elements, r = await api("POST", "fichas/adicionar", { data: data === DIA ? null : data, codigo, quantidade: lerNum(f.quantidade.value) || 0, medida: f.medida.value, refeicao: f.refeicao.value });
+      fechar(); await adicionada(r);
     }) }, h("div", { className: "campos" }, campo("Quantidade", quanto), campo("Medida", medida), campo("Refeição", seletor("refeicao", CAMPOS.tipos, refeicao))),
-      h("div", { className: "acoes" }, h("button", { className: "principal" }, data === DIA ? "Registrar hoje" : `Registrar em ${dia(data)}`))),
+      h("div", { className: "acoes" }, h("button", { className: "principal" }, data === DIA ? "Adicionar a hoje" : `Adicionar a ${dia(data)}`))),
     h("div", {}, h("h3", {}, "Medidas"), medidas.length ? h("ul", { className: "linhas" }, medidas.map((m) => h("li", {}, h("span", { className: "cresce" }, maiuscula(m.nome), m.sua && h("span", { className: "fraco pequeno" }, " (sua)")), h("span", { className: "qtd" }, `${num(m.quantidade)} ${un}`),
       m.sua && botao("Tirar", async () => { await api("DELETE", `${caminho(codigo)}/medidas?` + new URLSearchParams({ nome: m.nome })); await rever(); }, "leve")))) : h("p", { className: "fraco" }, "Nenhuma medida caseira ainda."),
       h("form", { onsubmit: acao(async (e) => {
@@ -87,7 +70,6 @@ export async function verAlimento(codigo, data = DIA, refeicao = refeicaoAgora()
       }) }, h("div", { className: "campos" }, campo("Nova medida", entrada("nome", "", { required: true, maxLength: 40, placeholder: "minha concha" })), campo(`Quanto vale 1, em ${un}`, entrada("peso", "", { required: true, inputMode: "decimal" })), h("button", {}, "Guardar medida")))),
     h("p", { className: "fraco pequeno" }, a.tipo !== "receita" && `${a.fonte}.`, a.obs && ` ${a.obs}`),
     h("div", { className: "acoes" }, botao(a.favorito ? "Tirar dos favoritos" : "Pôr nos favoritos", async () => { await api("PUT", `${caminho(codigo)}/favorito`, { favorito: !a.favorito }); atualizar(); await rever(); }),
-      a.tipo !== "receita" && botao(a.basico ? "Tirar dos básicos" : "Pôr nos básicos", async () => { await api("PUT", `${caminho(codigo)}/basico`, { basico: !a.basico }); atualizar(); await rever(); }),
       a.tipo === "seu" && botao("Editar", () => formAlimento(a, (x) => { atualizar(); verAlimento(x.codigo); })),
       a.tipo === "seu" && botao(a.arquivado ? "Recuperar" : "Arquivar", async () => { await api("POST", `${caminho(codigo)}/arquivar?arquivar=${!a.arquivado}`); fechar(); atualizar(); recado(a.arquivado ? "Alimento de volta na busca." : "Arquivado. O que você já anotou com ele continua."); }),
       a.tipo === "tabela" && botao("Criar a minha versão", () => formAlimento({ ...a, codigo: null }, (x) => { atualizar(); verAlimento(x.codigo); })),

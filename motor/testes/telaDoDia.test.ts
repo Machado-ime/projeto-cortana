@@ -91,13 +91,13 @@ test("refeições: o comido hoje, o planejado nas duas semanas, e a Nutrição d
   const semana = (id: number, data: string) => ({ refeicoes: [{ id, data, tipo: "jantar", nome: "Omelete" }] });
   respostas = {
     "registro?data=2026-12-24": { agora: "colação", itens: 2, total, metas: [{ nutriente: "proteina", texto: "faltam até 90 g", situacao: "falta", minimo: 120 }], refeicoes: [{ refeicao: "café da manhã", itens: [{ nome: "Pão" }, { nome: "Ovo" }] }, { refeicao: "almoço", itens: [] }] },
-    "plano?semana=2026-12-24": semana(1, "2026-12-26"), "plano?semana=2026-12-30": semana(1, "2026-12-26"),
+    "programadas?de=2026-12-24&ate=2026-12-30": semana(1, "2026-12-26"),
   };
   assert.deepEqual(await lerRefeicoes(["2026-12-24", "2026-12-26", "2026-12-30"]), {
     agora: "colação", hoje: [{ nome: "café da manhã", itens: ["Pão", "Ovo"] }, { nome: "almoço", itens: [] }], planejadas: [{ dia: "2026-12-26", nome: "jantar", prato: "Omelete" }],
   });
-  respostas = { "registro?data=2026-12-24": { agora: "ceia", itens: 0, total: {}, metas: [], refeicoes: [] } };
-  assert.deepEqual(await lerRefeicoes(["2026-12-24"]), { agora: "ceia", hoje: [], planejadas: [] }); // sem semana planejada
+  respostas = { "registro?data=2026-12-24": { agora: "ceia", itens: 0, total: {}, metas: [], refeicoes: [] }, "programadas?de=2026-12-24&ate=2026-12-24": { refeicoes: [] } };
+  assert.deepEqual(await lerRefeicoes(["2026-12-24"]), { agora: "ceia", hoje: [], planejadas: [] }); // sem nada programado
   const porta = process.env.MEAL_PLANNER_PORTA;
   process.env.MEAL_PLANNER_PORTA = "1";
   assert.deepEqual(await lerRefeicoes(["2026-12-24"]), { falha: "A Nutrição está desligada ou não respondeu." });
@@ -124,7 +124,7 @@ test("anotar uma refeição: mostra o que entendeu, e só grava o que mostrou, u
 test("repetir uma refeição: grava o mesmo de outro dia, só se hoje ainda está vazia", async () => {
   const a = new Anotador(), ovo = { codigo: "taco:1", nome: "Ovo", quantidade: 2, medida: "unidade", kcal: 146 }, dia = (itens: object[], anterior: object | null = null) => ({ agora: "almoço", itens: itens.length, total: {}, metas: [], refeicoes: [{ refeicao: "almoço", itens, anterior }] });
   const antes = { data: "2026-12-22", itens: ["Ovo"], total: { kcal: 146, faltam: {} } };
-  respostas = { registro: dia([]), "registro?data=2026-12-22": dia([ovo]), "registro?data=2026-12-24": dia([], antes), "pendencias/xyz/confirmar": { efetivado: true } };
+  respostas = { registro: dia([]), "registro?data=2026-12-22": dia([ovo]), "registro?data=2026-12-24": dia([], antes), "programadas?de=2026-12-24&ate=2026-12-24": { refeicoes: [] }, "pendencias/xyz/confirmar": { efetivado: true } };
   const lidas = await lerRefeicoes(["2026-12-24"]);
   assert.ok(!("falha" in lidas));
   assert.deepEqual(lidas.anteriores, [{ nome: "almoço", dia: "2026-12-22", itens: ["Ovo"], codigo: "igual:2026-12-22:almoço" }]);

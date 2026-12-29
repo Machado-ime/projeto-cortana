@@ -1,9 +1,13 @@
-"""Fichas e agente: laranja espera, vermelha diz o que falta, verde conta. A resposta do modelo é inventada aqui."""
+"""Fichas e agente: amarela espera, laranja espera de um dia que passou, vermelha diz o que falta, verde conta. A resposta do modelo é inventada aqui."""
 import json
+from datetime import datetime
 
 import pytest
+from conftest import receita
+from fastapi.testclient import TestClient
 
 from backend.agente import ESQUEMA
+from backend.api import criar_app
 
 REFEICAO = "almoço"
 
@@ -39,10 +43,10 @@ def codigo_de(web, nome):
 
 def test_so_conta_depois_de_aprovada(web):
     f, = frase(web, "2 ovos e 1 pão francês")
-    assert (f["cor"], f["estado"], f["nome"], f["refeicao"], f["pronta"], f["por"]) == ("laranja", "aguardando", "Ovo cozido e pão francês", REFEICAO, True, "regras")
+    assert (f["cor"], f["estado"], f["nome"], f["refeicao"], f["pronta"], f["por"]) == ("amarela", "aguardando", "Ovo cozido e pão francês", REFEICAO, True, "regras")
     assert round(f["total"]["kcal"]) == 281 and [i["quanto"] for i in f["itens"]] == ["2 unidades (90 g)", "1 unidade (50 g)"]
     d = dia(web)
-    assert d["itens"] == 0 and d["total"]["kcal"] == 0 and [x["cor"] for x in d["fichas"]] == ["laranja"] and all(s["itens"] == 0 for s in d["semana"])
+    assert d["itens"] == 0 and d["total"]["kcal"] == 0 and [x["cor"] for x in d["fichas"]] == ["amarela"] and all(s["itens"] == 0 for s in d["semana"])
     r = web.post(f'/api/fichas/{f["id"]}/aprovar').json()
     assert round(r["total_do_dia"]["kcal"]) == 281 and r["ficha"]["cor"] == "verde" and {i["ficha"] for i in r["itens"]} == {f["id"]}
     assert web.post(f'/api/fichas/{f["id"]}/aprovar').status_code == 409  # dois cliques não contam em dobro
@@ -62,21 +66,21 @@ def test_vermelha_diz_o_que_falta_e_recarrega(web):
     web.post("/api/alimentos", json={"nome": "Suco de seriguela integral", "marca": "X", "base": 200, "unidade": "ml", "kcal": 90})
     assert dia(web)["fichas"][0]["cor"] == "vermelha"  # quem procura de novo é o botão
     f = web.post(f'/api/fichas/{f["id"]}/recarregar').json()
-    assert (f["cor"], f["pronta"], f["itens"][1]["quanto"], f["itens"][1]["valores"]["kcal"]) == ("laranja", True, "200 ml", 90)
+    assert (f["cor"], f["pronta"], f["itens"][1]["quanto"], f["itens"][1]["valores"]["kcal"]) == ("amarela", True, "200 ml", 90)
     assert f["total"]["faltam"]["proteina"] == 1  # o que o rótulo não diz continua faltando, não vira zero
     assert web.post(f'/api/fichas/{f["id"]}/aprovar').json()["ficha"]["cor"] == "verde"
 
 
 def test_tirar_o_que_falta_tambem_resolve(web):
     f, = frase(web, "2 ovos e 1 xyzxyz")
-    assert f["cor"] == "vermelha" and web.delete(f'/api/fichas/{f["id"]}/itens/2').json()["cor"] == "laranja"
+    assert f["cor"] == "vermelha" and web.delete(f'/api/fichas/{f["id"]}/itens/2').json()["cor"] == "amarela"
     assert web.delete(f'/api/fichas/{f["id"]}/itens/1').status_code == 422
 
 
 def test_quantidade_que_ninguem_disse_fica_em_branco(web):
     f, = frase(web, "arroz e 1 banana")
     a = f["itens"][0]
-    assert (f["cor"], f["pronta"], a["quantidade"], a["falta"], a["costume"]) == ("laranja", False, None, "quantidade", None)
+    assert (f["cor"], f["pronta"], a["quantidade"], a["falta"], a["costume"]) == ("amarela", False, None, "quantidade", None)
     assert "Quanto de Arroz" in web.post(f'/api/fichas/{f["id"]}/aprovar').json()["erro"]
     f = web.patch(f'/api/fichas/{f["id"]}/itens/1', json={"quantidade": 100, "medida": "g"}).json()
     assert f["pronta"] and f["itens"][0]["quanto"] == "100 g"
@@ -90,7 +94,10 @@ def test_mudar_a_ficha(web):
     u = f'/api/fichas/{f["id"]}'
     assert web.patch(u, json={"nome": "Lanche rápido", "refeicao": "lanche", "data": "2026-12-21"}).json()["nome"] == "Lanche rápido"
     assert dia(web)["fichas"] == [] and dia(web)["esperando"] == [{"data": "2026-12-21", "fichas": 1}]  # não fica esquecida
-    assert web.patch(u, json={"data": "2026-12-25"}).status_code == 422
+    assert web.patch(u, json={"data": "2026-12-25"}).json()["cor"] == "amarela"  # ainda vem: espera, mas não dá para confirmar
+    r = web.post(u + "/aprovar")
+    assert r.status_code == 409 and "ainda não chegou" in r.json()["erro"]
+    assert web.patch(u, json={"data": "2026-12-21"}).json()["cor"] == "laranja"
     f = web.post(u + "/itens", json={"codigo": codigo_de(web, "Banana-prata")}).json()
     assert [i["falta"] for i in f["itens"]] == [None, "quantidade"]
     assert web.patch(u + "/itens/2", json={"quantidade": 1, "medida": "balde"}).status_code == 422
@@ -101,13 +108,59 @@ def test_mudar_a_ficha(web):
     assert web.patch(u, json={"nome": "x"}).status_code == 409
 
 
+def test_adicionar_receita_espera_a_confirmacao(tmp_path):
+    agora = [datetime(2026, 12, 22, 12, 30)]
+    with TestClient(criar_app(tmp_path / "d", tmp_path / "s", 5180, lambda: agora[0].date(), lambda: agora[0]), base_url="http://localhost:5180") as web:
+        web.get("/")
+        codigo = f'receita:{web.post("/api/receitas", json=receita("Sopa de teste")).json()["id"]}'
+        por = lambda data, **mais: web.post("/api/fichas/adicionar", json={"codigo": codigo, "quantidade": 1, "medida": "porção", "refeicao": "jantar", "data": data} | mais)
+        ver = lambda data: web.get("/api/registro", params={"data": data}).json()
+        ontem, hoje, amanha = (por(d).json() for d in ("2026-12-21", None, "2026-12-23"))
+        assert [(f["data"], f["cor"], f["nome"], f["pronta"]) for f in (ontem, hoje, amanha)] == [
+            ("2026-12-21", "laranja", "Sopa de teste", True), ("2026-12-22", "amarela", "Sopa de teste", True), ("2026-12-23", "amarela", "Sopa de teste", True)]
+        assert all(s["itens"] == 0 for s in dia(web)["semana"]) and [f["id"] for f in ver("2026-12-23")["fichas"]] == [amanha["id"]]
+        assert web.post(f'/api/fichas/{amanha["id"]}/aprovar').status_code == 409
+        assert web.post(f'/api/fichas/{ontem["id"]}/aprovar').json()["ficha"]["cor"] == "verde" and len(ver("2026-12-21")["refeicoes"][4]["itens"]) == 1
+        # a noite não acaba à meia-noite: só às 4h o dia passa, e nada conta sozinho
+        agora[0] = datetime(2026, 12, 23, 3, 59)
+        assert [ver(d)["fichas"][0]["cor"] for d in ("2026-12-22", "2026-12-23")] == ["amarela", "amarela"]
+        assert web.post(f'/api/fichas/{amanha["id"]}/aprovar').status_code == 409
+        agora[0] = datetime(2026, 12, 23, 4)
+        assert [ver(d)["fichas"][0]["cor"] for d in ("2026-12-22", "2026-12-23")] == ["laranja", "amarela"] and ver("2026-12-22")["itens"] == ver("2026-12-23")["itens"] == 0
+        assert [web.post(f'/api/fichas/{f["id"]}/aprovar').json()["ficha"]["cor"] for f in (hoje, amanha)] == ["verde", "verde"]
+        assert [por(None, **ruim).status_code for ruim in ({"medida": "balde"}, {"quantidade": 0}, {"codigo": "receita:99"})] + [por("amanhã").status_code] == [422, 422, 404, 422]
+
+
+def test_calendario_de_ontem_aos_proximos_cinco_dias(web, cortana):
+    ovo = codigo_de(web, "Ovo cozido")
+    por = lambda data, refeicao="almoço": web.post("/api/fichas/adicionar", json={"codigo": ovo, "quantidade": 1, "medida": "unidade", "refeicao": refeicao, "data": data}).json()
+    ontem, _, depois = por("2026-12-21"), por("2026-12-22", "jantar"), por("2026-12-27")
+    por("2026-12-28"), por("2026-12-20")  # fora dos sete dias
+    web.post(f'/api/fichas/{por("2026-12-22", "café da manhã")["id"]}/aprovar')
+    web.post("/api/registro", json={"itens": [{"codigo": ovo, "quantidade": 2, "medida": "unidade", "refeicao": "almoço"}]})
+    frase(web, "1 copo de seriguela roxa", refeicao="ceia")
+    d = web.get("/api/calendario").json()
+    assert d["hoje"] == "2026-12-22" and [x["data"] for x in d["dias"]] == [f"2026-12-{n}" for n in range(21, 28)]
+    assert [[(f["refeicao"], f["cor"]) for f in x["fichas"]] for x in d["dias"]] == [[("almoço", "laranja")], [("café da manhã", "verde"), ("almoço", "verde"), ("jantar", "amarela"), ("ceia", "vermelha")], [], [], [], [], [("almoço", "amarela")]]
+    assert d["dias"][0]["fichas"][0]["id"] == ontem["id"] and d["dias"][6]["fichas"][0]["id"] == depois["id"] and d["dias"][1]["fichas"][1]["itens"][0]["quanto"] == "2 unidades (90 g)"
+    assert cortana.get("/api/calendario").status_code == 403
+
+
+def test_so_a_tela_poe_ficha_em_dia_que_vem(web, cortana):
+    assert frase(web, "2 ovos", data="2026-12-24")[0]["cor"] == "amarela"
+    assert web.post("/api/agente/pedido", json={"texto": "2 ovos", "data": "2026-12-24"}).status_code == 200
+    assert cortana.post("/api/fichas", json={"texto": "2 ovos", "data": "2026-12-24"}).status_code == 422
+    assert cortana.post("/api/fichas/adicionar", json={"codigo": codigo_de(web, "Ovo cozido"), "quantidade": 1, "medida": "unidade"}).status_code == 403
+    assert cortana.get("/api/registro", params={"data": "2026-12-24"}).status_code == 422
+
+
 def test_reabrir_leva_o_que_foi_corrigido(web):
     f, = frase(web, "2 ovos e 1 banana")
     u = f'/api/fichas/{f["id"]}'
     ids = [i["id"] for i in web.post(u + "/aprovar").json()["itens"]]
     web.patch(f"/api/registro/{ids[0]}", json={"quantidade": 3})
     f = web.post(u + "/reabrir").json()
-    assert f["cor"] == "laranja" and [i["quantidade"] for i in f["itens"]] == [3, 1] and dia(web)["itens"] == 0
+    assert f["cor"] == "amarela" and [i["quantidade"] for i in f["itens"]] == [3, 1] and dia(web)["itens"] == 0
     ids = [i["id"] for i in web.post(u + "/aprovar").json()["itens"]]
     for i in ids:
         web.delete(f"/api/registro/{i}")
@@ -119,18 +172,42 @@ def test_excluir_e_desfazer(web):
     u = f'/api/fichas/{f["id"]}'
     web.delete(u)
     assert dia(web)["fichas"] == [] and web.post(u + "/aprovar").status_code == 409
-    assert web.post(u + "/reabrir").json()["cor"] == "laranja" and len(dia(web)["fichas"]) == 1
+    assert web.post(u + "/reabrir").json()["cor"] == "amarela" and len(dia(web)["fichas"]) == 1
     web.post(u + "/aprovar")
     assert web.delete(u).status_code == 409
 
 
-def test_repetir_nao_leva_a_ficha_junto(web):
+def test_repetir_espera_a_confirmacao(web):
     f, = frase(web, "ontem no jantar 2 ovos")
     web.post(f'/api/fichas/{f["id"]}/aprovar')
     r = web.post("/api/registro/repetir", json={"de": "2026-12-21", "refeicao": "jantar"}).json()
-    assert [i["ficha"] for i in r["itens"]] == [None]
+    assert (r["cor"], r["data"], r["refeicao"], r["nome"], r["pronta"]) == ("amarela", "2026-12-22", "jantar", "Ovo cozido", True) and r["id"] != f["id"] and dia(web)["itens"] == 0
+    assert web.post("/api/registro/repetir", json={"de": "2026-12-21", "refeicao": "ceia"}).status_code == 404
     g, = frase(web, "o mesmo de ontem no jantar")
     assert g["refeicao"] == "jantar" and g["pronta"] and g["itens"][0]["quantidade"] == 2
+
+
+def test_repete_no_jantar_o_almoco_do_mesmo_dia(web):
+    """Leva o que já foi confirmado e o que ainda espera."""
+    f, = frase(web, "2 ovos", refeicao="almoço")
+    web.post(f'/api/fichas/{f["id"]}/aprovar')
+    frase(web, "1 pão francês", refeicao="almoço")
+    r = web.post("/api/registro/repetir", json={"de": "2026-12-22", "refeicao": "almoço", "para": "2026-12-22", "para_refeicao": "jantar"}).json()
+    assert (r["refeicao"], r["cor"], r["nome"]) == ("jantar", "amarela", "Ovo cozido e pão francês") and [(i["n"], i["quanto"]) for i in r["itens"]] == [(1, "2 unidades (90 g)"), (2, "1 unidade (50 g)")]
+    assert len(web.post(f'/api/fichas/{r["id"]}/aprovar').json()["itens"]) == 2
+    assert [len(x["itens"]) for x in dia(web)["refeicoes"]] == [0, 0, 1, 0, 2, 0]  # o almoço continua como estava
+
+
+def test_o_que_foi_anotado_sem_ficha_pode_ganhar_uma(web, cortana):
+    ovo = codigo_de(web, "Ovo cozido")
+    web.post("/api/registro", json={"itens": [{"codigo": ovo, "quantidade": 2, "medida": "unidade", "refeicao": "almoço"}, {"codigo": ovo, "quantidade": 1, "medida": "unidade", "refeicao": "jantar"}]})
+    corpo = {"data": "2026-12-22", "refeicao": "almoço"}
+    assert cortana.post("/api/registro/reabrir", json=corpo).status_code == 403
+    r = web.post("/api/registro/reabrir", json=corpo).json()
+    assert (r["cor"], r["itens"][0]["quanto"], dia(web)["itens"]) == ("amarela", "2 unidades (90 g)", 1)
+    assert web.post("/api/registro/reabrir", json=corpo).status_code == 404
+    web.post(f'/api/fichas/{r["id"]}/aprovar')
+    assert dia(web)["itens"] == 2
 
 
 def test_o_que_nao_e_comida(web):
