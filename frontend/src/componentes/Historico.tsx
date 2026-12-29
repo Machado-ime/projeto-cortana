@@ -34,6 +34,7 @@ export function Historico({ cortana, noFim, aoOuvir, aoCorrigir, aoPerguntar, ao
   const acompanhar = useRef(() => {});
   acompanhar.current = () => {
     const l = lista.current!;
+    if (!l.clientHeight) return; // recolhida: acompanha quando reabrir
     if (noFim.current) {
       l.scrollTop = l.scrollHeight;
       const ultima = l.querySelector(":scope > article:last-of-type");

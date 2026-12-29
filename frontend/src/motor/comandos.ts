@@ -3,7 +3,7 @@
 // a mais, é assunto para ela.
 
 export type Destino = "projetos" | "tarefas" | "sistema" | "configuracoes" | "agenda" | "nutricao" | "saude" | "agentes" | "avisos";
-export type Comando = { faz: "abrir"; destino: Destino } | { faz: "voz" | "escuta" | "openproject"; ligar: boolean } | { faz: "fechar" | "parar" | "repetir" | "nova" };
+export type Comando = { faz: "abrir"; destino: Destino } | { faz: "voz" | "escuta" | "openproject"; ligar: boolean } | { faz: "conversa"; abrir: boolean } | { faz: "fechar" | "parar" | "repetir" | "nova" };
 
 const ABREVIADAS: Record<string, string> = { hj: "hoje", amn: "amanha", amnh: "amanha", q: "que", oq: "oque", vc: "voce", pf: "por favor", pfv: "por favor", pfvr: "por favor" };
 
@@ -26,6 +26,7 @@ const LIGAR = "(?:(?<liga>ligu?[ae]|ligar|ative|ativar?)|desligu?[ae]|desligar|d
 const frase = (...formas: string[]) => new RegExp(`^(?:${formas.join("|")})$`);
 const ABRIR = frase(`(?:abr[aei]|abrir|vai (?:para|pra)|ir (?:para|pra)|(?:me )?mostr[ae] (?:a tela|o painel)) ${LUGAR}(?<nome>.+)`);
 const FECHAR = frase(`(?:feche|fechar?)(?: ${LUGAR}(?<nome>.+))?`);
+const CONVERSA = frase(`(?:(?<abre>abr[aei]|abrir|reabr[aei]|reabrir|(?:me )?mostr[ae]|mostrar)|recolh[ae]|recolher|escond[ae]|esconder|fech[ae]|fechar) (?:(?:[ao]|tela d[ao]) )?(?:conversa|chat|bate papo)`);
 const CHAVE = frase(`${LIGAR} (?:[ao] )?(?:sua |seu )?(?<qual>voz|som|escuta|microfone|open ?project)`);
 const CALADA = frase("(?:fica|fique) muda", "modo silencioso", "nao precisa falar", "nao fal[ae] mais"), SURDA = frase("(?:para|pare) de (?:me )?(?:ouvir|escutar)");
 const PARAR = frase("para|pare|parar", "(?:para|pare) de falar", "silencio", "(?:fica |fique )?quieta", "cala a boca");
@@ -38,6 +39,8 @@ export function comandoDaTela(texto: string): Comando | undefined {
   if (destino) return { faz: "abrir", destino };
   // "Fecha o dia" é outra coisa: é ela quem ajuda a fechar.
   if (fechar && (!fechar.groups!.nome || DESTINOS.has(fechar.groups!.nome) || /^(?:tela|painel|janela|tudo|isso|isto)$/.test(fechar.groups!.nome))) return { faz: "fechar" };
+  const conversa = CONVERSA.exec(t);
+  if (conversa) return { faz: "conversa", abrir: !!conversa.groups!.abre };
   if (chave) return { faz: chave.qual.startsWith("open") ? "openproject" : /voz|som/.test(chave.qual) ? "voz" : "escuta", ligar: !!chave.liga };
   if (CALADA.test(t)) return { faz: "voz", ligar: false };
   if (SURDA.test(t)) return { faz: "escuta", ligar: false };

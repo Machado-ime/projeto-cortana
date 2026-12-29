@@ -16,9 +16,9 @@ const PARADA = 3_600_000; // sem conversa há mais que isto, ela sugere por onde
 const SO_O_ARQUIVO = "Olhe este arquivo e me diga o que importa nele.";
 const comMouse = matchMedia("(pointer: fine)").matches; // no telefone, focar o campo abre o teclado
 
-type Props = { cortana: Cortana; desatualizada: boolean; fala: Fala; escuta: Escuta; ditando: boolean; aoEditar: (editando: boolean) => void; aoMudarVoz: (estado: EstadoVoz) => void; sinalizando: boolean; contar: () => void; rascunho?: { texto: string }; obedecer: (c: Comando) => boolean | string };
+type Props = { cortana: Cortana; recolhida: boolean; aoPrecisar: () => void; desatualizada: boolean; fala: Fala; escuta: Escuta; ditando: boolean; aoEditar: (editando: boolean) => void; aoMudarVoz: (estado: EstadoVoz) => void; sinalizando: boolean; contar: () => void; rascunho?: { texto: string }; obedecer: (c: Comando) => boolean | string };
 
-export function Conversa({ cortana, desatualizada, fala, escuta, ditando, aoEditar, aoMudarVoz, sinalizando, contar, rascunho, obedecer }: Props) {
+export function Conversa({ cortana, recolhida, aoPrecisar, desatualizada, fala, escuta, ditando, aoEditar, aoMudarVoz, sinalizando, contar, rascunho, obedecer }: Props) {
   const { conversa, conexao, ativa, falha } = cortana;
   const [texto, setTexto] = useState(() => localStorage.getItem(RASCUNHO) ?? "");
   const [aviso, setAviso] = useState<string>();
@@ -48,7 +48,7 @@ export function Conversa({ cortana, desatualizada, fala, escuta, ditando, aoEdit
     const c = campo.current!;
     c.rows = 1;
     c.rows = Math.min(6, Math.max(1, Math.floor(c.scrollHeight / 24)));
-  }, [texto]);
+  }, [texto, recolhida]); // recolhida, não há o que medir
 
   // Só fala a resposta do que foi enviado desta tela, quando ela termina. Assim,
   // duas abas não falam juntas e o resumo da manhã não assusta ninguém.
@@ -157,6 +157,17 @@ export function Conversa({ cortana, desatualizada, fala, escuta, ditando, aoEdit
     return () => clearTimeout(espera);
   }, [livre, conversa, fala.estado, seguir]);
 
+  // Recolhida, ela continua ouvindo e falando. O que só se resolve aqui dentro abre a conversa sozinho, uma vez:
+  // se ele recolher de novo, fica recolhida até surgir outra coisa.
+  const precisa = [...conversa.pedidos.map((p) => p.id), falha, aviso, anexo?.nome, ["erro", "duvida"].includes(voz.estado.tipo) && "voz",
+    escuta.estado.tipo === "erro" && "escuta", fala.estado.tipo === "erro" && "fala"].filter(Boolean).join("\n");
+  const jaPrecisava = useRef<string[]>([]);
+  useEffect(() => {
+    const itens = precisa ? precisa.split("\n") : [];
+    if (itens.some((i) => !jaPrecisava.current.includes(i))) aoPrecisar();
+    jaPrecisava.current = itens;
+  }, [precisa, aoPrecisar]);
+
   const [, tique] = useReducer((n: number) => n + 1, 0); // o dia muda e a conversa esfria sem ninguém mexer na tela
   useEffect(() => { const r = setInterval(tique, 60_000); return () => clearInterval(r); }, []);
   const agora = new Date();
@@ -164,7 +175,7 @@ export function Conversa({ cortana, desatualizada, fala, escuta, ditando, aoEdit
   const minha = conversa.mensagens.findLast((m) => m.de === "voce")?.texto;
 
   return (
-    <section className={soltando ? "conversa soltando" : "conversa"} aria-label="Conversa com a Cortana">
+    <section id="conversa" hidden={recolhida} className={soltando ? "conversa soltando" : "conversa"} aria-label="Conversa com a Cortana">
       <Historico cortana={cortana} noFim={noFim} aoOuvir={fala.ligada ? ouvir : undefined} aoCorrigir={escrever} aoRepetir={repetir}
         aoPerguntar={(p) => mandar(p, undefined, { direto: false })} aoTentar={(p: Pendente) => mandar(p.texto, p.chave, p.extras)}
         aoEditar={(p) => { cortana.descartar(p.chave); if (p.extras?.anexo) setAnexo(p.extras.anexo); escrever(p.texto); }} />

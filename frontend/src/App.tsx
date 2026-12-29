@@ -5,6 +5,7 @@ import { Entrada } from "./componentes/Entrada";
 import { Esfera } from "./componentes/Esfera";
 import { Atalhos, Detalhe, type NomeModulo } from "./componentes/Modulos";
 import { Nutricao } from "./componentes/Nutricao";
+import { Recolher } from "./componentes/Recolher";
 import { Saude } from "./componentes/Saude";
 import { Sino } from "./componentes/Sino";
 import { Tarefas } from "./componentes/Tarefas";
@@ -52,6 +53,7 @@ function LinhaDoDia({ dia }: { dia?: Dia }) {
 
 const PAINEL = "cortana-painel"; // o que ocupa o centro da tela continua aberto ao recarregar a página
 const grande = (m?: string | null) => (m === "tarefas" || m === "nutricao" || m === "saude" || m === "agentes" ? m : undefined);
+const RECOLHIDA = "cortana-conversa-recolhida";
 const VISTOS = "cortana-avisos-vistos";
 function lerVistos(): string[] {
   try {
@@ -68,6 +70,9 @@ export function App() {
   const [modulo, setModulo] = useState<NomeModulo | undefined>(() => grande(localStorage.getItem(PAINEL)));
   const abrir = (m?: NomeModulo) => { setModulo(m); if (grande(m)) localStorage.setItem(PAINEL, m!); else localStorage.removeItem(PAINEL); };
   const [rascunho, setRascunho] = useState<{ texto: string }>(); // o que um botão deixa escrito na conversa
+  const [recolhida, setRecolhida] = useState(() => localStorage.getItem(RECOLHIDA) === "sim");
+  const recolher = useCallback((sim: boolean) => { setRecolhida(sim); if (sim) localStorage.setItem(RECOLHIDA, "sim"); else localStorage.removeItem(RECOLHIDA); }, []);
+  const mostrarConversa = useCallback(() => recolher(false), [recolher]);
   const fala = usarFala();
   const { parar: calar } = fala;
   const ditar = useCallback((sim: boolean) => { if (sim) calar(); setDitando(sim); }, [calar]); // a voz dela entraria no ditado
@@ -94,12 +99,18 @@ export function App() {
     fala.falar("avisos");
     verAvisos();
   };
+  // Recolhida, a alça avisa que ela respondeu.
+  const { carregada, pedidos } = cortana.conversa, resposta = cortana.conversa.mensagens.findLast((m) => m.de === "cortana")?.id ?? "";
+  const [lida, setLida] = useState<string>();
+  useEffect(() => { if (carregada && (!recolhida || lida === undefined)) setLida(resposta); }, [carregada, recolhida, lida, resposta]);
+  const sinalDaConversa = !recolhida ? undefined : pedidos.length ? "Há um pedido esperando você" : resposta && lida !== undefined && resposta !== lida ? "Há uma resposta nova" : undefined;
   /** Um comando para a tela. Falso: agora não há o que fazer, e a frase vai para a conversa. Um texto: por que não deu. */
   const obedecer = (c: Comando): boolean | string => {
     if (c.faz === "fechar") { if (!sino && !modulo) return false; setSino(false); abrir(); }
     if (c.faz === "voz" && fala.ligada !== c.ligar) fala.alternar();
     if (c.faz === "escuta" && escuta.ligada !== c.ligar) { if (c.ligar) fala.preparar(); escuta.alternar(); }
     if (c.faz === "openproject") { abrir("projetos"); void cortana.openproject(c.ligar ? "ligar" : "desligar"); }
+    if (c.faz === "conversa") recolher(!c.abrir);
     if (c.faz === "parar") { if (cortana.ativa) void cortana.parar(); else fala.parar(); }
     if (c.faz === "nova") void cortana.novaConversa();
     if (c.faz === "repetir") {
@@ -129,7 +140,7 @@ export function App() {
   const situacao = <p className="situacao" role="status">{s.texto}</p>;
   const ouvir = sinalizando && s.tom === "normal" && <button type="button" className="discreto contar" onClick={contar}>{fala.ligada ? "Ouvir" : "Ver"}</button>;
   return (
-    <div className={`app ${s.tom}`}>
+    <div className={`app ${s.tom}${recolhida ? " recolhida" : ""}`}>
       <header className="topo">
         <h1>CORTANA</h1>
         <Sino cortana={cortana} notificacoes={notificacoes} aberto={sino} setAberto={setSino} />
@@ -145,7 +156,7 @@ export function App() {
         {modulo === "tarefas" ? (
           // A esfera vai para dentro do mostrador do dia: só uma fica viva por vez.
           <Tarefas cortana={cortana} esfera={esfera} estado={<>{situacao}{ouvir}</>} aoFechar={() => abrir()}
-            aoEscrever={(texto) => { setRascunho({ texto }); if (matchMedia("(max-width: 1020px)").matches) abrir(); }} />
+            aoEscrever={(texto) => { setRascunho({ texto }); recolher(false); if (matchMedia("(max-width: 1020px)").matches) abrir(); }} />
         ) : modulo === "nutricao" ? (
           <Nutricao cortana={cortana} esfera={esfera} estado={<>{situacao}{ouvir}</>} aoFechar={() => abrir()} aoDitar={ditar} />
         ) : modulo === "saude" ? (
@@ -164,7 +175,8 @@ export function App() {
         )}
       </main>
 
-      <Conversa cortana={cortana} desatualizada={desatualizada} fala={fala} escuta={escuta} ditando={ditando} aoEditar={setEditando} aoMudarVoz={setVoz} sinalizando={sinalizando} contar={contar} rascunho={rascunho} obedecer={obedecer} />
+      <Recolher recolhida={recolhida} sinal={sinalDaConversa} aoMudar={recolher} />
+      <Conversa cortana={cortana} recolhida={recolhida} aoPrecisar={mostrarConversa} desatualizada={desatualizada} fala={fala} escuta={escuta} ditando={ditando} aoEditar={setEditando} aoMudarVoz={setVoz} sinalizando={sinalizando} contar={contar} rascunho={rascunho} obedecer={obedecer} />
     </div>
   );
 }

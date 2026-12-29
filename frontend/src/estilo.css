@@ -160,6 +160,19 @@ a.modulo { color: inherit; text-decoration: none; }
   content: "Solte para anexar"; position: absolute; inset: 0; z-index: 3; display: grid; place-items: center;
   border: 2px dashed var(--ciano); border-radius: 4px; background: rgba(2, 8, 20, 0.88); color: var(--ciano); font-size: 18px;
 }
+.conversa[hidden] { display: none; }
+/* A alça mora no vão entre as colunas; recolhida, na margem direita da tela. */
+.alca {
+  grid-area: lado; align-self: center; justify-self: start; width: 22px; margin-left: -23px; padding: 12px 0; display: flex; flex-direction: column; align-items: center; gap: 8px;
+  border: 1px solid var(--linha); border-radius: 4px; background: rgba(6, 20, 42, 0.85); color: var(--texto-fraco); cursor: pointer;
+}
+.alca:hover { border-color: var(--linha-forte); color: var(--texto); }
+.alca svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.alca span { writing-mode: vertical-rl; font-size: 12px; line-height: 1; letter-spacing: 0.06em; }
+.recolhida .alca { grid-area: centro; justify-self: end; margin: 0 -22px 0 0; border-right: 0; border-radius: 4px 0 0 4px; }
+.recolhida .alca svg { rotate: 180deg; }
+.recolhida .alca.com-sinal { border-color: var(--aviso); background: var(--aviso); color: #2b1600; }
+.app.recolhida { grid-template-columns: 190px minmax(0, 1fr); grid-template-areas: "topo topo" "atalhos centro"; }
 .historico { position: relative; flex: 1; min-height: 0; display: flex; }
 .descer {
   position: absolute; right: 14px; bottom: 12px; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; cursor: pointer;
@@ -383,3 +396,26 @@ a.discreto.aprovar:hover { background: #a5f0ff; }
 /* Oito módulos não cabem em uma linha: duas de quatro. */
 @media (max-width: 500px) { .modulo { flex: 1 0 22%; } }
 @media (max-width: 340px) { .topo h1 { display: none; } }
+/* A conversa recolhida em tela menor: a alça fica ao lado da esfera, que ocupa o lugar da conversa. */
+@media (max-width: 1020px) {
+  .alca, .recolhida .alca { grid-area: centro; justify-self: end; margin: 0; width: 44px; min-height: 44px; padding: 0; justify-content: center; border: 1px solid var(--linha); border-radius: 4px; }
+  .alca svg { width: 18px; height: 18px; rotate: 90deg; }
+  .recolhida .alca svg { rotate: -90deg; }
+  .alca span { display: none; }
+  .centro { padding-right: 50px; }
+  .app.recolhida { grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); grid-template-areas: "topo" "atalhos" "centro"; }
+  .recolhida .alca { align-self: end; }
+  .recolhida .centro { padding: 0 0 50px; flex-direction: column; align-items: stretch; justify-content: flex-start; }
+  .recolhida .palco { flex: 1; }
+  .recolhida .palco > .esfera { display: block; flex: 1; width: 100%; height: auto; }
+  .recolhida :is(.estado, .situacao) { text-align: center; }
+  .recolhida .atalhos { display: flex; }
+}
+@media (max-height: 440px) and (max-width: 1020px) {
+  .app.recolhida { grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "atalhos" "centro"; }
+}
+/* Com pouca altura, a alça aberta cabe na linha do estado e não cobre a conversa. */
+@media (max-height: 560px) and (max-width: 1020px) {
+  .app:not(.recolhida) .alca { align-self: stretch; min-height: 0; }
+  .historico { overflow: hidden; }
+}
