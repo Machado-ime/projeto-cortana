@@ -413,23 +413,6 @@ class Nutricao:
             self.p._registrar(c, origem, "registro", f'Tirou um item de {date.fromisoformat(r["data"]):%d/%m/%Y}')
             return self._entrada(r)
 
-    def repetir(self, de: str, refeicao: str, para: str | None = None, para_refeicao: str | None = None, origem: str = "navegador") -> dict:
-        """Copia uma refeição de outro dia, com os valores de hoje de cada alimento."""
-        dia = self._dia(para)
-        with self.db.escrita() as c:
-            cad, ids = self._cadastro(), []
-            for r in c.execute("SELECT * FROM registros WHERE data = ? AND refeicao = ? ORDER BY id", (de, refeicao)).fetchall():
-                a = cad.item(r["codigo"]) if cad.tem(r["codigo"]) else None
-                if a and any(m["nome"] == r["medida"] for m in a["medidas"]):
-                    ids.append(self._gravar(c, dia, para_refeicao or refeicao, a, r["quantidade"], r["medida"], origem))
-                else:  # a medida não existe mais: vale o que foi anotado antes
-                    campos = {**{k: r[k] for k in r.keys() if k != "id"}, "data": dia.isoformat(), "refeicao": para_refeicao or refeicao, "criado_em": agora(), "origem": origem, "ficha": None}
-                    ids.append(c.execute(f"INSERT INTO registros ({','.join(campos)}) VALUES ({','.join('?' * len(campos))})", tuple(campos.values())).lastrowid)
-            if not ids:
-                raise ErroRegra("Não há nada anotado nessa refeição para repetir.", 404)
-            self.p._registrar(c, origem, "registro", f"Repetiu {len(ids)} item(ns) em {dia:%d/%m/%Y}")
-            return self._resumo(c, dia, ids)
-
     def dia(self, data: str | None = None, futuro: bool = False) -> dict:
         """O dia por refeição, com totais e metas, e a semana em volta dele."""
         dia = self._dia(data, futuro)

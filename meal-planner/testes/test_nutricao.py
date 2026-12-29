@@ -172,14 +172,12 @@ def test_corrige_tira_e_guarda_a_proporcao(nut):
         nut.remover_registro(i["id"])
 
 
-def test_repete_a_refeicao_de_outro_dia(nut):
+def test_mostra_a_ultima_vez_de_cada_refeicao(nut):
     anotar(nut, "2 ovos e 1 pão francês", ONTEM, "café da manhã")
     cafe = nut.dia()["refeicoes"][0]
     assert cafe["anterior"]["data"] == ONTEM and cafe["anterior"]["itens"] == ["Ovo cozido", "Pão francês"]
-    assert len(nut.repetir(ONTEM, "café da manhã")["itens"]) == 2
-    assert nut.dia()["total"]["kcal"] == nut.dia(ONTEM)["total"]["kcal"] and nut.dia()["refeicoes"][0]["anterior"] is None
-    with pytest.raises(ErroRegra):
-        nut.repetir(ONTEM, "ceia")
+    anotar(nut, "1 banana", None, "café da manhã")
+    assert nut.dia()["refeicoes"][0]["anterior"] is None
 
 
 def test_rapidos_traz_o_costume_e_os_favoritos(nut):

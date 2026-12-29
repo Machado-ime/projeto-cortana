@@ -92,6 +92,38 @@ class Fichas:
         i = {"texto": a["nome"], "termo": a["nome"], "outros": [], "quantidade": quantidade, "pediu": None, "medida": medida, "codigo": codigo, "certa": True, "nota": "", "recusados": []}
         return self.ver(self.criar([{"refeicao": refeicao or self.n.refeicao_agora(), "nome": a["nome"], "itens": [i]}], dia.isoformat(), origem, "", por="tela")[0])
 
+    @staticmethod
+    def _anotado(x, i: dict | None = None) -> dict:
+        """Um item do registro no formato dos itens de ficha. i: como ele era na ficha de onde veio."""
+        return {**(i or {"texto": x["nome"], "termo": x["nome"], "outros": [], "pediu": None, "nota": "", "recusados": []}),
+                "codigo": x["codigo"], "certa": True, "quantidade": x["quantidade"], "medida": x["medida"]}
+
+    def _nome(self, itens: list[dict]) -> str:
+        cad = self.n._cadastro()
+        return nome_simples([cad.item(i["codigo"])["nome"] if i["codigo"] and cad.tem(i["codigo"]) else i["termo"] for i in itens])
+
+    def repetir(self, de: str, refeicao: str, para: str | None, para_refeicao: str | None, origem: str) -> dict:
+        """Copia uma refeição, confirmada ou à espera, para outro dia ou outra refeição. A cópia espera a confirmação."""
+        dia = self.n._dia(para, futuro=True)
+        with self.db.leitura() as c:
+            itens = [self._anotado(x) for x in c.execute("SELECT * FROM registros WHERE data = ? AND refeicao = ? ORDER BY id", (de, refeicao))]
+            for r in c.execute("SELECT itens FROM fichas WHERE data = ? AND refeicao = ? AND estado = 'aguardando' ORDER BY id", (de, refeicao)):
+                itens += json.loads(r["itens"])
+        if not itens:
+            raise ErroRegra("Não há nada anotado nessa refeição para repetir.", 404)
+        return self.ver(self.criar([{"refeicao": para_refeicao or refeicao, "nome": self._nome(itens), "itens": itens}], dia.isoformat(), origem, "", por="tela")[0])
+
+    def reabrir_soltos(self, data: str, refeicao: str, origem: str) -> dict:
+        """O que foi anotado direto, sem ficha, ganha uma e volta a esperar a confirmação."""
+        with self.db.escrita() as c:
+            linhas = c.execute("SELECT * FROM registros WHERE data = ? AND refeicao = ? AND ficha IS NULL ORDER BY id", (data, refeicao)).fetchall()
+            if not linhas:
+                raise ErroRegra("Não há nada sem ficha nessa refeição.", 404)
+            itens = [self._anotado(x) for x in linhas]
+            fid, = self.criar([{"refeicao": refeicao, "nome": self._nome(itens), "itens": itens}], data, origem, "", por="tela")
+            c.execute("DELETE FROM registros WHERE data = ? AND refeicao = ? AND ficha IS NULL", (data, refeicao))
+        return self.ver(fid)
+
     def do_agente(self, leitura: dict, origem: str) -> dict:
         """Da resposta já conferida em Agente.ler. Pedir de novo devolve as mesmas fichas, sem repetir."""
         with self.db.leitura() as c:
@@ -280,8 +312,7 @@ class Fichas:
                     i = next((i for i in antes if i["codigo"] == x["codigo"]), None)
                     if i:
                         antes.remove(i)
-                    itens.append({**(i or {"texto": x["nome"], "termo": x["nome"], "outros": [], "pediu": None, "nota": "", "recusados": []}),
-                                  "n": k, "codigo": x["codigo"], "certa": True, "quantidade": x["quantidade"], "medida": x["medida"]})
+                    itens.append({**self._anotado(x, i), "n": k})
                 self._salvar(c, fid, itens)
                 c.execute("DELETE FROM registros WHERE ficha = ?", (fid,))
             c.execute("UPDATE fichas SET estado = 'aguardando', aprovada_em = NULL WHERE id = ?", (fid,))

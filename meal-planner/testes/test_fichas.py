@@ -162,13 +162,37 @@ def test_excluir_e_desfazer(web):
     assert web.delete(u).status_code == 409
 
 
-def test_repetir_nao_leva_a_ficha_junto(web):
+def test_repetir_espera_a_confirmacao(web):
     f, = frase(web, "ontem no jantar 2 ovos")
     web.post(f'/api/fichas/{f["id"]}/aprovar')
     r = web.post("/api/registro/repetir", json={"de": "2026-12-21", "refeicao": "jantar"}).json()
-    assert [i["ficha"] for i in r["itens"]] == [None]
+    assert (r["cor"], r["data"], r["refeicao"], r["nome"], r["pronta"]) == ("amarela", "2026-12-22", "jantar", "Ovo cozido", True) and r["id"] != f["id"] and dia(web)["itens"] == 0
+    assert web.post("/api/registro/repetir", json={"de": "2026-12-21", "refeicao": "ceia"}).status_code == 404
     g, = frase(web, "o mesmo de ontem no jantar")
     assert g["refeicao"] == "jantar" and g["pronta"] and g["itens"][0]["quantidade"] == 2
+
+
+def test_repete_no_jantar_o_almoco_do_mesmo_dia(web):
+    """Leva o que já foi confirmado e o que ainda espera."""
+    f, = frase(web, "2 ovos", refeicao="almoço")
+    web.post(f'/api/fichas/{f["id"]}/aprovar')
+    frase(web, "1 pão francês", refeicao="almoço")
+    r = web.post("/api/registro/repetir", json={"de": "2026-12-22", "refeicao": "almoço", "para": "2026-12-22", "para_refeicao": "jantar"}).json()
+    assert (r["refeicao"], r["cor"], r["nome"]) == ("jantar", "amarela", "Ovo cozido e pão francês") and [(i["n"], i["quanto"]) for i in r["itens"]] == [(1, "2 unidades (90 g)"), (2, "1 unidade (50 g)")]
+    assert len(web.post(f'/api/fichas/{r["id"]}/aprovar').json()["itens"]) == 2
+    assert [len(x["itens"]) for x in dia(web)["refeicoes"]] == [0, 0, 1, 0, 2, 0]  # o almoço continua como estava
+
+
+def test_o_que_foi_anotado_sem_ficha_pode_ganhar_uma(web, cortana):
+    ovo = codigo_de(web, "Ovo cozido")
+    web.post("/api/registro", json={"itens": [{"codigo": ovo, "quantidade": 2, "medida": "unidade", "refeicao": "almoço"}, {"codigo": ovo, "quantidade": 1, "medida": "unidade", "refeicao": "jantar"}]})
+    corpo = {"data": "2026-12-22", "refeicao": "almoço"}
+    assert cortana.post("/api/registro/reabrir", json=corpo).status_code == 403
+    r = web.post("/api/registro/reabrir", json=corpo).json()
+    assert (r["cor"], r["itens"][0]["quanto"], dia(web)["itens"]) == ("amarela", "2 unidades (90 g)", 1)
+    assert web.post("/api/registro/reabrir", json=corpo).status_code == 404
+    web.post(f'/api/fichas/{r["id"]}/aprovar')
+    assert dia(web)["itens"] == 2
 
 
 def test_o_que_nao_e_comida(web):

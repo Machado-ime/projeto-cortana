@@ -30,8 +30,9 @@ Cada refeição vira uma **ficha**, com um nome, os alimentos e as quantidades. 
 - **Depois da meia-noite,** o que você anotar até as 4h ainda conta no dia anterior.
 - **Alimento errado?** Toque nele na ficha e escolha outro. O programa aprende a sua escolha.
 - **Medida sua** ("1 concha" que pesa 90 g na sua casa): abra o alimento, em **Alimentos**, e guarde a medida. Ela vale no lugar da medida da tabela.
-- **Repetir almoço** e **Repetir jantar**, logo abaixo do campo, copiam o último almoço ou jantar anotado para o dia que está na tela. O botão mostra de que dia é e o que vai entrar, e some quando aquela refeição já tem algo. As outras refeições têm **Repetir** na lista do dia.
-- **Um toque** nos alimentos de costume também registra. Esses e os de repetir entram na hora, sem ficha. Se for uma receita, o toque cria a ficha.
+- **Repetir o almoço no jantar** copia o almoço do mesmo dia, confirmado ou não. Aparece logo abaixo do campo e na linha do jantar, enquanto o jantar está vazio. **Repetir almoço** e **Repetir jantar** copiam o último anotado. O botão mostra o que vai entrar. As outras refeições têm **Repetir** na lista do dia.
+- **Um toque** nos alimentos de costume também cria a ficha. Tudo o que entra por esta tela espera você confirmar.
+- **Registro direto**, em verde, é o que foi anotado sem ficha: antes de 29/12/2026 ou pelo painel Tarefas. **Reabrir** transforma em ficha.
 - Clique em um item já anotado para corrigir ou tirar. Todo registro tem **Desfazer**.
 
 ## Seus alimentos

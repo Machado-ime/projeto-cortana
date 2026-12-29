@@ -105,9 +105,9 @@ export function fichasQueEsperam(d, irPara, depois) {
   return caixa;
 }
 
-/** A linha verde de uma ficha confirmada, em cima dos alimentos dela. */
-export const fichaAprovada = (f, depois) => h("div", { className: "aprovada" }, h("span", { className: "selo" }, "Confirmada"), h("strong", {}, f.nome),
-  botao("Reabrir", async () => { await api("POST", `fichas/${f.id}/reabrir`); await depois(); recado(`"${f.nome}" voltou a esperar a sua confirmação.`); }, "leve", { ariaLabel: `Reabrir ${f.nome}` }));
+/** A linha verde de uma ficha confirmada, em cima dos alimentos dela. solta: o que foi anotado sem ficha; ao reabrir, ganha uma. */
+export const fichaAprovada = (f, depois) => h("div", { className: "aprovada" }, h("span", { className: "selo" }, f.id ? "Confirmada" : "Já conta"), h("strong", {}, f.nome),
+  (f.id || f.solta) && botao("Reabrir", async () => { const r = await api("POST", f.solta ? "registro/reabrir" : `fichas/${f.id}/reabrir`, f.solta); await depois(); recado(`"${r.nome}" voltou a esperar a sua confirmação.`); }, "leve", { ariaLabel: `Reabrir ${f.nome}` }));
 
 // --- ditar: o microfone e a transcrição são os da Cortana (frontend/src/componentes/Nutricao.tsx)
 const ESTADOS = { permissao: "Permita o microfone no aviso do navegador", gravando: "Ouvindo. Toque em Terminar quando acabar", transcrevendo: "Escrevendo o que você disse" };

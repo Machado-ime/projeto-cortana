@@ -262,6 +262,11 @@ class MudaRegistro(Entrada):
     medida: Medida | None = None
 
 
+class Soltos(Entrada):
+    data: Data
+    refeicao: Tipo
+
+
 class Repetir(Entrada):
     de: Data
     refeicao: Tipo
@@ -590,7 +595,11 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
 
     @app.post("/api/registro/repetir")
     def repetir(d: Repetir, q: Dono):
-        return n.repetir(d.de, d.refeicao, d.para, d.para_refeicao, q.origem)
+        return fichas.repetir(d.de, d.refeicao, d.para, d.para_refeicao, q.origem)
+
+    @app.post("/api/registro/reabrir")
+    def reabre_soltos(d: Soltos, q: Dono):
+        return fichas.reabrir_soltos(d.data, d.refeicao, q.origem)
 
     @app.patch("/api/registro/{rid}")
     def muda_registro(rid: int, d: MudaRegistro, q: Dono):

@@ -21,7 +21,6 @@ const voltar = () => setTimeout(() => { if ($("tela").querySelector(".registro")
 addEventListener("focus", voltar);
 document.addEventListener("visibilitychange", voltar);
 
-const onde = (r, quais) => (quais.length === 1 ? ` ${na(quais[0])}` : "") + (r.data === DIA ? "" : `, em ${dia(r.data)}`);
 async function mostrarDia(data, ficar) { // ficar: não sai da aba em que a pessoa está
   if (!ficar && !nestaAba()) ir("registro");
   if (!ficar || nestaAba()) await irPara(data);
@@ -30,20 +29,9 @@ async function mostrarDia(data, ficar) { // ficar: não sai da aba em que a pess
 /** Depois de adicionar uma receita ou um alimento a um dia: a ficha fica no Registro até ser confirmada. */
 export async function adicionada(f, ficar) {
   await mostrarDia(f.data, ficar);
-  recado(`Adicionei ${f.nome}${onde(f, [f.refeicao])}. Falta você confirmar no Registro.`, false, async () => {
+  recado(`Adicionei ${f.nome} ${na(f.refeicao)}${f.data === DIA ? "" : `, em ${dia(f.data)}`}. Falta você confirmar no Registro.`, false, async () => {
     await api("DELETE", `fichas/${f.id}`);
     if (nestaAba()) await irPara(f.data);
-    recado("Desfeito.");
-  });
-}
-
-/** Depois de gravar: mostra o dia e deixa desfazer. */
-export async function feito(r) {
-  const nomes = r.itens.map((i) => i.nome), quais = [...new Set(r.itens.map((i) => i.refeicao))];
-  await mostrarDia(r.data);
-  recado(`Anotei ${nomes.length > 3 ? plural(nomes.length, "item", "itens") : nomes.join(", ")}${onde(r, quais)}.`, false, async () => {
-    for (const i of r.itens) await api("DELETE", `registro/${i.id}`);
-    if (nestaAba()) await irPara(r.data);
     recado("Desfeito.");
   });
 }
@@ -54,7 +42,7 @@ const nestaAba = () => !location.hash || location.hash === "#registro";
 const refazer = () => nestaAba() && mostrar(registro);
 
 function anotar(d) {
-  const rapidos = h("div", { className: "rapidos" }), onde = seletor("refeicao", CAMPOS.tipos, d.agora, { onchange: () => d.data <= d.hoje && costumes() });
+  const rapidos = h("div", { className: "rapidos" }), onde = seletor("refeicao", CAMPOS.tipos, d.agora, { onchange: () => costumes() });
   const frase = h("textarea", { name: "frase", rows: 1, maxLength: 2000, enterKeyHint: "send", placeholder: "2 ovos e 1 pão francês", autocomplete: "off", value: escrito,
     oninput: () => { escrito = frase.value; },
     onkeydown: (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.target.form.requestSubmit(); } } });
@@ -73,13 +61,10 @@ function anotar(d) {
   async function costumes() {
     const refeicao = onde.value, xs = await ler("registro/rapidos?" + new URLSearchParams({ refeicao })).catch(() => []);
     if (refeicao !== onde.value) return;
-    rapidos.replaceChildren(...(xs.length ? [h("p", { className: "fraco pequeno" }, xs.some((x) => x.codigo.startsWith("receita:")) ? "Um toque registra direto; receita espera você confirmar:" : "Um toque registra direto, sem ficha:"), h("ul", {}, xs.map((x) => h("li", {}, botao([h("span", {}, x.nome), h("span", { className: "fraco pequeno" }, x.texto)],
-      async () => {
-        const item = { codigo: x.codigo, quantidade: x.quantidade, medida: x.medida, refeicao };
-        await (x.codigo.startsWith("receita:") ? adicionada(await api("POST", "fichas/adicionar", { ...item, data: aberto })) : feito(await api("POST", "registro", { data: aberto, itens: [item] })));
-      }, "toque"))))] : []));
+    rapidos.replaceChildren(...(xs.length ? [h("p", { className: "fraco pequeno" }, "Um toque cria a ficha:"), h("ul", {}, xs.map((x) => h("li", {}, botao([h("span", {}, x.nome), h("span", { className: "fraco pequeno" }, x.texto)],
+      async () => adicionada(await api("POST", "fichas/adicionar", { data: aberto, codigo: x.codigo, quantidade: x.quantidade, medida: x.medida, refeicao })), "toque"))))] : []));
   }
-  if (d.data <= d.hoje) costumes(); // o que ainda não chegou só pode ser ficha
+  costumes();
   const [ditar, desistir, ouvindo] = ditado((dito) => { const texto = [escrito.trim(), dito].filter(Boolean).join("\n"); escrito = ""; criar(texto).catch((e) => recado(e.message, true)); });
   return h("form", { className: "anotar", onsubmit: acao(async () => {
     const texto = frase.value.trim();
@@ -105,21 +90,41 @@ function painel(d) {
 }
 
 // --- o dia por refeição
-const repetir = (d, r) => async () => feito(await api("POST", "registro/repetir", { de: r.anterior.data, refeicao: r.refeicao, para: d.data }));
+const esperando = (d, refeicao) => d.fichas.filter((f) => f.estado === "aguardando" && f.refeicao === refeicao);
+const copiar = (corpo) => async () => adicionada(await api("POST", "registro/repetir", corpo));
+const repetir = (d, r) => copiar({ de: r.anterior.data, refeicao: r.refeicao, para: d.data });
 const oAnterior = (r) => `${diaCurto(r.anterior.data, { day: "numeric", month: "numeric" })}: ${r.anterior.itens.join(", ")}`;
+/** No jantar ainda vazio: o que há no almoço do mesmo dia, confirmado ou não. */
+function almocoNoJantar(d, r) {
+  const almoco = d.refeicoes.find((x) => x.refeicao === "almoço");
+  const nomes = r.refeicao === "jantar" ? [...almoco.itens.map((i) => i.nome), ...esperando(d, "almoço").map((f) => f.nome)] : [];
+  return nomes.length > 0 && { nomes: nomes.join(", "), copiar: copiar({ de: d.data, refeicao: "almoço", para: d.data, para_refeicao: "jantar" }) };
+}
 
-/** O último almoço e o último jantar, a um toque, enquanto os deste dia estão vazios. */
+/** A um toque, enquanto o almoço e o jantar deste dia estão vazios: o almoço de hoje no jantar ou, sem ele, o último de cada um. */
 function repeticoes(d) {
-  const quais = d.data <= d.hoje && d.refeicoes.filter((r) => ["almoço", "jantar"].includes(r.refeicao) && r.anterior);
-  return quais?.length > 0 && h("ul", { className: "repetir" }, quais.map((r) => h("li", {}, botao([h("span", {}, `Repetir ${r.refeicao}`), h("span", { className: "fraco pequeno" }, oAnterior(r))], repetir(d, r), "toque", { title: r.anterior.itens.join(", ") }))));
+  const linha = (titulo, texto, f) => h("li", {}, botao([h("span", {}, titulo), h("span", { className: "fraco pequeno" }, texto)], f, "toque", { title: texto }));
+  const linhas = d.refeicoes.filter((r) => ["almoço", "jantar"].includes(r.refeicao) && !r.itens.length && !esperando(d, r.refeicao).length).map((r) => {
+    const doAlmoco = almocoNoJantar(d, r);
+    return doAlmoco ? linha("Repetir o almoço no jantar", doAlmoco.nomes, doAlmoco.copiar) : r.anterior && linha(`Repetir ${r.refeicao}`, oAnterior(r), repetir(d, r));
+  }).filter(Boolean);
+  return linhas.length > 0 && h("ul", { className: "repetir" }, linhas);
 }
 
 function refeicoes(d) {
-  /** O que veio solto primeiro; depois, cada ficha confirmada com os alimentos dela. */
-  const porFicha = (itens) => [...Map.groupBy(itens, (i) => i.ficha ?? 0)].sort(([a], [b]) => a - b).map(([id, xs]) => ({ ficha: d.fichas.find((f) => f.id === id), itens: xs }));
+  /** O que está vazio diz por quê e oferece o que dá para repetir. */
+  const vazia = (r) => {
+    if (esperando(d, r.refeicao).length) return h("span", { className: "pequeno" }, "falta confirmar, acima");
+    const doAlmoco = almocoNoJantar(d, r);
+    return [r.anterior ? h("span", { className: "anterior pequeno" }, oAnterior(r)) : h("span", { className: "pequeno" }, "nada anotado"),
+      r.anterior && botao("Repetir", repetir(d, r), "leve", { ariaLabel: `Repetir ${r.refeicao} de ${dia(r.anterior.data)}: ${r.anterior.itens.join(", ")}` }),
+      doAlmoco && botao("Repetir o almoço", doAlmoco.copiar, "leve", { title: doAlmoco.nomes })];
+  };
+  /** O que veio sem ficha primeiro; depois, cada ficha confirmada com os alimentos dela. */
+  const porFicha = (itens) => [...Map.groupBy(itens, (i) => i.ficha ?? 0)].sort(([a], [b]) => a - b).map(([id, xs]) => ({ ficha: d.fichas.find((f) => f.id === id) ?? { nome: id ? "Veio de outro dia" : "Registro direto", solta: id ? null : { data: d.data, refeicao: xs[0].refeicao } }, itens: xs }));
   return h("section", { className: "dia-inteiro", ariaLabel: `O que está anotado em ${dia(d.data)}` }, d.refeicoes.map((r) => h("section", { className: r.itens.length ? "" : "vazia" },
-    h("header", {}, h("h3", {}, maiuscula(r.refeicao)), !r.itens.length && (r.anterior && d.data <= d.hoje ? [h("span", { className: "anterior pequeno" }, oAnterior(r)), botao("Repetir", repetir(d, r), "leve", { ariaLabel: `Repetir ${r.refeicao} de ${dia(r.anterior.data)}: ${r.anterior.itens.join(", ")}` })] : h("span", { className: "pequeno" }, "nada anotado"))),
-    porFicha(r.itens).map(({ ficha, itens }) => [ficha && fichaAprovada(ficha, () => irPara(d.data)), h("ul", {}, itens.map((i) => h("li", {}, h("button", { type: "button", className: "nome", onclick: acao(() => editar(i)) }, i.nome), h("span", { className: "fraco pequeno" }, i.texto))))]))));
+    h("header", {}, h("h3", {}, maiuscula(r.refeicao)), !r.itens.length && vazia(r)),
+    porFicha(r.itens).map(({ ficha, itens }) => [fichaAprovada(ficha, () => irPara(d.data)), h("ul", {}, itens.map((i) => h("li", {}, h("button", { type: "button", className: "nome", onclick: acao(() => editar(i)) }, i.nome), h("span", { className: "fraco pequeno" }, i.texto))))]))));
 }
 
 async function editar(i) {
