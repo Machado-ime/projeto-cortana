@@ -40,5 +40,5 @@ def cortana(app, web, tmp_path):
 
 def receita(nome="Frango com arroz", tipo="jantar", porcoes=2, ingredientes=None, **k):
     ings = ingredientes or [("peito de frango", 300, "g"), ("arroz", 200, "g")]
-    return {"nome": nome, "tipo": tipo, "porcoes": porcoes, "ingredientes": [dict(zip(("nome", "quantidade", "unidade"), i)) for i in ings],
+    return {"nome": nome, "categoria": "Proteínas", "tipo": tipo, "porcoes": porcoes, "ingredientes": [dict(zip(("nome", "quantidade", "unidade"), i)) for i in ings],
             "passos": ["Cozinhe tudo."], **k}

@@ -36,10 +36,15 @@ Cada refeição vira uma **ficha**, com um nome, os alimentos e as quantidades. 
 
 Já vêm 750 alimentos comuns no Brasil, da tabela TACO e do IBGE. O que faltar, como um whey ou um iogurte de marca, você cadastra em **Alimentos > Cadastrar alimento**. Basta o nome; se quiser, diga também a marca e a medida que você usa (1 pote = 170 g).
 
-Em **Receitas > Alimentos** ficam, juntos e com foto, dois tipos de alimento:
+Em **Receitas**, cada receita é uma **ficha** com número próprio (REC-0001), em uma de cinco categorias: Proteínas, Legumes, Folhas, Frutas ou Prontos. Em **Nova receita**, só o nome e a categoria são obrigatórios. A ficha pode ter:
 
-- **Pronto:** um alimento que você cadastrou, como um iogurte. Cadastre em **Novo alimento pronto**.
-- **Montada:** uma receita sua, com **ingredientes** e **modo de preparo**. Em **Montar receita**, escolha os alimentos e a quantidade de cada um (3 ovos, 2 fatias de queijo). O que não estiver na lista entra com **Usar como escrevi**. No modo de preparo, cada passo tem o seu campo: Enter abre o próximo, e colar um texto de várias linhas cria um passo para cada.
+- **Só o começo:** nome, categoria, rendimento, tempo e foto. Serve para um produto pronto, como um iogurte.
+- **Ingredientes:** escolhidos na lista de alimentos ou escritos do seu jeito, com **Usar como escrevi**. A quantidade pode ser um número, uma faixa (2 a 3) ou "a gosto", e cada um aceita um detalhe, como "picado". As setas mudam a ordem.
+- **Modo de preparo:** um campo por passo. Enter abre o próximo, e colar um texto de várias linhas cria um passo para cada.
+- **Dicas,** uma por linha.
+- **Comentários:** cada um entra com a data e nunca apaga os anteriores.
+
+Dá para buscar pelo nome e filtrar pela categoria. **Excluir** tira a ficha da lista, mas ela fica em **Receitas excluídas** e pode voltar. Os alimentos que você cadastrou aparecem junto, em Prontos.
 
 O botão **+** de cada cartão põe o alimento em uma refeição **de hoje**, na quantidade que você disser. Dá para desfazer.
 

@@ -3,7 +3,7 @@ import { api, atualizar, botao, h, recado } from "./base.js";
 
 const rota = (codigo) => "fotos/" + encodeURIComponent(codigo);
 const vazia = () => h("p", { className: "sem-foto" }, "Sem foto ainda");
-export const foto = (a) => a?.foto ? h("img", { src: `api/${rota(a.codigo)}?v=${encodeURIComponent(a.foto)}`, alt: "", loading: "lazy" }) : vazia();
+export const foto = (a) => a?.foto ? h("img", { src: `api/${rota(a.codigo)}?v=${encodeURIComponent(a.foto)}`, alt: a.foto_alt ?? "", loading: "lazy" }) : vazia();
 
 /** Campo de foto de um formulário. guardar(codigo) envia o que mudou, depois que o alimento já foi salvo. */
 export function campoFoto(a) {
