@@ -8,6 +8,8 @@ let aberto = null, vistoEm = 0; // o dia na tela (null é hoje) e quando foi lid
 /** A refeição desta hora, pelo relógio do aparelho: a página pode ficar aberta o dia inteiro. */
 export const refeicaoAgora = () => { const hora = new Date().toTimeString().slice(0, 5); return CAMPOS.horarios.find(([ate]) => hora < ate)?.[1] ?? "ceia"; };
 const irPara = (d) => { aberto = d === DIA ? null : d; return mostrar(registro); };
+/** De outra aba: abre o Registro em um dia. */
+export const verNoRegistro = (d) => { aberto = d === DIA ? null : d; ir("registro"); };
 const na = (r) => (["café da manhã", "almoço", "lanche", "jantar"].includes(r) ? "no " : "na ") + r;
 
 export async function registro() {

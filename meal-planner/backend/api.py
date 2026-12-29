@@ -509,6 +509,10 @@ def criar_app(dados: Path = config.DADOS, segredos: Path = config.SEGREDOS, port
     def ver_dia(q: Le, data: str | None = None):
         return n.dia(data, futuro=q.origem == "navegador")
 
+    @app.get("/api/calendario")
+    def ver_calendario(_: Dono):
+        return fichas.calendario()
+
     @app.post("/api/registro/ler")
     def ler_frase(d: Frase, _: Le):
         return n.ler(d.texto, d.data, d.refeicao, d.completar, d.escolhas)

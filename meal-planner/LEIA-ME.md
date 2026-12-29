@@ -55,7 +55,13 @@ A lista de alimentos não aparece em nenhuma tela desde 29/12/2026. Ela continua
 
 As receitas também entram na busca, por porção. Se quiser anotar uma receita em gramas, abra-a e diga quanto ela pesa pronta.
 
+## Ver a semana
+
+A aba **Semana** é um calendário de sete colunas: ontem, hoje e os cinco dias seguintes. Cada ficha do Registro aparece resumida, com a cor dela. Toque para ampliar: aparecem a foto, os ingredientes, o modo de preparo e, se já der, **Confirmar**. O nome do dia abre aquele dia no Registro. No celular, arraste para o lado.
+
 ## Planejar e comprar
+
+O planejamento de onde sai a lista de mercado fica no fim da aba **Semana**, recolhido.
 
 1. Em **Despensa**, cadastre o que já tem, com a validade.
 2. Em **Semana**, acrescente as receitas de cada dia e gere a lista de mercado. Em **Compras**, marque o que comprou e guarde na despensa.

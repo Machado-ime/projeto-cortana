@@ -2,6 +2,7 @@
 import { ABAS, CAMPOS, HOJE, abrir, acao, api, atualizar, botao, cabeca, campo, confirmar, dia, diaCurto, entrada, fechar, h, ir, ler, lerNum, maiuscula, marca, mostrar, navegar, num, plural, qtd, reais, recado, seletor, somar, talvez } from "./base.js";
 import { pesoDaReceita, quantia } from "./alimentos.js";
 import { adicionar, areaReceitas, comentarios, montar } from "./cartoes.js";
+import { calendario } from "./calendario.js";
 import { foto } from "./fotos.js";
 import { registro } from "./registro.js";
 
@@ -11,8 +12,12 @@ function custo(c, porPorcao) {
   return `${reais(c.centavos)} em ${c.com_preco} de ${c.itens} itens com preço`;
 }
 
-// --- semana
+// --- semana: o calendário das fichas e, recolhido, o planejamento de onde sai a lista de mercado
 async function semana(inicio) {
+  const [dias, plano] = await Promise.all([calendario(partesDaReceita), planejamento(inicio)]);
+  return [cabeca("Semana"), dias, h("details", { className: "bloco", open: !!inicio }, h("summary", {}, "Planejamento da lista de mercado"), h("div", { className: "grupo" }, plano))];
+}
+async function planejamento(inicio) {
   const [planos, plano] = await Promise.all([ler("planos"), talvez("plano" + (inicio ? `?semana=${inicio}` : ""))]);
   const escolher = planos.length > 0 && h("select", { ariaLabel: "Semana", className: "auto", onchange: (e) => mostrar(() => semana(e.target.value)) },
     planos.map((p) => h("option", { value: p.semana_inicio, selected: p.semana_inicio === plano?.semana_inicio }, `Semana de ${dia(p.semana_inicio)}`)));
@@ -58,14 +63,14 @@ async function juntarReceita(inicio) {
 }
 
 // --- receitas
-function corpoReceita(r) {
+function partesDaReceita(r) {
   const quanto = (i) => { // "2 a 3 colheres de sopa", "2 fatias (40 g)" ou "a gosto"
     if (i.quantidade == null) return i.unidade;
     const n = i.vezes ?? i.quantidade, maior = i.ate ?? n, nome = i.medida ?? (i.unidade === "un" ? "unidade" : i.unidade);
     const t = nome.length > 2 ? quantia({ unidade: i.unidade, medidas: i.medida && !i.ate ? [{ nome, quantidade: i.quantidade / n }] : [] }, maior, nome) : `${num(maior)} ${nome}`;
     return i.ate ? `${num(n)} a ${t}` : t;
   };
-  return [h("h2", { tabIndex: -1, autofocus: true }, r.nome), h("div", { className: "ficha-topo" }, h("div", { className: "foto" }, foto({ ...r, foto_alt: r.foto_alt || `Foto de ${r.nome}` })),
+  return [h("div", { className: "ficha-topo" }, h("div", { className: "foto" }, foto({ ...r, foto_alt: r.foto_alt || `Foto de ${r.nome}` })),
       h("dl", { className: "dados" }, [["Ficha", r.ficha], ["Categoria", r.categoria], ["Rendimento", r.rendimento], ["Tempo de preparo", r.tempo]].filter(([, v]) => v).map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v))))), r.obs && h("p", {}, r.obs),
     (r.avisos ?? []).map((a) => h("p", { className: "aviso" }, a)),
     r.ingredientes.length > 0 && h("div", {}, h("h3", {}, "Ingredientes"), h("ul", { className: "linhas" }, r.ingredientes.map((i) => h("li", {}, h("span", { className: "cresce" }, i.nome, i.obs && h("span", { className: "fraco pequeno" }, `, ${i.obs}`)), h("span", { className: "qtd" }, quanto(i)))))),
@@ -74,6 +79,7 @@ function corpoReceita(r) {
     r.armazenamento && h("div", {}, h("h3", {}, "Como guardar"), h("p", {}, r.armazenamento)),
     r.origem === "IA local" && h("p", { className: "fraco pequeno" }, "Receita escrita pela IA local. Confira tempos e ponto de cozimento, principalmente de carnes, e os rótulos, se tiver alergia.")];
 }
+const corpoReceita = (r) => [h("h2", { tabIndex: -1, autofocus: true }, r.nome), partesDaReceita(r)];
 async function verReceita(id, porcoes) {
   const [item, r, peso] = await Promise.all([ler(`alimentos/receita:${id}`), ler(`receitas/${id}` + (porcoes ? `?porcoes=${porcoes}` : "")), pesoDaReceita(id, () => verReceita(id, porcoes))]);
   const excluir = async () => { await api("POST", `receitas/${id}/arquivar`); fechar(); atualizar(); recado(`${r.nome} foi excluída. Ela fica em Receitas excluídas.`, false, async () => { await api("POST", `receitas/${id}/arquivar?arquivar=false`); atualizar(); }); };

@@ -2,12 +2,12 @@
 Amarela espera e o dia não passou; laranja espera e o dia já passou; vermelha tem alimento sem cadastro e não pode ser confirmada;
 verde foi confirmada (estado "aprovada"), e só então vira registro."""
 import json
-from datetime import date
+from datetime import date, timedelta
 
 from .alimentos import NEUTRAS, palavras
 from .banco import ErroRegra, agora
 from .frase import ABSOLUTAS
-from .nutricao import Cadastro, Nutricao, medir, quantidade_texto, somar
+from .nutricao import TIPOS, Cadastro, Nutricao, medir, quantidade_texto, somar
 from .unidades import limpar
 
 NOME_MAXIMO = 60
@@ -195,6 +195,26 @@ class Fichas:
             fichas = [self._vista(cad, r) for r in c.execute("SELECT * FROM fichas WHERE data = ? AND estado != 'excluida' ORDER BY id", (dia.isoformat(),))]
             outros = [dict(r) for r in c.execute("SELECT data, COUNT(*) AS fichas FROM fichas WHERE estado = 'aguardando' AND data != ? GROUP BY data ORDER BY data", (dia.isoformat(),))]
         return {"fichas": fichas, "esperando": outros}
+
+    def calendario(self) -> dict:
+        """Ontem, hoje e os cinco dias seguintes: cada ficha com a cor dela e, em verde, o que foi anotado sem ficha."""
+        hoje = self.n.hoje()
+        dias = [(hoje + timedelta(days=k)).isoformat() for k in range(-1, 6)]
+        with self.db.leitura() as c:
+            cad, cartoes = self.n._cadastro(), []
+            foto = lambda codigo: cad.fotos.get(codigo)
+            for r in c.execute("SELECT * FROM fichas WHERE estado = 'aguardando' AND data BETWEEN ? AND ? ORDER BY id", (dias[0], dias[-1])):
+                v = self._vista(cad, r)
+                cartoes.append({**{k: v[k] for k in ("id", "data", "refeicao", "nome", "cor", "pronta", "faltando")}, "itens": [
+                    {"codigo": i["codigo"], "nome": i["alimento"]["nome"] if i["alimento"] else i["termo"], "quanto": i["quanto"] or i["pergunta"], "foto": foto(i["codigo"])} for i in v["itens"]]})
+            nomes, grupos = {r["id"]: r["nome"] for r in c.execute("SELECT id, nome FROM fichas")}, {}
+            for r in c.execute("SELECT * FROM registros WHERE data BETWEEN ? AND ? ORDER BY id", (dias[0], dias[-1])):
+                x = self.n._entrada(r)
+                grupos.setdefault((x["data"], x["refeicao"], x["ficha"]), []).append({"codigo": x["codigo"], "nome": x["nome"], "quanto": x["texto"], "foto": foto(x["codigo"])})
+            for (data, refeicao, fid), itens in grupos.items():
+                cartoes.append({"id": fid, "data": data, "refeicao": refeicao, "nome": nomes.get(fid) or nome_simples([i["nome"] for i in itens]), "cor": "verde", "pronta": True, "faltando": [], "itens": itens})
+        cartoes.sort(key=lambda x: TIPOS.index(x["refeicao"]))
+        return {"hoje": hoje.isoformat(), "dias": [{"data": d, "fichas": [x for x in cartoes if x["data"] == d]} for d in dias]}
 
     # --- mudar enquanto espera ------------------------------------------------------
     def _aberta(self, c, fid: int):

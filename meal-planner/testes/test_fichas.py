@@ -131,6 +131,21 @@ def test_adicionar_receita_espera_a_confirmacao(tmp_path):
         assert [por(None, **ruim).status_code for ruim in ({"medida": "balde"}, {"quantidade": 0}, {"codigo": "receita:99"})] + [por("amanhã").status_code] == [422, 422, 404, 422]
 
 
+def test_calendario_de_ontem_aos_proximos_cinco_dias(web, cortana):
+    ovo = codigo_de(web, "Ovo cozido")
+    por = lambda data, refeicao="almoço": web.post("/api/fichas/adicionar", json={"codigo": ovo, "quantidade": 1, "medida": "unidade", "refeicao": refeicao, "data": data}).json()
+    ontem, _, depois = por("2026-12-21"), por("2026-12-22", "jantar"), por("2026-12-27")
+    por("2026-12-28"), por("2026-12-20")  # fora dos sete dias
+    web.post(f'/api/fichas/{por("2026-12-22", "café da manhã")["id"]}/aprovar')
+    web.post("/api/registro", json={"itens": [{"codigo": ovo, "quantidade": 2, "medida": "unidade", "refeicao": "almoço"}]})
+    frase(web, "1 copo de seriguela roxa", refeicao="ceia")
+    d = web.get("/api/calendario").json()
+    assert d["hoje"] == "2026-12-22" and [x["data"] for x in d["dias"]] == [f"2026-12-{n}" for n in range(21, 28)]
+    assert [[(f["refeicao"], f["cor"]) for f in x["fichas"]] for x in d["dias"]] == [[("almoço", "laranja")], [("café da manhã", "verde"), ("almoço", "verde"), ("jantar", "amarela"), ("ceia", "vermelha")], [], [], [], [], [("almoço", "amarela")]]
+    assert d["dias"][0]["fichas"][0]["id"] == ontem["id"] and d["dias"][6]["fichas"][0]["id"] == depois["id"] and d["dias"][1]["fichas"][1]["itens"][0]["quanto"] == "2 unidades (90 g)"
+    assert cortana.get("/api/calendario").status_code == 403
+
+
 def test_so_a_tela_poe_ficha_em_dia_que_vem(web, cortana):
     assert frase(web, "2 ovos", data="2026-12-24")[0]["cor"] == "amarela"
     assert web.post("/api/agente/pedido", json={"texto": "2 ovos", "data": "2026-12-24"}).status_code == 200
