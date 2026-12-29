@@ -47,6 +47,8 @@ Em **Receitas**, cada receita é uma **ficha** com número próprio (REC-0001), 
 - **Dicas,** uma por linha.
 - **Comentários:** cada um entra com a data e nunca apaga os anteriores.
 
+**Copiar guia** copia um texto que ensina qualquer IA a passar uma receita para o formato da ficha. Cole o guia na IA junto com a receita. A tela ainda não recebe a ficha pronta colada: cole na conversa da Cortana e peça para cadastrar, ou preencha em **Nova receita**.
+
 Dá para buscar pelo nome e filtrar pela categoria. **Excluir** tira a ficha da lista, mas ela fica em **Receitas excluídas** e pode voltar. Os alimentos que você cadastrou aparecem junto, em Prontos.
 
 O botão **+** de cada cartão cria uma ficha no dia e na refeição que você escolher, na quantidade que você disser. Dá para desfazer.

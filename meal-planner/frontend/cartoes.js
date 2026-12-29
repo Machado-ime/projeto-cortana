@@ -30,8 +30,22 @@ export async function areaReceitas(verReceita) {
       : filtro ? `Nenhuma receita em ${filtro} ainda.` : "Crie a primeira ficha. O nome e a categoria bastam; ingredientes, modo de preparo e foto podem vir depois.")));
   };
   desenhar();
-  return h("section", {}, cabeca("Receitas", botao("Nova receita", () => montar(), "principal")),
+  return h("section", {}, cabeca("Receitas", botao("Copiar guia", copiarGuia, "", { title: "Copia as instruções para outra IA passar uma receita para o formato da ficha" }), botao("Nova receita", () => montar(), "principal")),
     h("div", { className: "acoes filtrar" }, filtros, todos.length > 0 && entrada("procurar", busca, { type: "search", className: "auto", placeholder: "Buscar", ariaLabel: "Buscar em Receitas", oninput: (e) => { busca = e.target.value; desenhar(); } })), lista);
+}
+
+/** O guia que ensina outra IA a pôr uma receita no formato da ficha. Sem acesso à área de transferência, mostra o texto já selecionado. */
+async function copiarGuia() {
+  const r = await fetch("guia-receita.md");
+  if (!r.ok) throw new Error("Não consegui abrir o guia. Tente de novo.");
+  const guia = await r.text();
+  try { await navigator.clipboard.writeText(guia); } catch {
+    const texto = h("textarea", { className: "guia", readOnly: true, value: guia, ariaLabel: "Guia de receita" });
+    abrir(h("h2", {}, "Copie o guia"), h("p", { className: "fraco" }, "O navegador não deixou copiar sozinho. O texto já está selecionado: é só copiar."), texto, h("div", { className: "acoes" }, botao("Fechar", fechar)));
+    texto.focus(); texto.select();
+    return;
+  }
+  recado("Guia copiado. Cole em uma IA junto com a receita.");
 }
 
 /** O botão de mais: em que refeição de hoje entra, e quanto. */

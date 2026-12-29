@@ -74,6 +74,7 @@ Visão geral no [LEIA-ME](../LEIA-ME.md), dados em [DADOS.md](DADOS.md), origem 
   - A foto é guardada no programa, e não por caminho ou URL: o telefone não abre um caminho do computador, e a página bloqueia imagens de fora.
   - A receita de exemplo tinha dicas, que o modelo não previa: viraram uma parte opcional.
   - Receita sem ingredientes fica com os nutrientes como falta, nunca zero.
+- **Guia de receita** (29/12/2026, pedido do Fernando): `frontend/guia-receita.md`, copiado por **Copiar guia**. Repete as categorias, as unidades, as refeições e os limites do servidor; `test_receitas.py` avisa se mudarem. A tela ainda não lê a ficha pronta.
 - **Ingrediente escolhido:** na receita, cada ingrediente guarda `codigo`, `medida` e `vezes`, além do peso. Ele usa sempre aquele alimento, sem busca por nome. Os ingredientes escritos (da IA, da Cortana ou antigos) continuam pela busca. Uma receita não entra em outra.
 - **Fotos:** tabela `fotos`, uma por código, JPG ou PNG de até 800 kB. A tela reduz antes de enviar (`frontend/fotos.js`), com prévia em `<canvas>`, porque a Cortana bloqueia imagens `blob:` e `data:`.
 - **Cortana:** `log_food`, `add_food`, `get_food_log` e `search_foods`, em `ponte_mcp/servidor.py`.

@@ -248,6 +248,7 @@ dialog h2 { font-size: 21px; }
 .mover { display: flex; align-items: center; }
 .mover button { min-width: 36px; padding: 0 8px; }
 dialog textarea { min-height: 36px; field-sizing: content; resize: none; }
+dialog textarea.guia { height: 50vh; field-sizing: fixed; }
 .ficha-topo .foto img { object-fit: contain; } /* na ficha, a foto inteira */
 .mais { position: absolute; right: 10px; bottom: -22px; width: 44px; height: 44px; padding: 0; border-radius: 50%; border-color: var(--realce); background: var(--realce); box-shadow: 0 3px 12px rgba(0, 0, 0, .5); }
 .mais::before, .mais::after { content: ""; position: absolute; width: 18px; height: 2px; background: var(--sobre-realce); }

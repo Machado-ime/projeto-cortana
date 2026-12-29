@@ -4,11 +4,14 @@ import sqlite3
 import zipfile
 import io
 import json
+from pathlib import Path
 
 import pytest
 
 from backend.banco import ESQUEMA, MIGRACOES, Banco, ErroRegra
-from backend.servico import Planner, ler_rendimento
+from backend.api import NovaReceita
+from backend.servico import CATEGORIAS_RECEITA, TIPOS, Planner, ler_rendimento
+from backend.unidades import UNIDADES
 from conftest import HOJE
 
 COUVE = {"nome": "Couve assada", "categoria": "Legumes", "rendimento": "2 a 3 porções", "tempo": "20 a 25 minutos", "dicas": ["Seque bem.", ""], "passos": ["Lave.", "Asse."], "ingredientes": [
@@ -97,3 +100,24 @@ def test_receita_antiga_vira_ficha(tmp_path):
         ("10 min de preparo e 20 min de cozimento", "2 porções", "Prontos", 1), ("", "2 porções", "Prontos", 1), ("5 min", "2 porções", "Prontos", 1)]
     with pytest.raises(ErroRegra):
         p.criar_receita({"nome": "x"})
+
+
+def test_guia_acompanha_o_formato_do_servidor(web):
+    """O guia que ele cola em outra IA diz as mesmas categorias, unidades e limites, e o exemplo dele é aceito."""
+    guia = (Path(__file__).parents[1] / "frontend" / "guia-receita.md").read_text(encoding="utf-8")
+    assert f"destas: {', '.join(CATEGORIAS_RECEITA)}." in guia and f"no singular: {', '.join(UNIDADES)}." in guia
+    assert f"({', '.join(TIPOS[:-1])} ou {TIPOS[-1]})" in guia
+    limite = lambda campo: next(m.max_length for m in NovaReceita.model_fields[campo].metadata if hasattr(m, "max_length"))
+    assert f"{limite('ingredientes')} ingredientes, {limite('passos')} passos e {limite('dicas')} dicas" in guia
+    exemplo = guia.split("## Exemplo preenchido")[1].split("```")[1]
+    comeco, *partes = exemplo.split("\n## ")
+    campos = dict(x.split(": ", 1) for x in comeco.splitlines() if ": " in x)
+    partes = {p.splitlines()[0]: [x.split(" ", 1)[1] for x in p.splitlines()[1:] if x.strip()] for p in partes}
+    ingredientes = []
+    for q, un, nome, obs in ([c.strip() for c in x.split("|")] for x in partes["Ingredientes"]):
+        de, _, ate = q.partition(" a ") if q != "a gosto" else ("", "", "")
+        ingredientes.append({"nome": nome, "obs": obs, **({"quantidade": float(de), "unidade": un} if de else {}), **({"ate": float(ate)} if ate else {})})
+    r = web.post("/api/receitas", json={"nome": comeco.strip().splitlines()[0].removeprefix("# "), "categoria": campos["Categoria"], "rendimento": campos["Rendimento"], "tempo": campos["Tempo de preparo"],
+                                        "tipo": campos["Refeição mais comum"], "obs": campos["O que é"], "ingredientes": ingredientes, "passos": partes["Modo de preparo"], "dicas": partes["Dicas"]})
+    assert r.status_code == 200, r.text
+    assert len(r.json()["ingredientes"]) == 4 and r.json()["ingredientes"][3]["unidade"] == "a gosto"
