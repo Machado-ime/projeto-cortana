@@ -75,6 +75,7 @@ A aba **Semana** é um calendário de sete colunas: ontem, hoje e os cinco dias 
 - **Mudar o dia ou excluir** uma ficha solta a reserva.
 - **Ficha que passou do dia** sem confirmar não reserva mais. Se você confirmar depois, os alimentos saem da despensa.
 - **"A gosto"** só vai para Compras se não houver nada em casa. Medidas pequenas, como colher, pitada, dente e folha, também, quando o programa não sabe converter.
+- **Ingrediente opcional** (com "opcional" no detalhe) é reservado se houver em casa, mas não vai para Compras.
 - **Medidas que não se comparam** (1 xícara na receita e 1 pacote na despensa): vai para Compras com um aviso para você conferir.
 - **Pronto com ingredientes:** se houver um pronto em casa, usa ele. Se não, reserva ou manda comprar os ingredientes.
 - **Validade:** o que vence antes do dia da receita não conta para ela.

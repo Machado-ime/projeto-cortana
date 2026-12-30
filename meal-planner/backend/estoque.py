@@ -82,7 +82,7 @@ class Estoque:
             q = i["quantidade"]
             if q is not None and i.get("ate"):  # de uma faixa, vale o maior
                 q *= i["ate"] / i.get("vezes", q)
-            ingredientes.append(novo(i["nome"], None if q is None else q * vezes, i["unidade"], i.get("codigo")))
+            ingredientes.append(novo(i["nome"], None if q is None else q * vezes, i["unidade"], i.get("codigo"), opcional="opcional" in (i.get("obs") or "").lower()))
         inteira = {**novo(r["nome"], vezes, "un"), "codigos": [codigo]}
         if not ingredientes:
             return [inteira]
@@ -97,12 +97,12 @@ class Estoque:
         return [{**self._ref(cad, d["nome"]), "item": d, "resta": d["quantidade"], "usos": []} for d in self.p.despensa()]
 
     def _usar(self, cad: Cadastro, linhas: list[dict], x: dict, dia: str, uso: dict, vencido: bool = False) -> list[dict]:
-        """Separa das linhas o que x precisa e devolve o que faltou. O que vence antes sai primeiro; vencido só se já foi comido."""
+        """Separa das linhas o que x precisa e devolve o que faltou; o opcional nunca falta. O que vence antes sai primeiro; vencido só se já foi comido."""
         minhas = sorted((l for l in linhas if self._mesmo(l, x)), key=lambda l: (bool(l["item"]["validade"]) and l["item"]["validade"] < dia, l["chave"] != x["chave"]))
         boas = [l for l in minhas if vencido or not l["item"]["validade"] or l["item"]["validade"] >= dia]
         notas = [f'{qtd_texto(l["item"]["quantidade"], l["item"]["unidade"])} em casa, vencido' for l in minhas if l not in boas]
         if x["quantidade"] is None:
-            return [] if boas else [{**x, "notas": notas}]
+            return [] if boas or x.get("opcional") else [{**x, "notas": notas}]
         falta, separado, sem_troca = x["quantidade"], [], []
         for l in boas:
             troca = self._troca(cad, x, x["unidade"], l, l["item"]["unidade"])
@@ -117,7 +117,7 @@ class Estoque:
         for l, q in separado:
             l["resta"] -= q
             l["usos"].append({**uso, "quantidade": q})
-        if falta <= POUCO or sem_troca and x["unidade"] in PEQUENAS:
+        if falta <= POUCO or x.get("opcional") or sem_troca and x["unidade"] in PEQUENAS:
             return []
         notas += [f'{qtd_texto(l["item"]["quantidade"], l["item"]["unidade"])} em casa, mas não sei comparar com {x["unidade"]}; confira' for l in sem_troca]
         return [{**x, "quantidade": falta, "notas": notas}]

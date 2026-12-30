@@ -48,6 +48,15 @@ def test_reserva_o_que_tem_e_compra_so_o_que_falta(web):
     assert comprar == {f: ["Ovo"], f + 1: ["Arroz", "Ovo"]}
 
 
+def test_opcional_reserva_se_houver_mas_nao_se_compra(web):
+    rid = web.post("/api/receitas", json={"nome": "Salada fria", "categoria": "Folhas", "rendimento": "1 porção", "ingredientes": [
+        {"nome": "Pepino", "quantidade": 1}, {"nome": "Gengibre", "obs": "ralado, opcional"}, {"nome": "Limão", "quantidade": 2, "obs": "Opcional"}]}).json()["id"]
+    guardar(web, "Limão", 1)
+    f = programar(web, rid)
+    assert compras(web) == {"Pepino": (1, "un")} and estoque(web)["Limão"] == (0, 1, "un")
+    assert [x["comprar"] for d in web.get("/api/calendario").json()["dias"] for x in d["fichas"] if x["id"] == f] == [["Pepino"]]
+
+
 def test_mudar_o_dia_ou_excluir_solta_a_reserva(web):
     guardar(web, "Arroz", 500, "g")
     f = programar(web, nova(web, "Arroz solto", [("arroz", 300, "g")], porcoes=1))
